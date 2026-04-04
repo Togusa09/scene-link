@@ -10,6 +10,26 @@ from typing import Optional, Tuple
 from . import constants
 
 
+UNITY_PROJECT_ROOT_MARKERS = ("Space1.slnx", "Unity-Project.slnx")
+
+
+def _is_unity_project_root(candidate: Path) -> bool:
+    """Return True when a path looks like the Space1 Unity project root."""
+    if not candidate or not candidate.is_dir():
+        return False
+
+    # Primary marker files used in this repository.
+    for marker in UNITY_PROJECT_ROOT_MARKERS:
+        if (candidate / marker).exists():
+            return True
+
+    # Fallback Unity markers for environments where solution files are absent.
+    has_project_version = (candidate / "ProjectSettings" / "ProjectVersion.txt").exists()
+    has_assets = (candidate / "Assets").is_dir()
+    has_packages = (candidate / "Packages").is_dir()
+    return has_project_version and has_assets and has_packages
+
+
 def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
     """
     Auto-detect the Unity project root by scanning for Space1.slnx or Unity-Project.slnx.
@@ -32,16 +52,27 @@ def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
     """
     if start_path is None:
         start_path = os.getcwd()
-    
+
     current = Path(start_path).resolve()
+
+    # If a file path is passed (e.g., .blend path), scan from its directory.
+    if current.exists() and current.is_file():
+        current = current.parent
+    elif current.suffix:
+        current = current.parent
     
     # Scan up the tree
     while True:
-        # Check for Space1.slnx or Unity-Project.slnx
-        for filename in ["Space1.slnx", "Unity-Project.slnx"]:
-            candidate = current / filename
-            if candidate.exists():
-                return str(current)
+        # Check the current path and common sibling project folder names.
+        candidates = [
+            current,
+            current / "Unity-Project",
+            current / "Engine",
+        ]
+
+        for candidate in candidates:
+            if _is_unity_project_root(candidate):
+                return str(candidate)
         
         # Move to parent directory
         parent = current.parent
@@ -57,6 +88,7 @@ def generate_export_path(
     asset_type: str,
     family: Optional[str] = None,
     role: Optional[str] = None,
+    standard: Optional[str] = None,
     unity_project_root: Optional[str] = None,
     filename: Optional[str] = None,
 ) -> Tuple[str, bool]:
@@ -73,6 +105,7 @@ def generate_export_path(
         asset_type: One of ASSET_TYPES keys (e.g., "PLUG", "GENERAL")
         family: Splicing family (e.g., "CORP") - required for splicing assets
         role: Splicing role (e.g., "CORE") - required for splicing assets
+        standard: Corp sub-standard key (e.g., "SECURLINK") - optional
         unity_project_root: Path to Unity project root; if None, auto-detect
         filename: Base filename (without extension); if None, return folder path only
     
@@ -110,8 +143,13 @@ def generate_export_path(
         
         family_name = constants.FAMILIES.get(family, family)
         role_name = constants.ROLES.get(role, role)
-        
-        folder = f"{unity_project_root}/Assets/_Game/Splicing/Families/{family_name}/{role_name}/Models"
+
+        standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+
+        if family == "CORP" and standard_name:
+            folder = f"{unity_project_root}/Assets/_Game/Splicing/Families/{family_name}/{standard_name}/{role_name}/Models"
+        else:
+            folder = f"{unity_project_root}/Assets/_Game/Splicing/Families/{family_name}/{role_name}/Models"
     else:
         # General asset: export to Models folder
         folder = f"{unity_project_root}/Assets/_Game/Models"

@@ -26,11 +26,11 @@ class TestPathGeneration(unittest.TestCase):
     def test_general_model_export_path(self):
         """Test path generation for general assets"""
         path, is_valid = path_utils.generate_export_path(
-            "GENERAL",
-            None,
-            None,
-            self.unity_root,
-            "Battery"
+            asset_type="GENERAL",
+            family=None,
+            role=None,
+            unity_project_root=self.unity_root,
+            filename="Battery",
         )
         
         self.assertTrue(is_valid)
@@ -39,11 +39,12 @@ class TestPathGeneration(unittest.TestCase):
     def test_plug_asset_export_path(self):
         """Test path generation for Plug splicing assets"""
         path, is_valid = path_utils.generate_export_path(
-            "PLUG",
-            "CORP",
-            "CORE",
-            self.unity_root,
-            "Plug_Corp_SecureLink_Core"
+            asset_type="PLUG",
+            family="CORP",
+            role="CORE",
+            standard=None,
+            unity_project_root=self.unity_root,
+            filename="Plug_Corp_SecureLink_Core",
         )
         
         self.assertTrue(is_valid)
@@ -51,15 +52,32 @@ class TestPathGeneration(unittest.TestCase):
             path,
             "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx"
         )
+
+    def test_plug_asset_export_path_with_corp_standard(self):
+        """Test path generation for Corp Plug assets with selected standard."""
+        path, is_valid = path_utils.generate_export_path(
+            asset_type="PLUG",
+            family="CORP",
+            role="CORE",
+            standard="SECURLINK",
+            unity_project_root=self.unity_root,
+            filename="Plug_Corp_SecureLink_Core",
+        )
+
+        self.assertTrue(is_valid)
+        self.assertEqual(
+            path,
+            "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Families/Corp/SecureLink/Core/Models/Plug_Corp_SecureLink_Core.fbx"
+        )
     
     def test_socket_asset_export_path(self):
         """Test path generation for Socket splicing assets"""
         path, is_valid = path_utils.generate_export_path(
-            "SOCKET",
-            "ARES",
-            "POWERHV",
-            self.unity_root,
-            "Socket_Ares_Power"
+            asset_type="SOCKET",
+            family="ARES",
+            role="POWERHV",
+            unity_project_root=self.unity_root,
+            filename="Socket_Ares_Power",
         )
         
         self.assertTrue(is_valid)
@@ -69,11 +87,11 @@ class TestPathGeneration(unittest.TestCase):
     def test_control_asset_export_path(self):
         """Test path generation for Control splicing assets"""
         path, is_valid = path_utils.generate_export_path(
-            "CONTROL",
-            "LEGACY",
-            "DATADIGITAL",
-            self.unity_root,
-            "Switch_Legacy_Data"
+            asset_type="CONTROL",
+            family="LEGACY",
+            role="DATADIGITAL",
+            unity_project_root=self.unity_root,
+            filename="Switch_Legacy_Data",
         )
         
         self.assertTrue(is_valid)
@@ -82,11 +100,11 @@ class TestPathGeneration(unittest.TestCase):
     def test_missing_family_for_splicing_asset(self):
         """Test that splicing assets fail validation without Family"""
         path, is_valid = path_utils.generate_export_path(
-            "PLUG",
-            None,  # Missing family
-            "CORE",
-            self.unity_root,
-            "Plug_Test"
+            asset_type="PLUG",
+            family=None,  # Missing family
+            role="CORE",
+            unity_project_root=self.unity_root,
+            filename="Plug_Test",
         )
         
         self.assertFalse(is_valid)
@@ -95,11 +113,11 @@ class TestPathGeneration(unittest.TestCase):
     def test_missing_role_for_splicing_asset(self):
         """Test that splicing assets fail validation without Role"""
         path, is_valid = path_utils.generate_export_path(
-            "SOCKET",
-            "CORP",
-            None,  # Missing role
-            self.unity_root,
-            "Socket_Test"
+            asset_type="SOCKET",
+            family="CORP",
+            role=None,  # Missing role
+            unity_project_root=self.unity_root,
+            filename="Socket_Test",
         )
         
         self.assertFalse(is_valid)
@@ -108,11 +126,11 @@ class TestPathGeneration(unittest.TestCase):
     def test_path_without_filename(self):
         """Test generating folder path without specific filename"""
         path, is_valid = path_utils.generate_export_path(
-            "GENERAL",
-            None,
-            None,
-            self.unity_root,
-            None  # No filename
+            asset_type="GENERAL",
+            family=None,
+            role=None,
+            unity_project_root=self.unity_root,
+            filename=None,  # No filename
         )
         
         self.assertTrue(is_valid)
@@ -121,11 +139,11 @@ class TestPathGeneration(unittest.TestCase):
     def test_path_with_fbx_extension_stripped(self):
         """Test that .fbx extension is handled gracefully"""
         path, is_valid = path_utils.generate_export_path(
-            "GENERAL",
-            None,
-            None,
-            self.unity_root,
-            "Battery.fbx"
+            asset_type="GENERAL",
+            family=None,
+            role=None,
+            unity_project_root=self.unity_root,
+            filename="Battery.fbx",
         )
         
         self.assertTrue(is_valid)
@@ -137,11 +155,11 @@ class TestPathGeneration(unittest.TestCase):
         """Test that Windows paths are converted to forward slashes"""
         win_root = "C:\\Users\\Artist\\Space1\\Unity-Project"
         path, is_valid = path_utils.generate_export_path(
-            "GENERAL",
-            None,
-            None,
-            win_root,
-            "Model"
+            asset_type="GENERAL",
+            family=None,
+            role=None,
+            unity_project_root=win_root,
+            filename="Model",
         )
         
         self.assertTrue(is_valid)

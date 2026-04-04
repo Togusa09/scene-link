@@ -40,13 +40,25 @@ class TestMetadataValidation(unittest.TestCase):
         """Test validation of valid Plug asset"""
         result = validation.validate_metadata("PLUG", "CORP", "CORE")
         self.assertTrue(result.is_valid)
-        self.assertEqual(len(result.errors), 0)
+        self.assertFalse(any(e.field == "standard" and e.severity == "warning" for e in result.errors))
     
     def test_valid_socket_asset(self):
         """Test validation of valid Socket asset"""
         result = validation.validate_metadata("SOCKET", "LEGACY", "POWERHV")
         self.assertTrue(result.is_valid)
         self.assertEqual(len(result.errors), 0)
+
+    def test_corp_asset_is_valid_when_standard_missing(self):
+        """Corp splicing assets allow no standard selection."""
+        result = validation.validate_metadata("PLUG", "CORP", "CORE")
+        self.assertTrue(result.is_valid)
+        self.assertFalse(any(e.field == "standard" and e.severity == "warning" for e in result.errors))
+
+    def test_corp_asset_accepts_valid_standard(self):
+        """Corp splicing assets should accept known standard keys."""
+        result = validation.validate_metadata("PLUG", "CORP", "CORE", "SECURLINK")
+        self.assertTrue(result.is_valid)
+        self.assertFalse(any(e.field == "standard" and e.severity == "error" for e in result.errors))
     
     def test_general_asset_ignores_family_role(self):
         """Test that general assets don't require family/role"""
@@ -86,6 +98,32 @@ class TestPathValidation(unittest.TestCase):
         result = validation.validate_export_path("", check_exists=False)
         self.assertFalse(result.is_valid)
 
+    def test_splicing_filename_standard_warning_when_nonstandard(self):
+        """Splicing assets should warn when filename does not match naming standard."""
+        path = "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx"
+        result = validation.validate_export_path(
+            path,
+            check_exists=False,
+            asset_type="PLUG",
+            family="CORP",
+            role="CORE",
+        )
+        self.assertTrue(result.is_valid)
+        self.assertTrue(any(e.severity == "warning" and e.field == "filename" for e in result.errors))
+
+    def test_splicing_filename_standard_passes(self):
+        """Splicing assets should accept canonical naming format."""
+        path = "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Model_Plug_Corp_SecureLink_Core.fbx"
+        result = validation.validate_export_path(
+            path,
+            check_exists=False,
+            asset_type="PLUG",
+            family="CORP",
+            role="CORE",
+        )
+        self.assertTrue(result.is_valid)
+        self.assertFalse(any(e.severity == "warning" and "does not match" in e.message for e in result.errors))
+
 
 class TestFilenameValidation(unittest.TestCase):
     """Test cases for validate_filename"""
@@ -115,6 +153,22 @@ class TestFilenameValidation(unittest.TestCase):
         """Test with empty filename"""
         result = validation.validate_filename("")
         self.assertFalse(result.is_valid)
+
+
+class TestExpectedFilename(unittest.TestCase):
+    """Test expected filename suggestions used by UI copy action"""
+
+    def test_expected_plug_name_uses_selected_family_role(self):
+        expected = validation.get_expected_filename("PLUG", "ARES", "CORE")
+        self.assertEqual(expected, "Model_Plug_Ares_Core")
+
+    def test_expected_socket_name_uses_selected_family_role(self):
+        expected = validation.get_expected_filename("SOCKET", "CORP", "POWERHV", "SECURLINK")
+        self.assertEqual(expected, "Model_Socket_Corp_SecureLink_PowerHV")
+
+    def test_expected_socket_name_omits_standard_when_corp_standard_missing(self):
+        expected = validation.get_expected_filename("SOCKET", "CORP", "POWERHV")
+        self.assertEqual(expected, "Model_Socket_Corp_PowerHV")
 
 
 class TestComprehensiveValidation(unittest.TestCase):

@@ -3,6 +3,9 @@ Validation utilities for Space1 Blender Export Plugin.
 Provides metadata and path validation with detailed error reporting.
 """
 
+import os
+import re
+from pathlib import Path
 from typing import Tuple, List, Dict
 from . import constants, path_utils
 
@@ -75,7 +78,7 @@ class ValidationResult:
         return [e.message for e in self.errors]
 
 
-def validate_metadata(asset_type: str, family: str = None, role: str = None) -> ValidationResult:
+def validate_metadata(asset_type: str, family: str = None, role: str = None, standard: str = None) -> ValidationResult:
     """
     Validate export metadata completeness
     
@@ -83,6 +86,7 @@ def validate_metadata(asset_type: str, family: str = None, role: str = None) -> 
         asset_type: Asset type key (e.g., "PLUG", "GENERAL")
         family: Family key or None
         role: Role key or None
+        standard: Corp standard key or None
     
     Returns:
         ValidationResult with any validation errors
@@ -110,12 +114,134 @@ def validate_metadata(asset_type: str, family: str = None, role: str = None) -> 
                 "role",
                 f"Role required for {asset_type} assets. Must be one of: {', '.join(constants.ROLES.keys())}"
             ))
+
+        if family == "CORP":
+            if standard and standard not in constants.CORP_STANDARDS:
+                errors.append(ValidationError(
+                    "standard",
+                    f"Invalid CORP standard: {standard}. Must be one of: {', '.join(constants.CORP_STANDARDS.keys())}",
+                ))
     
-    is_valid = len(errors) == 0
+    is_valid = len([e for e in errors if e.severity == "error"]) == 0
     return ValidationResult(is_valid, errors)
 
 
-def validate_export_path(path: str, check_exists: bool = True) -> ValidationResult:
+def _title_token(value: str) -> str:
+    """Convert a token to title-style expected in naming conventions."""
+    if not value:
+        return ""
+    return str(value).replace(" ", "").strip()
+
+
+def get_expected_filename(asset_type: str, family: str = None, role: str = None, standard: str = None) -> str:
+    """
+    Return a suggested filename (without extension) for the current settings.
+
+    This is used by UI to provide a copy-to-clipboard quick action when naming
+    warnings are detected.
+    """
+    family_name = constants.FAMILIES.get(family, family) if family else None
+    role_name = constants.ROLES.get(role, role) if role else None
+    standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+
+    family_token = _title_token(family_name) if family_name else "Family"
+    role_token = _title_token(role_name) if role_name else "Role"
+
+    if asset_type == "PLUG":
+        if family == "CORP":
+            if standard_name:
+                standard_token = _title_token(standard_name)
+                return f"Model_Plug_{family_token}_{standard_token}_{role_token}"
+            return f"Model_Plug_{family_token}_{role_token}"
+        return f"Model_Plug_{family_token}_{role_token}"
+    if asset_type == "SOCKET":
+        if family == "CORP":
+            if standard_name:
+                standard_token = _title_token(standard_name)
+                return f"Model_Socket_{family_token}_{standard_token}_{role_token}"
+            return f"Model_Socket_{family_token}_{role_token}"
+        return f"Model_Socket_{family_token}_{role_token}"
+    if asset_type == "CONTROL":
+        return f"Model_Control_{family_token}_{role_token}"
+
+    return "Model_Name"
+
+
+def validate_filename_for_asset_type(
+    filename: str,
+    asset_type: str,
+    family: str = None,
+    role: str = None,
+    standard: str = None,
+) -> ValidationResult:
+    """
+    Validate filename against naming standard for the selected item type.
+
+    Rules:
+    - Plug models:   Model_Plug_<Family>[_<Standard>]_<Role>
+    - Socket models: Model_Socket_<Family>[_<Standard>]_<Role>
+    - Control models:Model_Control_<FamilyOrStandard>_<Name>
+
+    This check intentionally emits warnings (not hard errors) to preserve
+    backwards compatibility with existing assets while nudging toward standard names.
+    """
+    errors = []
+    stem = Path(filename or "").stem
+    if not stem:
+        return ValidationResult(False, [ValidationError("filename", "Filename is empty")])
+
+    kind_to_prefix = {
+        "PLUG": "Model_Plug",
+        "SOCKET": "Model_Socket",
+        "CONTROL": "Model_Control",
+    }
+
+    prefix = kind_to_prefix.get(asset_type)
+    if not prefix:
+        return ValidationResult(True, errors)
+
+    # Base pattern when metadata is not complete.
+    generic_pattern = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
+
+    family_name = constants.FAMILIES.get(family, family) if family else None
+    role_name = constants.ROLES.get(role, role) if role else None
+    standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+
+    if asset_type in {"PLUG", "SOCKET"} and family_name and role_name:
+        family_token = re.escape(_title_token(family_name))
+        role_token = re.escape(_title_token(role_name))
+        if family == "CORP" and standard_name:
+            standard_token = re.escape(_title_token(standard_name))
+            expected = rf"^{prefix}_{family_token}_{standard_token}_{role_token}$"
+        elif family == "CORP":
+            expected = rf"^{prefix}_{family_token}(?:_[A-Za-z0-9]+)?_{role_token}$"
+        else:
+            expected = rf"^{prefix}_{family_token}_{role_token}$"
+    else:
+        expected = generic_pattern
+
+    if not re.match(expected, stem):
+        expected_name = get_expected_filename(asset_type, family, role, standard)
+        errors.append(ValidationError(
+            "filename",
+            (
+                f"Filename '{stem}' does not match {asset_type} naming standard. "
+                f"Expected pattern similar to: {expected_name}"
+            ),
+            severity="warning",
+        ))
+
+    return ValidationResult(True, errors)
+
+
+def validate_export_path(
+    path: str,
+    check_exists: bool = True,
+    asset_type: str = None,
+    family: str = None,
+    role: str = None,
+    standard: str = None,
+) -> ValidationResult:
     """
     Validate an export path
     
@@ -126,9 +252,6 @@ def validate_export_path(path: str, check_exists: bool = True) -> ValidationResu
     Returns:
         ValidationResult with any validation errors
     """
-    import os
-    from pathlib import Path
-    
     errors = []
     
     # Check path is not empty
@@ -154,6 +277,16 @@ def validate_export_path(path: str, check_exists: bool = True) -> ValidationResu
             f"Path must end with .fbx extension. Got: {path}",
             severity="error"
         ))
+
+    # Validate file stem conventions when we have enough context.
+    if path.lower().endswith('.fbx') and asset_type:
+        stem = Path(path).stem
+
+        filename_result = validate_filename(stem)
+        errors.extend(filename_result.errors)
+
+        standard_result = validate_filename_for_asset_type(stem, asset_type, family, role, standard)
+        errors.extend(standard_result.errors)
     
     # Warn if parent directory doesn't exist (will be created during export)
     if check_exists:
@@ -217,6 +350,7 @@ def validate_export_config(
     role: str = None,
     export_path: str = None,
     filename: str = None,
+    standard: str = None,
 ) -> ValidationResult:
     """
     Comprehensive validation of entire export configuration
@@ -234,18 +368,27 @@ def validate_export_config(
     all_errors = []
     
     # Validate metadata
-    metadata_result = validate_metadata(asset_type, family, role)
+    metadata_result = validate_metadata(asset_type, family, role, standard)
     all_errors.extend(metadata_result.errors)
     
     # Validate path if provided
     if export_path:
-        path_result = validate_export_path(export_path, check_exists=False)
+        path_result = validate_export_path(
+            export_path,
+            check_exists=False,
+            asset_type=asset_type,
+            family=family,
+            role=role,
+            standard=standard,
+        )
         all_errors.extend(path_result.errors)
     
     # Validate filename if provided
     if filename:
         filename_result = validate_filename(filename)
         all_errors.extend(filename_result.errors)
+        standard_result = validate_filename_for_asset_type(filename, asset_type, family, role, standard)
+        all_errors.extend(standard_result.errors)
     
     # Overall validity: no errors (warnings don't count)
     is_valid = len([e for e in all_errors if e.severity == "error"]) == 0

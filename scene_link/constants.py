@@ -28,6 +28,13 @@ ROLES = {
     "CONTROLANALOG": "ControlAnalog",
 }
 
+# Corp connector standards
+CORP_STANDARDS = {
+    "SECURLINK": "SecureLink",
+    "MANIFOLD": "Manifold",
+    "HVDEADBOLT": "HVDeadbolt",
+}
+
 # Asset types that are splicing-aware (require Family/Role selection)
 SPLICING_ASSET_TYPES = {"PLUG", "SOCKET", "CONTROL"}
 
@@ -102,6 +109,7 @@ BL_INFO = {
 CUSTOM_PROPS = {
     "asset_type": "space1_asset_type",
     "family": "space1_family",
+    "standard": "space1_standard",
     "role": "space1_role",
     "export_path": "space1_export_path",
     "limit_visible": "space1_limit_visible",

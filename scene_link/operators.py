@@ -43,6 +43,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         # Read metadata from scene custom properties
         asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
         family = scene.get(constants.CUSTOM_PROPS["family"], None)
+        standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
         role = scene.get(constants.CUSTOM_PROPS["role"], None)
         export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
         limit_visible = scene.get(constants.CUSTOM_PROPS["limit_visible"], True)
@@ -57,7 +58,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         
         # Log export attempt
         logger.info(f"=== Export Started ===")
-        logger.debug(f"Asset Type: {asset_type}, Family: {family}, Role: {role}")
+        logger.debug(f"Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         logger.debug(f"Export Path: {export_path}")
         logger.debug(f"Limit to visible objects: {limit_visible}")
         
@@ -67,6 +68,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             family,
             role,
             export_path,
+            standard=standard,
         )
         
         # Report any errors
@@ -146,7 +148,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 logger.warning(f"Export reported success but file not found: {export_path}")
             
             # Save metadata to scene after successful export
-            persist_metadata(scene, asset_type, family, role, export_path, limit_visible)
+            persist_metadata(scene, asset_type, family, standard, role, export_path, limit_visible)
             logger.debug("Metadata persisted to scene")
             
             logger.info(f"=== Export Complete ===")
@@ -179,9 +181,10 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         
         asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
         family = scene.get(constants.CUSTOM_PROPS["family"], None)
+        standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
         role = scene.get(constants.CUSTOM_PROPS["role"], None)
         
-        logger.debug(f"Updating export path for Asset Type: {asset_type}, Family: {family}, Role: {role}")
+        logger.debug(f"Updating export path for Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         
         # Resolve Unity project root from preferences first, then auto-detect fallback.
         bpy_file_path = bpy.data.filepath or os.getcwd()
@@ -204,6 +207,7 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
             asset_type,
             family,
             role,
+            standard,
             unity_root,
             filename,
         )
@@ -224,6 +228,7 @@ def persist_metadata(
     scene: bpy.types.Scene,
     asset_type: str,
     family: str,
+    standard: str,
     role: str,
     export_path: str,
     limit_visible: bool,
@@ -235,6 +240,7 @@ def persist_metadata(
         scene: bpy.types.Scene object
         asset_type: ASSET_TYPES key
         family: FAMILIES key or None
+        standard: CORP_STANDARDS key or None
         role: ROLES key or None
         export_path: Full path to exported FBX
         limit_visible: Boolean for visible objects limitation
@@ -242,6 +248,7 @@ def persist_metadata(
     try:
         scene[constants.CUSTOM_PROPS["asset_type"]] = asset_type
         scene[constants.CUSTOM_PROPS["family"]] = family or ""
+        scene[constants.CUSTOM_PROPS["standard"]] = standard or ""
         scene[constants.CUSTOM_PROPS["role"]] = role or ""
         scene[constants.CUSTOM_PROPS["export_path"]] = export_path
         scene[constants.CUSTOM_PROPS["limit_visible"]] = limit_visible
@@ -256,13 +263,14 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
     """
     Load metadata from scene custom properties.
     
-    Returns dict with keys: asset_type, family, role, export_path, limit_visible
+    Returns dict with keys: asset_type, family, standard, role, export_path, limit_visible
     Default values are used if properties are not found.
     """
     try:
         metadata = {
             "asset_type": scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL"),
             "family": scene.get(constants.CUSTOM_PROPS["family"], None) or None,
+            "standard": scene.get(constants.CUSTOM_PROPS["standard"], None) or None,
             "role": scene.get(constants.CUSTOM_PROPS["role"], None) or None,
             "export_path": scene.get(constants.CUSTOM_PROPS["export_path"], ""),
             "limit_visible": scene.get(constants.CUSTOM_PROPS["limit_visible"], True),
@@ -275,6 +283,7 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
         return {
             "asset_type": "GENERAL",
             "family": None,
+            "standard": None,
             "role": None,
             "export_path": "",
             "limit_visible": True,

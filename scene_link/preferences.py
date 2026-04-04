@@ -10,10 +10,34 @@ from . import logging_utils
 
 logger = logging_utils.get_logger("Space1")
 
+ENV_UNITY_PROJECT_PATH = "SPACE1_UNITY_PROJECT_PATH"
+
+
+def _addon_module_name() -> str:
+    """Return top-level package name for this add-on."""
+    return (__package__ or __name__).split(".")[0]
+
+
+def _get_addon_preferences(context: bpy.types.Context):
+    """Safely resolve add-on preferences even if package naming differs."""
+    addons = getattr(context.preferences, "addons", {})
+    module_name = _addon_module_name()
+
+    addon_entry = addons.get(module_name)
+    if addon_entry:
+        return addon_entry.preferences
+
+    # Fallback for unusual installation names.
+    for key, addon in addons.items():
+        if key.endswith(module_name):
+            return addon.preferences
+
+    return None
+
 
 class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
     """Add-on preferences panel"""
-    bl_idname = __package__
+    bl_idname = _addon_module_name()
 
     # Property: Unity project root path
     unity_project_path: bpy.props.StringProperty(
@@ -34,7 +58,7 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         layout.separator()
         
         # Project Path Section
-        layout.label(text="Project Path Configuration", icon="FOLDER")
+        layout.label(text="Project Path Configuration", icon="FILE_FOLDER")
         
         row = layout.row()
         row.label(text="Unity Project Root:")
@@ -43,6 +67,10 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         # Auto-detect button
         row = layout.row()
         row.operator("space1.detect_unity_project", text="Auto-Detect", icon="SEARCH")
+
+        env_override = os.getenv(ENV_UNITY_PROJECT_PATH, "").strip()
+        if env_override:
+            layout.label(text=f"Env override detected: {ENV_UNITY_PROJECT_PATH}", icon="INFO")
         
         # Status label
         if self.unity_project_path:
@@ -86,7 +114,10 @@ class SPACE1_OT_detect_unity_project(bpy.types.Operator):
 
     def execute(self, context):
         """Auto-detect Unity project root"""
-        prefs = context.preferences.addons[__package__].preferences
+        prefs = _get_addon_preferences(context)
+        if not prefs:
+            self.report({"ERROR"}, "Could not access add-on preferences. Re-enable add-on and try again.")
+            return {"CANCELLED"}
         
         # Try to auto-detect from current blend file location
         bpy_file_path = bpy.data.filepath or os.getcwd()
@@ -114,16 +145,24 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
     Returns:
         Path to Unity project root, or empty string if not found
     """
-    try:
-        addon = context.preferences.addons.get(__package__)
-        if addon and addon.preferences.unity_project_path:
-            return addon.preferences.unity_project_path
-    except (KeyError, AttributeError):
-        pass
+    prefs = _get_addon_preferences(context)
+    if prefs and prefs.unity_project_path:
+        return prefs.unity_project_path
+
+    # Optional global override outside blend-file metadata.
+    env_path = os.getenv(ENV_UNITY_PROJECT_PATH, "").strip()
+    if env_path and os.path.isdir(env_path):
+        return env_path
     
     # Fall back to auto-detection
     bpy_file_path = bpy.data.filepath or os.getcwd()
     detected = path_utils.find_unity_project_root(bpy_file_path)
+    if detected:
+        return detected
+
+    # Additional fallback: detect relative to add-on installation path.
+    addon_dir = os.path.dirname(__file__)
+    detected = path_utils.find_unity_project_root(addon_dir)
     return detected or ""
 
 
