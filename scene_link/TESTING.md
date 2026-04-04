@@ -165,6 +165,7 @@ Repeat with each asset type and verify Family/Role visibility toggles correctly.
    - [ ] `Battery.fbx` (filename from .blend stem)
 
 **Expected path format:**
+
 ```
 C:\path\to\Space1\Unity-Project\Assets\_Game\Splicing\Families\Corp\Core\Models\Battery.fbx
 ```
@@ -173,12 +174,12 @@ C:\path\to\Space1\Unity-Project\Assets\_Game\Splicing\Families\Corp\Core\Models\
 
 Try these combinations:
 
-| Asset Type | Family | Role | Expected Path Segment |
-|-----------|--------|------|----------------------|
-| Plug | Corp | Core | `Splicing/Families/Corp/Core` |
-| Socket | Legacy | PowerHV | `Splicing/Families/Legacy/PowerHV` |
-| Control | Ares | DataDigital | `Splicing/Families/Ares/DataDigital` |
-| General | — | — | `/Models/` (no Splicing folder) |
+| Asset Type | Family | Role        | Expected Path Segment                |
+| ---------- | ------ | ----------- | ------------------------------------ |
+| Plug       | Corp   | Core        | `Splicing/Families/Corp/Core`        |
+| Socket     | Legacy | PowerHV     | `Splicing/Families/Legacy/PowerHV`   |
+| Control    | Ares   | DataDigital | `Splicing/Families/Ares/DataDigital` |
+| General    | —      | —           | `/Models/` (no Splicing folder)      |
 
 ### Expected Results:
 
@@ -239,6 +240,7 @@ Try these combinations:
 ### Verification with Export:
 
 When you export (later tests), verify:
+
 - When checkbox is **checked**: Only visible objects are in .fbx
 - When checkbox is **unchecked**: All objects (hidden and visible) are in .fbx
 
@@ -312,6 +314,7 @@ When you export (later tests), verify:
 ### Verification:
 
 Check System Console for log:
+
 ```
 [Space1] DEBUG: Metadata loaded from scene
 ```
@@ -369,6 +372,7 @@ Check System Console for log:
 5. **Click "Export to Unity" button**
 
 6. **Monitor System Console for output:**
+
    ```
    [Space1] INFO: === Export Started ===
    [Space1] DEBUG: Asset Type: GENERAL, Family: None, Role: None
@@ -453,14 +457,16 @@ Check System Console for log:
 4. **If empty, click "Auto-Detect" button**
 5. **Wait a moment...**
 6. **Verify path appears:**
+
    ```
    C:\Source\Unity\Space1\Unity-Project
    ```
+
    (or `/path/to/Space1/Unity-Project` on macOS/Linux)
 
 7. **Verify status messages**:
-   - ✅ "Assets/_Game/Models found"
-   - ✅ "Assets/_Game/Splicing found"
+   - ✅ "Assets/\_Game/Models found"
+   - ✅ "Assets/\_Game/Splicing found"
 
 ### Expected Results:
 
@@ -576,6 +582,7 @@ Check System Console for log:
 Run these quick tests after making any changes:
 
 ### Quick Test 1: Panel Loads
+
 ```
 ✓ Open Blender
 ✓ Press N (or click Space1 tab)
@@ -583,6 +590,7 @@ Run these quick tests after making any changes:
 ```
 
 ### Quick Test 2: Export Works
+
 ```
 ✓ Select Asset Type: "General Model"
 ✓ Click "Export to Unity"
@@ -590,6 +598,7 @@ Run these quick tests after making any changes:
 ```
 
 ### Quick Test 3: Splicing Assets
+
 ```
 ✓ Select Asset Type: "Plug"
 ✓ Set Family: "Corp", Role: "Core"
@@ -599,6 +608,7 @@ Run these quick tests after making any changes:
 ```
 
 ### Quick Test 4: Persistence
+
 ```
 ✓ Set any metadata
 ✓ Save .blend (Ctrl+S)
@@ -636,17 +646,19 @@ When reporting test results, use this format:
 **Date:** [Date]  
 **Blender Version:** [3.6 / 4.0 / 4.1 / 5.0]  
 **OS:** [Windows / macOS / Linux]  
-**Tester:** [Your name]  
+**Tester:** [Your name]
 
 ### Test Results
 
 #### Test 1: Plugin Loading ✅ / ❌
+
 - Description: [Brief description]
 - Expected: [What should happen]
 - Actual: [What actually happened]
 - Notes: [Any observations]
 
 #### Test 2: UI Panel ✅ / ❌
+
 [Repeat for each test...]
 
 ### Issues Found

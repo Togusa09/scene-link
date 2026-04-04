@@ -5,24 +5,29 @@ A simplified FBX export tool for Space1 game assets, with automatic path generat
 ## Features
 
 ✅ **Auto-Path Generation** — Automatically determine export destination based on asset type
+
 - Splicing assets (Plugs, Sockets, Controls) → `Assets/_Game/Splicing/Families/{Family}/{Role}/Models/`
 - General models → `Assets/_Game/Models/`
 - Customizable path override for special cases
 
 ✅ **Persistent Metadata** — Store export settings in .blend files
+
 - Asset type, Family, Role, export path persist across saves
 - No manual re-configuration per session
 
 ✅ **Unified UI Panel** — Simple 3D Viewport panel for artists
+
 - Dropdown menus for Asset Type, Family, Role
 - One-click export with pre-configured FBX settings
 - Path preview and validation
 
 ✅ **Visible Objects Toggle** — Like Blender's standard FBX export
+
 - "Limit to visible objects" option (default: ON)
 - Quick toggle between full scene and visible-only export
 
 ✅ **Pre-Configured FBX Settings** — Matches Space1 export standards
+
 - Correct axis alignment (-Y forward, Z up)
 - Metric scale, transform application
 - All required includes (mesh, armature, animation, material)
@@ -34,17 +39,21 @@ A simplified FBX export tool for Space1 game assets, with automatic path generat
 Choose the location for your Blender version:
 
 **Windows:**
+
 ```
 %APPDATA%\Blender\4.x\scripts\addons\
 ```
+
 (or `4.2`, `5.0`, etc. depending on your Blender version)
 
 **macOS:**
+
 ```
 ~/Library/Application Support/Blender/4.x/scripts/addons/
 ```
 
 **Linux:**
+
 ```
 ~/.config/blender/4.x/scripts/addons/
 ```
@@ -58,6 +67,7 @@ cp -r Tools/Blender\ Plugins/space1_unity_export ~/.config/blender/4.x/scripts/a
 ```
 
 Or manually copy:
+
 1. Navigate to your add-ons directory in file manager
 2. Paste the `space1_unity_export` folder there
 
@@ -72,6 +82,7 @@ Or manually copy:
 ### Step 4: Configure (Optional)
 
 With the add-on enabled, click the expansion arrow next to the add-on entry:
+
 1. Click **"Auto-Detect"** to automatically find your Unity project
 2. Or manually set the **Unity Project Path** by clicking the folder icon
 
@@ -112,6 +123,7 @@ The plugin will scan up the directory tree for `Space1.slnx` or `Unity-Project.s
 ### Example Workflows
 
 **Exporting a Corporation SecureLink Plug (Core connector):**
+
 ```
 Asset Type: Plug (Splicing)
 Family: Corp
@@ -121,6 +133,7 @@ Filename: Plug_Corp_SecureLink_Core.blend
 ```
 
 **Exporting a General Battery Model:**
+
 ```
 Asset Type: General Model
 Filename: Battery.blend
@@ -161,7 +174,7 @@ Open **Edit → Preferences → Add-ons → Space1 Unity Export**:
 
 - **Unity Project Path**: Absolute path to Space1 Unity project root
 - **Auto-Detect Button**: Automatically locate project via parent directory scan
-- **Status Indicators**: Shows if required folders (Assets/_Game/Models, Assets/_Game/Splicing) exist
+- **Status Indicators**: Shows if required folders (Assets/\_Game/Models, Assets/\_Game/Splicing) exist
 
 ## How It Works
 
@@ -188,19 +201,19 @@ else:  # General, Other
 
 The plugin pre-configures these FBX settings (from `blender-export-standard.md`):
 
-| Setting | Value | Reason |
-|---------|-------|--------|
-| Format | Binary FBX 7.6.0 | Standard for games |
-| Forward Axis | -Y | Unity convention |
-| Up Axis | Z | Unity convention |
-| Scale | 1.0 | Metric = 1 unit in Unity |
-| Apply Scalings | FBX All | Preserve baked transforms |
-| Include Mesh | ✓ | Export geometry |
-| Include Armature | ✓ | Export rigs/bones |
-| Include Animation | ✓ | Export keyframe animations |
-| Include Material | ✓ | Export material slots |
-| Embed Textures | ✗ | Textures linked separately |
-| Visible Objects Only | ✓†  | Default, togglable |
+| Setting              | Value            | Reason                     |
+| -------------------- | ---------------- | -------------------------- |
+| Format               | Binary FBX 7.6.0 | Standard for games         |
+| Forward Axis         | -Y               | Unity convention           |
+| Up Axis              | Z                | Unity convention           |
+| Scale                | 1.0              | Metric = 1 unit in Unity   |
+| Apply Scalings       | FBX All          | Preserve baked transforms  |
+| Include Mesh         | ✓                | Export geometry            |
+| Include Armature     | ✓                | Export rigs/bones          |
+| Include Animation    | ✓                | Export keyframe animations |
+| Include Material     | ✓                | Export material slots      |
+| Embed Textures       | ✗                | Textures linked separately |
+| Visible Objects Only | ✓†               | Default, togglable         |
 
 † User can toggle in the UI
 
@@ -211,6 +224,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 **Problem:** Plugin can't find Space1.slnx or Unity-Project.slnx
 
 **Solutions:**
+
 1. Set **Unity Project Path** manually in preferences (Edit → Preferences → Add-ons)
 2. Ensure your .blend file is inside the Art-Source directory
 3. Verify Space1.slnx exists in your Unity-Project root
@@ -220,6 +234,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 **Problem:** Red warning indicator; path is empty or malformed
 
 **Solutions:**
+
 1. For **Splicing assets**: Ensure Family AND Role are selected
 2. Click **"Refresh Path"** button to regenerate path
 3. Check that Unity project path is set correctly (see preferences)
@@ -229,6 +244,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 **Problem:** Export operation failed
 
 **Solutions:**
+
 1. Check Blender's System Console (Window → Toggle System Console) for detailed error
 2. Ensure the export folder exists (plugin creates it automatically; if it fails, check disk permissions)
 3. Verify filename has no invalid characters (`:`, `*`, `?`, etc.)
@@ -239,6 +255,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 **Problem:** "Open Folder" button opens unexpected directory
 
 **Solutions:**
+
 1. Open the export folder manually: press `Ctrl+L`, paste path, press Enter
 2. Check that forward/backward slashes are correct in displayed path
 3. On Windows, check if drive letter is correct (C:, D:, etc.)
@@ -248,6 +265,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 **Problem:** Asset Type/Family/Role reset after reopening .blend
 
 **Solutions:**
+
 1. Ensure .blend file was **saved** (File → Save)
 2. Plugin only persists to saved files; don't just export and close
 3. Check Blender output (Window → Toggle System Console) for warnings
@@ -270,17 +288,20 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 ### Key Modules
 
 **`constants.py`**
+
 - `ASSET_TYPES`, `FAMILIES`, `ROLES` — Define dropdown options
 - `FBX_EXPORT_SETTINGS` — Default FBX configuration
 - `CUSTOM_PROPS` — Scene property keys for metadata
 
 **`path_utils.py`**
+
 - `find_unity_project_root(start_path)` → Scan for Space1.slnx
 - `generate_export_path(asset_type, family, role, unity_root, filename)` → Auto-generate export path
 - `is_valid_unity_path(path)` → Validate path format
 - `get_filename_from_blend(blender_path)` → Extract stem from .blend filename
 
 **`operators.py`**
+
 - `SPACE1_OT_export_to_unity` — Main export operator
 - `persist_metadata(scene, ...)` — Save metadata to .blend
 - `load_metadata(scene)` → Retrieve metadata from .blend
@@ -321,6 +342,7 @@ pytest Tools/Blender\ Plugins/space1_unity_export/tests/ -v
 This tests path generation and validation logic (non-Blender dependent).
 
 For integration tests (requires Blender):
+
 1. Open Blender with the plugin enabled
 2. Run test .blend file
 3. Verify UI appears, path auto-generates, metadata persists
@@ -334,10 +356,12 @@ pwsh -ExecutionPolicy Bypass -File "Tools/Blender Plugins/space1_unity_export/bu
 ```
 
 Outputs:
+
 - `dist/space1_unity_export-v1.0.0-blender5.zip` (import this in Blender)
 - `dist/space1_unity_export-v1.0.0-blender5-sha256.txt` (checksum)
 
 Install package in Blender:
+
 1. Open Blender 5+
 2. Go to Edit > Preferences > Add-ons
 3. Click the menu in the top-right, then Install from Disk
@@ -347,6 +371,7 @@ Install package in Blender:
 ## Contributing
 
 Issues and improvements:
+
 - Check existing issues in the Space1 GitHub repository
 - Follow the Space1 [STYLEGUIDE.md](../STYLEGUIDE.md) for code style
 - Test changes with pytest before submitting
@@ -356,6 +381,7 @@ Issues and improvements:
 Part of Space1 project. See main repository for license.
 
 Questions? Check:
+
 - [`blender-export-standard.md`](../../../../Documentation/Technical/blender-export-standard.md) — Export best practices
 - [`splicing-path-standard.md`](../../../../Documentation/Technical/Docs/splicing-path-standard.md) — Splicing asset structure
 - Issue tracker in main repo

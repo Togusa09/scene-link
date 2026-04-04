@@ -20,19 +20,24 @@
 Choose the path for your Blender version:
 
 **Windows:**
+
 ```
 %APPDATA%\Blender\{VERSION}\scripts\addons\
 ```
+
 Examples:
+
 - `C:\Users\YourName\AppData\Roaming\Blender\4.1\scripts\addons\`
 - `C:\Users\YourName\AppData\Roaming\Blender\5.0\scripts\addons\`
 
 **macOS:**
+
 ```
 ~/Library/Application Support/Blender/{VERSION}/scripts/addons/
 ```
 
 **Linux:**
+
 ```
 ~/.config/blender/{VERSION}/scripts/addons/
 ```
@@ -45,6 +50,7 @@ Examples:
 **Via Command Line:**
 
 Windows (PowerShell):
+
 ```powershell
 $SourcePath = "C:\Source\Unity\Space1\Unity-Project\Tools\Blender Plugins\space1_unity_export"
 $DestPath = "$env:APPDATA\Blender\4.1\scripts\addons"
@@ -52,6 +58,7 @@ Copy-Item -Path $SourcePath -Destination $DestPath -Recurse -Force
 ```
 
 macOS/Linux (Bash):
+
 ```bash
 SOURCE="$HOME/Space1/Unity-Project/Tools/Blender Plugins/space1_unity_export"
 DEST="$HOME/.config/blender/4.1/scripts/addons"
@@ -61,6 +68,7 @@ cp -r "$SOURCE" "$DEST"
 #### Step 3: Verify Plugin Folder
 
 After copying, verify the structure exists:
+
 ```
 {BLENDER_ADDONS}/space1_unity_export/
 ├── __init__.py
@@ -84,6 +92,7 @@ After copying, verify the structure exists:
 If you're actively developing the plugin, create a symbolic link instead of copying:
 
 **Windows (PowerShell, Admin Required):**
+
 ```powershell
 $SourcePath = "C:\Source\Unity\Space1\Unity-Project\Tools\Blender Plugins\space1_unity_export"
 $LinkPath = "$env:APPDATA\Blender\4.1\scripts\addons\space1_unity_export"
@@ -98,6 +107,7 @@ New-Item -ItemType SymbolicLink -Path $LinkPath -Target $SourcePath
 ```
 
 **macOS/Linux (Bash):**
+
 ```bash
 SOURCE="$HOME/Space1/Unity-Project/Tools/Blender Plugins/space1_unity_export"
 DEST="$HOME/.config/blender/4.1/scripts/addons/space1_unity_export"
@@ -117,6 +127,7 @@ Open Blender and navigate to **Edit → Preferences**
 ### Step 2: Go to Add-ons
 
 In the Preferences window:
+
 1. Click the **Add-ons** tab (usually on the left)
 2. Use the search box to find "Space1 Unity Export"
 
@@ -129,6 +140,7 @@ In the Preferences window:
 ### Step 4: Configure (Optional)
 
 With the plugin enabled, click the **▼** arrow to expand the entry:
+
 - **Unity Project Path** — Path to your Space1 Unity project root
 - **Auto-Detect** button — Automatically find your Unity project
 
@@ -156,6 +168,7 @@ Close Blender completely, then reopen it. The plugin will be loaded and ready to
 4. ✅ You should see the "**Space1 Unity Export**" panel
 
 If the panel doesn't appear:
+
 - Make sure the plugin is **enabled** in Preferences
 - Restart Blender
 - Try clicking the **"+"** tab button and look for "Space1"
@@ -175,18 +188,21 @@ If the panel doesn't appear:
 Test the path generation logic:
 
 Windows (PowerShell):
+
 ```powershell
 cd "C:\Source\Unity\Space1\Unity-Project\Tools\Blender Plugins\space1_unity_export"
 pytest tests/test_path_generation.py -v
 ```
 
 macOS/Linux (Bash):
+
 ```bash
 cd ~/Space1/Unity-Project/Tools/Blender\ Plugins/space1_unity_export
 pytest tests/test_path_generation.py -v
 ```
 
 Expected output:
+
 ```
 tests/test_path_generation.py::TestPathGeneration::test_general_model_export_path PASSED
 tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path PASSED
@@ -201,6 +217,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 ### Problem: Plugin doesn't appear in Add-ons list
 
 **Solutions:**
+
 1. Verify folder structure is correct (check Step 3 above)
 2. Check folder name is exactly `space1_unity_export` (lowercase, underscores)
 3. Verify `__init__.py` exists in the plugin folder
@@ -211,6 +228,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 ### Problem: Plugin loads but UI panel doesn't appear
 
 **Solutions:**
+
 1. Make sure plugin is **enabled** (checkbox checked) in Preferences
 2. Press **N** to open Properties panel (may be closed)
 3. Look for **Space1** tab (may be after other tabs)
@@ -223,6 +241,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 ### Problem: "Could not auto-detect Unity project" warning
 
 **Solutions:**
+
 1. Your `.blend` file is not inside the Space1 project
 2. Or `Space1.slnx` / `Unity-Project.slnx` is missing from Unity project root
 3. **Workaround:** Manually set the path in Preferences:
@@ -234,6 +253,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 ### Problem: Console shows errors on startup
 
 **Solutions:**
+
 1. Check System Console (Window → Toggle System Console on Windows)
 2. Look for error messages with "[Space1]" prefix
 3. Common errors:
@@ -244,6 +264,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 ### Problem: Settings don't save across sessions
 
 **Solutions:**
+
 1. Make sure you **save the .blend file** (File → Save) after using the plugin
 2. Plugin stores metadata in blend file custom properties
 3. Closing without saving = settings lost
