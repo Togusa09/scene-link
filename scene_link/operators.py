@@ -119,7 +119,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             }
             dropped_keys = [k for k in fbx_settings.keys() if k not in valid_props]
             if dropped_keys:
-                logger.warning(
+                logger.debug(
                     "Ignoring unsupported FBX settings for this Blender version: "
                     + ", ".join(sorted(dropped_keys))
                 )
@@ -217,9 +217,9 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
             logger.info(f"Export path updated: {new_path}")
             self.report({"INFO"}, "Export path updated")
         else:
-            logger.error("Cannot generate path: verify asset type, family, and role")
-            error_msg = "Cannot generate path. For splicing assets, both Family and Role are required."
-            self.report({"ERROR"}, error_msg)
+            logger.info("Export path not generated yet: awaiting required metadata")
+            waiting_msg = "Export path not generated yet. For splicing assets, select both Family and Role."
+            self.report({"WARNING"}, waiting_msg)
         
         return {"FINISHED"}
 

@@ -248,6 +248,13 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
     
     asset_type: bpy.props.StringProperty()
 
+    def _safe_refresh_path(self):
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Path refresh skipped: {exc}")
+            self.report({"WARNING"}, "Path will update after required fields are selected.")
+
     def execute(self, context):
         context.scene[constants.CUSTOM_PROPS["asset_type"]] = self.asset_type
         # Clear family/role if switching to non-splicing type
@@ -256,7 +263,7 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
             context.scene[constants.CUSTOM_PROPS["standard"]] = ""
             context.scene[constants.CUSTOM_PROPS["role"]] = ""
         # Trigger path update
-        bpy.ops.space1.update_export_path()
+        self._safe_refresh_path()
         return {"FINISHED"}
 
 
@@ -267,9 +274,16 @@ class SPACE1_OT_set_family(bpy.types.Operator):
     
     family: bpy.props.StringProperty()
 
+    def _safe_refresh_path(self):
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Path refresh skipped: {exc}")
+            self.report({"WARNING"}, "Path will update after required fields are selected.")
+
     def execute(self, context):
         context.scene[constants.CUSTOM_PROPS["family"]] = self.family
-        bpy.ops.space1.update_export_path()
+        self._safe_refresh_path()
         return {"FINISHED"}
 
 
@@ -280,9 +294,16 @@ class SPACE1_OT_set_role(bpy.types.Operator):
     
     role: bpy.props.StringProperty()
 
+    def _safe_refresh_path(self):
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Path refresh skipped: {exc}")
+            self.report({"WARNING"}, "Path will update after required fields are selected.")
+
     def execute(self, context):
         context.scene[constants.CUSTOM_PROPS["role"]] = self.role
-        bpy.ops.space1.update_export_path()
+        self._safe_refresh_path()
         return {"FINISHED"}
 
 
@@ -293,9 +314,16 @@ class SPACE1_OT_set_standard(bpy.types.Operator):
 
     standard: bpy.props.StringProperty()
 
+    def _safe_refresh_path(self):
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Path refresh skipped: {exc}")
+            self.report({"WARNING"}, "Path will update after required fields are selected.")
+
     def execute(self, context):
         context.scene[constants.CUSTOM_PROPS["standard"]] = self.standard
-        bpy.ops.space1.update_export_path()
+        self._safe_refresh_path()
         return {"FINISHED"}
 
 
