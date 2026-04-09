@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 from . import constants
 from . import path_utils
+from . import spacecraft_template
+from . import template_input
 from . import logging_utils
 from . import validation
 from . import preferences
@@ -45,6 +47,9 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         family = scene.get(constants.CUSTOM_PROPS["family"], None)
         standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
         role = scene.get(constants.CUSTOM_PROPS["role"], None)
+        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
+        ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
+        ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
         export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
         limit_visible = scene.get(constants.CUSTOM_PROPS["limit_visible"], True)
         
@@ -64,11 +69,14 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         
         # Comprehensive validation
         validation_result = validation.validate_export_config(
-            asset_type,
-            family,
-            role,
-            export_path,
+            asset_type=asset_type,
+            family=family,
+            role=role,
+            export_path=export_path,
             standard=standard,
+            ship_name=ship_name,
+            ship_part_kind=ship_part_kind,
+            ship_section=ship_section,
         )
         
         # Report any errors
@@ -148,7 +156,18 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 logger.warning(f"Export reported success but file not found: {export_path}")
             
             # Save metadata to scene after successful export
-            persist_metadata(scene, asset_type, family, standard, role, export_path, limit_visible)
+            persist_metadata(
+                scene,
+                asset_type,
+                family,
+                standard,
+                role,
+                ship_name,
+                ship_part_kind,
+                ship_section,
+                export_path,
+                limit_visible,
+            )
             logger.debug("Metadata persisted to scene")
             
             logger.info(f"=== Export Complete ===")
@@ -183,6 +202,9 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         family = scene.get(constants.CUSTOM_PROPS["family"], None)
         standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
         role = scene.get(constants.CUSTOM_PROPS["role"], None)
+        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
+        ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
+        ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
         
         logger.debug(f"Updating export path for Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         
@@ -198,18 +220,35 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         
         logger.debug(f"Detected Unity project root: {unity_root}")
         
-        # Get blend filename for export
-        filename = path_utils.get_filename_from_blend(bpy_file_path)
-        logger.debug(f"Blend filename (stem): {filename}")
+        # If no path is currently set, seed filename from expected naming template.
+        current_export_path = str(scene.get(constants.CUSTOM_PROPS["export_path"], "") or "").strip()
+        if not current_export_path:
+            filename = validation.get_expected_filename(
+                asset_type,
+                family,
+                role,
+                standard,
+                ship_name,
+                ship_part_kind,
+                ship_section,
+            )
+            logger.debug(f"Using expected template filename (no existing path set): {filename}")
+        else:
+            # Preserve legacy behavior when a path already exists: derive from .blend filename.
+            filename = path_utils.get_filename_from_blend(bpy_file_path)
+            logger.debug(f"Using blend filename (stem): {filename}")
         
         # Generate path
         new_path, is_valid = path_utils.generate_export_path(
-            asset_type,
-            family,
-            role,
-            standard,
-            unity_root,
-            filename,
+            asset_type=asset_type,
+            family=family,
+            role=role,
+            standard=standard,
+            ship_name=ship_name,
+            ship_part_kind=ship_part_kind,
+            ship_section=ship_section,
+            unity_project_root=unity_root,
+            filename=filename,
         )
         
         if is_valid:
@@ -218,10 +257,122 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
             self.report({"INFO"}, "Export path updated")
         else:
             logger.info("Export path not generated yet: awaiting required metadata")
-            waiting_msg = "Export path not generated yet. For splicing assets, select both Family and Role."
+            if asset_type == "SPACECRAFT":
+                waiting_msg = "Export path not generated yet. For spacecraft assets, set Ship Name and Export Part Kind Filter."
+            else:
+                waiting_msg = "Export path not generated yet. For splicing assets, select both Family and Role."
             self.report({"WARNING"}, waiting_msg)
         
         return {"FINISHED"}
+
+
+class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
+    """Create Space1 spacecraft collection and marker scaffold in the active scene"""
+    bl_idname = "space1.create_spacecraft_template"
+    bl_label = "Create Spacecraft Template"
+    bl_options = {"REGISTER", "UNDO"}
+
+    ship_name: bpy.props.StringProperty(
+        name="Ship Name",
+        description="Ship identifier used for collection and export naming",
+        default="",
+    )
+    deck_count: bpy.props.IntProperty(
+        name="Deck Count",
+        description="Number of deck collections to create",
+        default=3,
+        min=1,
+        max=10,
+    )
+    deck_names_csv: bpy.props.StringProperty(
+        name="Deck Names",
+        description="Comma-separated deck names; missing entries are auto-filled",
+        default="Bridge, Hab, Engineering",
+    )
+    include_splicing_markers: bpy.props.BoolProperty(
+        name="Include Splicing Markers",
+        description="Also create PlugOriginMarker and CableConnectMarker",
+        default=False,
+    )
+    seed_exports: bpy.props.BoolProperty(
+        name="Seed Export Collections",
+        description="Create default EXP_* collections in 90_Export",
+        default=True,
+    )
+    create_blockout_example: bpy.props.BoolProperty(
+        name="Create Example Blockout",
+        description="Generate primitive blockout geometry after creating the scaffold",
+        default=False,
+    )
+
+    def execute(self, context):
+        scene = context.scene
+
+        ship_name, ship_name_error = template_input.sanitize_ship_name(self.ship_name)
+        if ship_name_error:
+            self.report({"ERROR"}, ship_name_error)
+            return {"CANCELLED"}
+
+        deck_count, was_clamped = template_input.clamp_deck_count(self.deck_count)
+        if was_clamped:
+            self.report({"INFO"}, f"Deck count adjusted to supported range: {deck_count}")
+
+        deck_names = template_input.parse_deck_names(self.deck_names_csv, deck_count)
+
+        logger.info("=== Spacecraft Template Creation Started ===")
+        logger.debug(
+            f"Ship={ship_name} Decks={deck_names} "
+            f"IncludeSplicingMarkers={self.include_splicing_markers} "
+            f"SeedExports={self.seed_exports} Blockout={self.create_blockout_example}"
+        )
+
+        try:
+            if self.create_blockout_example:
+                spacecraft_template.create_example_utility_shuttle_blockout(
+                    scene=scene,
+                    ship_name=ship_name,
+                    deck_names=tuple(deck_names),
+                )
+            else:
+                spacecraft_template.populate_spacecraft_template(
+                    ship_name=ship_name,
+                    deck_names=tuple(deck_names),
+                    include_splicing_markers=self.include_splicing_markers,
+                    seed_exports=self.seed_exports,
+                    scene=scene,
+                )
+
+            # Keep spacecraft export metadata aligned after scaffold creation.
+            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
+            scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name
+            if self.create_blockout_example:
+                scene[constants.CUSTOM_PROPS["ship_part_kind"]] = "BLOCKOUT"
+                scene[constants.CUSTOM_PROPS["ship_section"]] = "Example"
+
+            # Persist template UI settings for convenience.
+            scene[constants.CUSTOM_PROPS["template_ship_name"]] = ship_name
+            scene[constants.CUSTOM_PROPS["template_deck_count"]] = deck_count
+            scene[constants.CUSTOM_PROPS["template_deck_names"]] = ", ".join(deck_names)
+            scene[constants.CUSTOM_PROPS["template_include_splicing_markers"]] = bool(self.include_splicing_markers)
+            scene[constants.CUSTOM_PROPS["template_seed_exports"]] = bool(self.seed_exports)
+            scene[constants.CUSTOM_PROPS["template_create_blockout"]] = bool(self.create_blockout_example)
+
+            try:
+                bpy.ops.space1.update_export_path()
+            except RuntimeError as exc:
+                logger.warning(f"Export path refresh skipped after template creation: {exc}")
+
+            self.report({"INFO"}, f"Spacecraft template ready for {ship_name}")
+            logger.info("=== Spacecraft Template Creation Complete ===")
+            return {"FINISHED"}
+        except RuntimeError as exc:
+            logger.error(f"Spacecraft template creation failed: {exc}")
+            self.report({"ERROR"}, f"Template creation failed: {exc}")
+            return {"CANCELLED"}
+        except Exception as exc:
+            logger.error(f"Unexpected template creation error: {type(exc).__name__}: {exc}")
+            self.report({"ERROR"}, f"Unexpected template creation error: {type(exc).__name__}")
+            return {"CANCELLED"}
 
 
 def persist_metadata(
@@ -230,6 +381,9 @@ def persist_metadata(
     family: str,
     standard: str,
     role: str,
+    ship_name: str,
+    ship_part_kind: str,
+    ship_section: str,
     export_path: str,
     limit_visible: bool,
 ) -> None:
@@ -250,6 +404,9 @@ def persist_metadata(
         scene[constants.CUSTOM_PROPS["family"]] = family or ""
         scene[constants.CUSTOM_PROPS["standard"]] = standard or ""
         scene[constants.CUSTOM_PROPS["role"]] = role or ""
+        scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name or ""
+        scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ship_part_kind or ""
+        scene[constants.CUSTOM_PROPS["ship_section"]] = ship_section or ""
         scene[constants.CUSTOM_PROPS["export_path"]] = export_path
         scene[constants.CUSTOM_PROPS["limit_visible"]] = limit_visible
         scene[constants.CUSTOM_PROPS["plugin_version"]] = constants.BL_INFO["version"]
@@ -263,7 +420,8 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
     """
     Load metadata from scene custom properties.
     
-    Returns dict with keys: asset_type, family, standard, role, export_path, limit_visible
+    Returns dict with keys: asset_type, family, standard, role, ship_name,
+    ship_part_kind, ship_section, export_path, limit_visible
     Default values are used if properties are not found.
     """
     try:
@@ -272,6 +430,9 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
             "family": scene.get(constants.CUSTOM_PROPS["family"], None) or None,
             "standard": scene.get(constants.CUSTOM_PROPS["standard"], None) or None,
             "role": scene.get(constants.CUSTOM_PROPS["role"], None) or None,
+            "ship_name": scene.get(constants.CUSTOM_PROPS["ship_name"], None) or None,
+            "ship_part_kind": scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None) or None,
+            "ship_section": scene.get(constants.CUSTOM_PROPS["ship_section"], None) or None,
             "export_path": scene.get(constants.CUSTOM_PROPS["export_path"], ""),
             "limit_visible": scene.get(constants.CUSTOM_PROPS["limit_visible"], True),
         }
@@ -285,6 +446,9 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
             "family": None,
             "standard": None,
             "role": None,
+            "ship_name": None,
+            "ship_part_kind": None,
+            "ship_section": None,
             "export_path": "",
             "limit_visible": True,
         }
@@ -295,12 +459,14 @@ def register():
     logger.debug("Registering operators...")
     bpy.utils.register_class(SPACE1_OT_export_to_unity)
     bpy.utils.register_class(SPACE1_OT_update_export_path)
+    bpy.utils.register_class(SPACE1_OT_create_spacecraft_template)
     logger.debug("Operators registered")
 
 
 def unregister():
     """Unregister operator classes"""
     logger.debug("Unregistering operators...")
+    bpy.utils.unregister_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.unregister_class(SPACE1_OT_update_export_path)
     bpy.utils.unregister_class(SPACE1_OT_export_to_unity)
     logger.debug("Operators unregistered")

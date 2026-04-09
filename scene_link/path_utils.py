@@ -89,6 +89,9 @@ def generate_export_path(
     family: Optional[str] = None,
     role: Optional[str] = None,
     standard: Optional[str] = None,
+    ship_name: Optional[str] = None,
+    ship_part_kind: Optional[str] = None,
+    ship_section: Optional[str] = None,
     unity_project_root: Optional[str] = None,
     filename: Optional[str] = None,
 ) -> Tuple[str, bool]:
@@ -136,7 +139,12 @@ def generate_export_path(
     unity_project_root = str(unity_project_root).replace("\\", "/")
     
     # Determine folder path based on asset type
-    if asset_type in constants.SPLICING_ASSET_TYPES:
+    if asset_type == "SPACECRAFT":
+        if not ship_name or not ship_part_kind:
+            return ("", False)
+
+        folder = f"{unity_project_root}/Assets/_Game/Spacecraft/{ship_name}/Models"
+    elif asset_type in constants.SPLICING_ASSET_TYPES:
         # Splicing asset: requires Family and Role
         if not family or not role:
             return ("", False)
@@ -172,7 +180,7 @@ def is_valid_unity_path(path: str) -> bool:
     
     Checks:
     - Contains /Assets/ directory
-    - Contains either /Models/ or /Splicing/ folder
+    - Contains either /Models/, /Splicing/, or /Spacecraft/ folder
     
     Args:
         path: Path to validate (forward slashes)
@@ -183,7 +191,7 @@ def is_valid_unity_path(path: str) -> bool:
     path = path.replace("\\", "/").lower()
     
     has_assets = "/assets/" in path
-    has_valid_dest = "/models/" in path or "/splicing/" in path
+    has_valid_dest = "/models/" in path or "/splicing/" in path or "/spacecraft/" in path
     
     return has_assets and has_valid_dest
 

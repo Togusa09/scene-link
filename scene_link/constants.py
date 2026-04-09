@@ -6,9 +6,19 @@ Defines asset types, families, roles, and FBX export settings.
 # Asset Types for UI dropdown
 ASSET_TYPES = {
     "GENERAL": "General Model",
+    "SPACECRAFT": "Spacecraft",
     "PLUG": "Plug (Splicing)",
     "SOCKET": "Socket (Splicing)",
     "CONTROL": "Control (Splicing)",
+    "OTHER": "Other",
+}
+
+# Spacecraft part kinds
+SPACECRAFT_PART_KINDS = {
+    "HULL": "Hull",
+    "DECK": "Deck",
+    "MODULE": "Module",
+    "BLOCKOUT": "Blockout",
     "OTHER": "Other",
 }
 
@@ -95,7 +105,7 @@ BL_INFO = {
     "name": "Space1 Unity Export",
     "blender": (5, 0, 0),  # Min Blender version
     "author": "Space1 Team",
-    "version": (1, 0, 0),
+    "version": (2, 0, 0),
     "location": "File > Export > Unity FBX (.fbx)",
     "description": "Simplified FBX export to Unity with auto-path generation for splicing assets",
     "warning": "",
@@ -111,6 +121,15 @@ CUSTOM_PROPS = {
     "family": "space1_family",
     "standard": "space1_standard",
     "role": "space1_role",
+    "ship_name": "space1_ship_name",
+    "ship_part_kind": "space1_ship_part_kind",
+    "ship_section": "space1_ship_section",
+    "template_ship_name": "space1_template_ship_name",
+    "template_deck_count": "space1_template_deck_count",
+    "template_deck_names": "space1_template_deck_names",
+    "template_include_splicing_markers": "space1_template_include_splicing_markers",
+    "template_seed_exports": "space1_template_seed_exports",
+    "template_create_blockout": "space1_template_create_blockout",
     "export_path": "space1_export_path",
     "limit_visible": "space1_limit_visible",
     "plugin_version": "space1_plugin_version",

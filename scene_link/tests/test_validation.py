@@ -17,6 +17,25 @@ class TestMetadataValidation(unittest.TestCase):
         result = validation.validate_metadata("GENERAL", None, None)
         self.assertTrue(result.is_valid)
         self.assertEqual(len(result.errors), 0)
+
+    def test_valid_spacecraft_asset(self):
+        """Test validation of valid spacecraft asset"""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="HULL",
+        )
+        self.assertTrue(result.is_valid)
+
+    def test_spacecraft_asset_missing_ship_name(self):
+        """Spacecraft assets should require ship name"""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            ship_name=None,
+            ship_part_kind="HULL",
+        )
+        self.assertFalse(result.is_valid)
+        self.assertTrue(any(e.field == "ship_name" for e in result.errors))
     
     def test_invalid_asset_type(self):
         """Test validation with invalid asset type"""
@@ -79,6 +98,18 @@ class TestPathValidation(unittest.TestCase):
         """Test validation of valid splicing asset path"""
         path = "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx"
         result = validation.validate_export_path(path, check_exists=False)
+        self.assertTrue(result.is_valid)
+
+    def test_valid_spacecraft_path(self):
+        """Test validation of valid spacecraft asset path"""
+        path = "/path/to/Assets/_Game/Spacecraft/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+        result = validation.validate_export_path(
+            path,
+            check_exists=False,
+            asset_type="SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="HULL",
+        )
         self.assertTrue(result.is_valid)
     
     def test_path_missing_assets_folder(self):
@@ -169,6 +200,23 @@ class TestExpectedFilename(unittest.TestCase):
     def test_expected_socket_name_omits_standard_when_corp_standard_missing(self):
         expected = validation.get_expected_filename("SOCKET", "CORP", "POWERHV")
         self.assertEqual(expected, "Model_Socket_Corp_PowerHV")
+
+    def test_expected_spacecraft_hull_name(self):
+        expected = validation.get_expected_filename(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="HULL",
+        )
+        self.assertEqual(expected, "Model_Example_UtilityShuttle_Hull")
+
+    def test_expected_spacecraft_module_name(self):
+        expected = validation.get_expected_filename(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="MODULE",
+            ship_section="Airlock_Main",
+        )
+        self.assertEqual(expected, "Model_Example_UtilityShuttle_Module_Airlock_Main")
 
 
 class TestComprehensiveValidation(unittest.TestCase):

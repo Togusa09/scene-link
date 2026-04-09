@@ -321,6 +321,58 @@ Check System Console for log:
 
 ---
 
+## Test 11: Spacecraft Template Scaffold UI
+
+**Objective:** Verify artists can create spacecraft scaffolds from the Space1 panel without Python console usage.
+
+### Steps:
+
+1. **Open a blank scene**
+2. **In Space1 panel, set Asset Type to "Spacecraft"**
+3. In **Scaffold New Spacecraft** section, set:
+   - Ship Name: `Example_UtilityShuttle`
+   - Deck Count: `3`
+   - Deck Names: `Bridge, Hab, Engineering`
+   - Include Splicing Markers: ON
+   - Seed Export Collections: ON
+   - Create Example Blockout: OFF
+4. **Click "Create Spacecraft Template"**
+5. Verify expected collections exist:
+   - `00_Reference`
+   - `01_Hull`
+   - `02_Decks`
+   - `03_Modules`
+   - `05_Markers`
+   - `90_Export`
+6. Verify expected marker empties exist:
+   - `ShipRoot`
+   - `ShipOrigin`
+   - `BoundarySeam_Fwd`
+   - `BoundarySeam_Aft`
+   - `PlugOriginMarker`
+   - `CableConnectMarker`
+
+### Expected Results:
+
+- ✅ Operator reports success in Blender status bar
+- ✅ Collections and markers are created with no errors
+- ✅ Asset Type remains `Spacecraft` and Ship Name metadata is populated
+- ✅ Export path can be refreshed immediately for spacecraft exports
+
+### Rerun/Idempotency Check:
+
+1. Click "Create Spacecraft Template" again with same inputs
+2. Verify no harmful duplicate top-level collections are created
+
+### Blockout Variant:
+
+1. Enable **Create Example Blockout**
+2. Click "Create Spacecraft Template"
+3. Verify primitive blockout meshes are created in the expected hull/deck/module collections
+
+
+---
+
 ## Test 10: Manual Path Override
 
 **Objective:** Verify users can manually edit the export path if needed.
@@ -641,7 +693,7 @@ Run these quick tests after making any changes:
 When reporting test results, use this format:
 
 ```markdown
-## Test Report: Space1 Unity Export Plugin v1.0.0
+## Test Report: Space1 Unity Export Plugin v2.0.0
 
 **Date:** [Date]  
 **Blender Version:** [3.6 / 4.0 / 4.1 / 5.0]  
@@ -690,6 +742,6 @@ If you encounter any issues:
 
 ---
 
-**Version:** 1.0.0  
+**Version:** 2.0.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+

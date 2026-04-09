@@ -30,7 +30,7 @@ bl_info = {
     "name": "Space1 Unity Export",
     "blender": (5, 0, 0),
     "author": "Space1 Team",
-    "version": (1, 0, 0),
+    "version": (2, 0, 0),
     "location": "View3D > UI > Space1",
     "description": "Simplified FBX export to Unity with auto-path generation for splicing assets",
     "warning": "",

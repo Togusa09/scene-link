@@ -35,6 +35,34 @@ class TestPathGeneration(unittest.TestCase):
         
         self.assertTrue(is_valid)
         self.assertEqual(path, "/home/user/Space1/Unity-Project/Assets/_Game/Models/Battery.fbx")
+
+    def test_spacecraft_export_path(self):
+        """Test path generation for spacecraft assets"""
+        path, is_valid = path_utils.generate_export_path(
+            asset_type="SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="HULL",
+            unity_project_root=self.unity_root,
+            filename="Model_Example_UtilityShuttle_Hull",
+        )
+
+        self.assertTrue(is_valid)
+        self.assertEqual(
+            path,
+            "/home/user/Space1/Unity-Project/Assets/_Game/Spacecraft/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+        )
+
+    def test_spacecraft_missing_ship_name_fails(self):
+        """Spacecraft path generation should require ship metadata"""
+        path, is_valid = path_utils.generate_export_path(
+            asset_type="SPACECRAFT",
+            ship_part_kind="HULL",
+            unity_project_root=self.unity_root,
+            filename="Model_Test_Hull",
+        )
+
+        self.assertFalse(is_valid)
+        self.assertEqual(path, "")
     
     def test_plug_asset_export_path(self):
         """Test path generation for Plug splicing assets"""
@@ -178,6 +206,11 @@ class TestPathValidation(unittest.TestCase):
     def test_valid_splicing_path(self):
         """Test validation of splicing asset path"""
         path = "/path/to/Unity-Project/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx"
+        self.assertTrue(path_utils.is_valid_unity_path(path))
+
+    def test_valid_spacecraft_path(self):
+        """Test validation of spacecraft asset path"""
+        path = "/path/to/Unity-Project/Assets/_Game/Spacecraft/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
         self.assertTrue(path_utils.is_valid_unity_path(path))
     
     def test_invalid_missing_assets_folder(self):

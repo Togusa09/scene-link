@@ -78,7 +78,15 @@ class ValidationResult:
         return [e.message for e in self.errors]
 
 
-def validate_metadata(asset_type: str, family: str = None, role: str = None, standard: str = None) -> ValidationResult:
+def validate_metadata(
+    asset_type: str,
+    family: str = None,
+    role: str = None,
+    standard: str = None,
+    ship_name: str = None,
+    ship_part_kind: str = None,
+    ship_section: str = None,
+) -> ValidationResult:
     """
     Validate export metadata completeness
     
@@ -101,8 +109,32 @@ def validate_metadata(asset_type: str, family: str = None, role: str = None, sta
         ))
         return ValidationResult(False, errors)
     
+    # Check if spacecraft assets have required ship metadata.
+    if asset_type == "SPACECRAFT":
+        if not ship_name or not str(ship_name).strip():
+            errors.append(ValidationError(
+                "ship_name",
+                "Ship name required for SPACECRAFT assets."
+            ))
+
+        if not ship_part_kind or ship_part_kind not in constants.SPACECRAFT_PART_KINDS:
+            errors.append(ValidationError(
+                "ship_part_kind",
+                (
+                    "Export Part Kind Filter required for SPACECRAFT assets. Must be one of: "
+                    + ", ".join(constants.SPACECRAFT_PART_KINDS.keys())
+                )
+            ))
+
+        if ship_part_kind in {"DECK", "MODULE"} and not (ship_section or "").strip():
+            errors.append(ValidationError(
+                "ship_section",
+                f"Ship section is recommended for SPACECRAFT {ship_part_kind} assets.",
+                severity="warning"
+            ))
+
     # Check if splicing asset requires family and role
-    if asset_type in constants.SPLICING_ASSET_TYPES:
+    elif asset_type in constants.SPLICING_ASSET_TYPES:
         if not family or family not in constants.FAMILIES:
             errors.append(ValidationError(
                 "family",
@@ -133,7 +165,15 @@ def _title_token(value: str) -> str:
     return str(value).replace(" ", "").strip()
 
 
-def get_expected_filename(asset_type: str, family: str = None, role: str = None, standard: str = None) -> str:
+def get_expected_filename(
+    asset_type: str,
+    family: str = None,
+    role: str = None,
+    standard: str = None,
+    ship_name: str = None,
+    ship_part_kind: str = None,
+    ship_section: str = None,
+) -> str:
     """
     Return a suggested filename (without extension) for the current settings.
 
@@ -146,6 +186,15 @@ def get_expected_filename(asset_type: str, family: str = None, role: str = None,
 
     family_token = _title_token(family_name) if family_name else "Family"
     role_token = _title_token(role_name) if role_name else "Role"
+
+    if asset_type == "SPACECRAFT":
+        ship_token = _title_token(ship_name) if ship_name else "ShipName"
+        part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
+        part_token = _title_token(part_name) if part_name else "Part"
+        if ship_part_kind in {"DECK", "MODULE"}:
+            section_token = _title_token(ship_section) if ship_section else "Section"
+            return f"Model_{ship_token}_{part_token}_{section_token}"
+        return f"Model_{ship_token}_{part_token}"
 
     if asset_type == "PLUG":
         if family == "CORP":
@@ -173,6 +222,9 @@ def validate_filename_for_asset_type(
     family: str = None,
     role: str = None,
     standard: str = None,
+    ship_name: str = None,
+    ship_part_kind: str = None,
+    ship_section: str = None,
 ) -> ValidationResult:
     """
     Validate filename against naming standard for the selected item type.
@@ -197,6 +249,38 @@ def validate_filename_for_asset_type(
     }
 
     prefix = kind_to_prefix.get(asset_type)
+    if asset_type == "SPACECRAFT":
+        ship_token = re.escape(_title_token(ship_name) if ship_name else "ShipName")
+        part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
+        part_token = re.escape(_title_token(part_name) if part_name else "Part")
+
+        if ship_part_kind in {"DECK", "MODULE"}:
+            section_token = re.escape(_title_token(ship_section) if ship_section else "Section")
+            expected = rf"^Model_{ship_token}_{part_token}_{section_token}$"
+        else:
+            expected = rf"^Model_{ship_token}_{part_token}$"
+
+        if not re.match(expected, stem):
+            expected_name = get_expected_filename(
+                asset_type,
+                family,
+                role,
+                standard,
+                ship_name,
+                ship_part_kind,
+                ship_section,
+            )
+            errors.append(ValidationError(
+                "filename",
+                (
+                    f"Filename '{stem}' does not match {asset_type} naming standard. "
+                    f"Expected pattern similar to: {expected_name}"
+                ),
+                severity="info",
+            ))
+
+        return ValidationResult(True, errors)
+
     if not prefix:
         return ValidationResult(True, errors)
 
@@ -241,6 +325,9 @@ def validate_export_path(
     family: str = None,
     role: str = None,
     standard: str = None,
+    ship_name: str = None,
+    ship_part_kind: str = None,
+    ship_section: str = None,
 ) -> ValidationResult:
     """
     Validate an export path
@@ -266,7 +353,10 @@ def validate_export_path(
     if not path_utils.is_valid_unity_path(path):
         errors.append(ValidationError(
             "export_path",
-            f"Invalid path format. Must contain '/Assets/' and either '/Models/' or '/Splicing/'. Got: {path}",
+            (
+                "Invalid path format. Must contain '/Assets/' and either '/Models/', '/Splicing/', "
+                f"or '/Spacecraft/'. Got: {path}"
+            ),
             severity="error"
         ))
     
@@ -285,7 +375,16 @@ def validate_export_path(
         filename_result = validate_filename(stem)
         errors.extend(filename_result.errors)
 
-        standard_result = validate_filename_for_asset_type(stem, asset_type, family, role, standard)
+        standard_result = validate_filename_for_asset_type(
+            stem,
+            asset_type,
+            family,
+            role,
+            standard,
+            ship_name,
+            ship_part_kind,
+            ship_section,
+        )
         errors.extend(standard_result.errors)
     
     # Warn if parent directory doesn't exist (will be created during export)
@@ -351,6 +450,9 @@ def validate_export_config(
     export_path: str = None,
     filename: str = None,
     standard: str = None,
+    ship_name: str = None,
+    ship_part_kind: str = None,
+    ship_section: str = None,
 ) -> ValidationResult:
     """
     Comprehensive validation of entire export configuration
@@ -368,7 +470,15 @@ def validate_export_config(
     all_errors = []
     
     # Validate metadata
-    metadata_result = validate_metadata(asset_type, family, role, standard)
+    metadata_result = validate_metadata(
+        asset_type,
+        family,
+        role,
+        standard,
+        ship_name,
+        ship_part_kind,
+        ship_section,
+    )
     all_errors.extend(metadata_result.errors)
     
     # Validate path if provided
@@ -380,6 +490,9 @@ def validate_export_config(
             family=family,
             role=role,
             standard=standard,
+            ship_name=ship_name,
+            ship_part_kind=ship_part_kind,
+            ship_section=ship_section,
         )
         all_errors.extend(path_result.errors)
     
@@ -387,7 +500,16 @@ def validate_export_config(
     if filename:
         filename_result = validate_filename(filename)
         all_errors.extend(filename_result.errors)
-        standard_result = validate_filename_for_asset_type(filename, asset_type, family, role, standard)
+        standard_result = validate_filename_for_asset_type(
+            filename,
+            asset_type,
+            family,
+            role,
+            standard,
+            ship_name,
+            ship_part_kind,
+            ship_section,
+        )
         all_errors.extend(standard_result.errors)
     
     # Overall validity: no errors (warnings don't count)
