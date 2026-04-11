@@ -107,6 +107,15 @@ class TestSanitizeCollectionToken(unittest.TestCase):
         self.assertEqual(result, "42")
 
 
+class TestBlenderSuffixNormalization(unittest.TestCase):
+
+    def test_strip_blender_numeric_suffix(self):
+        self.assertEqual(operators._strip_blender_numeric_suffix("Airlock_Main.001"), "Airlock_Main")
+
+    def test_strip_blender_numeric_suffix_nonmatching(self):
+        self.assertEqual(operators._strip_blender_numeric_suffix("Airlock_Main"), "Airlock_Main")
+
+
 # ---------------------------------------------------------------------------
 # Tests: _expected_export_collection_name
 # ---------------------------------------------------------------------------
@@ -276,11 +285,35 @@ class TestResolveExportCollection(unittest.TestCase):
         self.assertIs(col, hull_col)
         self.assertIsNone(err)
 
+    def test_hull_found_in_grouped_export_collection(self):
+        hull_leaf = make_collection("EXP_Ship_Hull")
+        hull_group = make_collection("EXP_Hull", children=[hull_leaf])
+        scene = self._make_scene_with_export_root(hull_group)
+        col, err = operators._resolve_export_collection(scene, "HULL", None)
+        self.assertIs(col, hull_leaf)
+        self.assertIsNone(err)
+
     def test_deck_found_with_section(self):
         deck_col = make_collection("EXP_Deck_Bridge")
         scene = self._make_scene_with_export_root(deck_col)
         col, err = operators._resolve_export_collection(scene, "DECK", "Bridge")
         self.assertIs(col, deck_col)
+        self.assertIsNone(err)
+
+    def test_deck_found_with_grouped_plain_leaf_section(self):
+        deck_leaf = make_collection("Bridge")
+        deck_group = make_collection("EXP_Deck", children=[deck_leaf])
+        scene = self._make_scene_with_export_root(deck_group)
+        col, err = operators._resolve_export_collection(scene, "DECK", "Bridge")
+        self.assertIs(col, deck_leaf)
+        self.assertIsNone(err)
+
+    def test_deck_found_with_grouped_prefixed_leaf_section(self):
+        deck_leaf = make_collection("EXP_Bridge")
+        deck_group = make_collection("EXP_Deck", children=[deck_leaf])
+        scene = self._make_scene_with_export_root(deck_group)
+        col, err = operators._resolve_export_collection(scene, "DECK", "Bridge")
+        self.assertIs(col, deck_leaf)
         self.assertIsNone(err)
 
     def test_deck_without_section_returns_error(self):
@@ -539,6 +572,71 @@ class TestResolveRefreshedExportFilename(unittest.TestCase):
         exp_mod_a = make_collection("EXP_Module_Airlock_Main")
         exp_mod_b = make_collection("EXP_Module_Cargo_Bay")
         export_root = make_collection("90_Export", children=[exp_mod_a, exp_mod_b])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_deck_sections_discovered_from_grouped_plain_leaf_collections(self):
+        deck_group = make_collection(
+            "EXP_Deck",
+            children=[make_collection("01_Bridge"), make_collection("02_Hab")],
+        )
+        export_root = make_collection("90_Export", children=[deck_group])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
+
+    def test_deck_sections_discovered_from_grouped_prefixed_leaf_collections(self):
+        deck_group = make_collection(
+            "EXP_Deck",
+            children=[make_collection("EXP_01_Bridge"), make_collection("EXP_02_Hab")],
+        )
+        export_root = make_collection("90_Export", children=[deck_group])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
+
+    def test_module_sections_discovered_from_grouped_plain_leaf_collections(self):
+        module_group = make_collection(
+            "EXP_Module",
+            children=[make_collection("Airlock_Main"), make_collection("Cargo_Bay")],
+        )
+        export_root = make_collection("90_Export", children=[module_group])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_module_sections_discovered_from_grouped_prefixed_leaf_collections(self):
+        module_group = make_collection(
+            "EXP_Module",
+            children=[make_collection("EXP_Airlock_Main"), make_collection("EXP_Cargo_Bay")],
+        )
+        export_root = make_collection("90_Export", children=[module_group])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_module_sections_discovered_from_grouped_prefixed_leaf_collections_with_suffix(self):
+        module_group = make_collection(
+            "EXP_Module",
+            children=[make_collection("EXP_Airlock_Main.001"), make_collection("EXP_Cargo_Bay")],
+        )
+        export_root = make_collection("90_Export", children=[module_group])
         scene_root = make_collection("Scene", children=[export_root])
         scene = make_scene(scene_root)
 

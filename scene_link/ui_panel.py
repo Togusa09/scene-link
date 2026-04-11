@@ -201,7 +201,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
 
                 source_label = ""
                 if section_source == "EXP":
-                    source_label = "Suggestions sourced from 90_Export/EXP_* collections."
+                    source_label = "Suggestions sourced from 90_Export/EXP_<Type>/<Section> collections."
                 elif section_source == "TEMPLATE":
                     source_label = "Suggestions sourced from scaffold deck/module collections."
                 if source_label:
@@ -247,7 +247,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
 
         if current_asset_type == "SPACECRAFT":
             info_row = layout.row()
-            info_row.label(text="SPACECRAFT export set is driven by 90_Export/EXP_* membership.", icon="INFO")
+            info_row.label(text="SPACECRAFT export set is driven by 90_Export grouped EXP collection membership.", icon="INFO")
         
         layout.separator()
         

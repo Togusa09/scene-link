@@ -41,12 +41,12 @@ DEFAULT_EXPORT_GROUPS = {
         "EXP_Ship_Hull",
     ),
     "EXP_Deck": (
-        "EXP_Deck_01_Bridge",
-        "EXP_Deck_02_Hab",
-        "EXP_Deck_03_Engineering",
+        "EXP_01_Bridge",
+        "EXP_02_Hab",
+        "EXP_03_Engineering",
     ),
     "EXP_Module": (
-        "EXP_Module_Airlock_Main",
+        "EXP_Airlock_Main",
     ),
 }
 

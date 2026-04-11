@@ -70,6 +70,19 @@ def _sanitize_collection_token(value):
     return "_".join([segment for segment in token.split("_") if segment])
 
 
+def _strip_blender_numeric_suffix(token):
+    """Strip Blender auto-uniqueness suffixes like '.001' from a token."""
+    if not token:
+        return token
+
+    match = re.match(r"^(?P<base>.+)\.(?P<index>[0-9]{3})$", token)
+    if not match:
+        return token
+
+    base = _sanitize_collection_token(match.group("base"))
+    return base or token
+
+
 def _extract_section_from_export_collection_name(collection_name, ship_part_kind):
     """Extract a DECK/MODULE section token from EXP_* collection name."""
     if not collection_name:
@@ -86,8 +99,62 @@ def _extract_section_from_export_collection_name(collection_name, ship_part_kind
     if not match:
         return None
 
-    section = _sanitize_collection_token(match.group(1))
+    section = _strip_blender_numeric_suffix(_sanitize_collection_token(match.group(1)))
     return section or None
+
+
+def _extract_plain_section_from_group_leaf(collection_name):
+    """Extract a section token from grouped EXP_* leaf collection names.
+
+    Grouped leaf collections may be either plain (`Section`) or prefixed
+    (`EXP_Section`) to avoid Blender global collection-name collisions.
+    """
+    section = _strip_blender_numeric_suffix(_sanitize_collection_token(collection_name))
+    if not section:
+        return None
+
+    if section.startswith("EXP_"):
+        section = _sanitize_collection_token(section[len("EXP_"):])
+
+    return section
+
+
+def _find_export_group_collection(export_root, group_name):
+    """Find a grouped EXP_* parent collection under 90_Export."""
+    if export_root is None or not group_name:
+        return None
+
+    for collection in _iter_collections_recursive(export_root):
+        if collection.name.lower() == group_name.lower():
+            return collection
+
+    return None
+
+
+def _find_grouped_export_leaf(export_root, group_name, leaf_name):
+    """Find plain section leaf collection under a grouped EXP_* parent."""
+    if export_root is None:
+        return None
+
+    group_collection = _find_export_group_collection(export_root, group_name)
+    if group_collection is None:
+        return None
+
+    target_leaf = _strip_blender_numeric_suffix(_sanitize_collection_token(leaf_name))
+    if not target_leaf:
+        return None
+
+    prefixed_target_leaf = f"EXP_{target_leaf}"
+
+    for child in group_collection.children:
+        child_name = _strip_blender_numeric_suffix(_sanitize_collection_token(child.name))
+        if child_name.lower() in {
+            target_leaf.lower(),
+            prefixed_target_leaf.lower(),
+        }:
+            return child
+
+    return None
 
 
 def _extract_section_from_template_collection_name(collection_name, ship_part_kind):
@@ -145,6 +212,17 @@ def discover_ship_sections(scene, ship_part_kind):
             section = _extract_section_from_export_collection_name(collection.name, part_kind)
             if section:
                 exp_sections.add(section)
+
+        # Grouped format under 90_Export:
+        #   EXP_Deck/<Section>
+        #   EXP_Module/<Section>
+        group_name = "EXP_Deck" if part_kind == "DECK" else "EXP_Module"
+        grouped_parent = _find_export_group_collection(export_root, group_name)
+        if grouped_parent is not None:
+            for child in grouped_parent.children:
+                section = _extract_plain_section_from_group_leaf(child.name)
+                if section:
+                    exp_sections.add(section)
 
     if exp_sections:
         return {"sections": sorted(exp_sections), "source": "EXP"}
@@ -214,11 +292,66 @@ def _expected_export_collection_name(ship_part_kind, ship_section):
     return None
 
 
+def _normalize_prefab_token_for_part_kind(token, ship_part_kind):
+    """Normalize marker token to align with spacecraft part naming conventions."""
+    normalized = _sanitize_collection_token(token)
+    if not normalized:
+        return None
+
+    part_kind = (ship_part_kind or "").strip().upper()
+    if part_kind == "MODULE" and not normalized.startswith("Module_"):
+        return f"Module_{normalized}"
+    if part_kind == "DECK" and not normalized.startswith("Deck_"):
+        return f"Deck_{normalized}"
+
+    return normalized
+
+
 def _resolve_export_collection(scene, ship_part_kind, ship_section):
     """Find the relevant EXP_* collection under 90_Export for current metadata."""
     export_root = _find_collection_recursive(scene.collection, "90_Export")
     if export_root is None:
         return None, "Collection 90_Export not found in scene."
+
+    part_kind = (ship_part_kind or "").strip().upper()
+    section = _sanitize_collection_token(ship_section)
+
+    if part_kind == "HULL":
+        grouped_hull = _find_grouped_export_leaf(export_root, "EXP_Hull", "Ship_Hull")
+        if grouped_hull is not None:
+            return grouped_hull, None
+
+        # Legacy flat fallback.
+        legacy_hull = _find_collection_recursive(export_root, "EXP_Ship_Hull")
+        if legacy_hull is not None:
+            return legacy_hull, None
+
+        return None, "Expected export collection not found: EXP_Hull/Ship_Hull (fallback: EXP_Ship_Hull)"
+
+    if part_kind in {"DECK", "MODULE"} and not section:
+        return None, "Could not resolve export collection name from Export Part Kind and Section."
+
+    if part_kind == "DECK":
+        grouped_deck = _find_grouped_export_leaf(export_root, "EXP_Deck", section)
+        if grouped_deck is not None:
+            return grouped_deck, None
+
+        legacy_deck = _find_collection_recursive(export_root, f"EXP_Deck_{section}")
+        if legacy_deck is not None:
+            return legacy_deck, None
+
+        return None, f"Expected export collection not found: EXP_Deck/{section} (fallback: EXP_Deck_{section})"
+
+    if part_kind == "MODULE":
+        grouped_module = _find_grouped_export_leaf(export_root, "EXP_Module", section)
+        if grouped_module is not None:
+            return grouped_module, None
+
+        legacy_module = _find_collection_recursive(export_root, f"EXP_Module_{section}")
+        if legacy_module is not None:
+            return legacy_module, None
+
+        return None, f"Expected export collection not found: EXP_Module/{section} (fallback: EXP_Module_{section})"
 
     target_collection_name = _expected_export_collection_name(ship_part_kind, ship_section)
     if not target_collection_name:
@@ -340,10 +473,11 @@ def _token_from_collection_instance(obj):
     instance_collection = getattr(obj, "instance_collection", None)
     if instance_collection is None:
         return None
-    return _sanitize_collection_token(instance_collection.name) or None
+    token = _sanitize_collection_token(instance_collection.name)
+    return _strip_blender_numeric_suffix(token) or None
 
 
-def _synthesize_prefab_marker_empties(export_collection, instance_objs):
+def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_part_kind=None):
     """Create temporary Prefab_<Token> Empty objects for each collection instance.
 
     Emits Prefab_<Token> for a single instance or Prefab_<Token>_<N> (1-based)
@@ -353,15 +487,42 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs):
     from collections import Counter
 
     token_counts = Counter()
+    token_sources = {}
+    collision_tokens = set()
+
     for obj in instance_objs:
-        token = _token_from_collection_instance(obj)
+        token = _normalize_prefab_token_for_part_kind(
+            _token_from_collection_instance(obj),
+            ship_part_kind,
+        )
         if token:
             token_counts[token] += 1
+
+            instance_collection = getattr(obj, "instance_collection", None)
+            source_name = getattr(instance_collection, "name", None) or "<unknown>"
+            token_sources.setdefault(token, set()).add(source_name)
+            if len(token_sources[token]) > 1:
+                collision_tokens.add(token)
+
+    if collision_tokens:
+        # Keep current token behavior for compatibility, but warn loudly when
+        # multiple source collections collapse to one token so scenes can be
+        # migrated before enabling stricter token scoping.
+        for token in sorted(collision_tokens):
+            sources = ", ".join(sorted(token_sources.get(token, set())))
+            logger.warning(
+                f"Prefab marker token collision detected for token '{token}'. "
+                f"Source collections: {sources}. "
+                "Markers will still use the shared token for this export."
+            )
 
     token_seen = Counter()
     created = []
     for obj in instance_objs:
-        token = _token_from_collection_instance(obj)
+        token = _normalize_prefab_token_for_part_kind(
+            _token_from_collection_instance(obj),
+            ship_part_kind,
+        )
         if not token:
             logger.debug(f"Skipping collection instance with no resolvable token: {obj.name}")
             continue
@@ -681,7 +842,9 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     f"synthesizing Prefab_* markers"
                 )
                 synthesized_marker_empties = _synthesize_prefab_marker_empties(
-                    export_collection, instance_objs
+                    export_collection,
+                    instance_objs,
+                    ship_part_kind=ship_part_kind,
                 )
                 suppressed_instances_backup = _suppress_collection_instance_objects(instance_objs)
                 logger.info(
