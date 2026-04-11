@@ -129,8 +129,7 @@ def validate_metadata(
         if ship_part_kind in {"DECK", "MODULE"} and not (ship_section or "").strip():
             errors.append(ValidationError(
                 "ship_section",
-                f"Ship section is recommended for SPACECRAFT {ship_part_kind} assets.",
-                severity="warning"
+                f"Ship section is required for SPACECRAFT {ship_part_kind} assets."
             ))
 
     # Check if splicing asset requires family and role

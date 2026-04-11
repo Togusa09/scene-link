@@ -370,7 +370,6 @@ Check System Console for log:
 2. Click "Create Spacecraft Template"
 3. Verify primitive blockout meshes are created in the expected hull/deck/module collections
 
-
 ---
 
 ## Test 10: Manual Path Override
@@ -693,7 +692,7 @@ Run these quick tests after making any changes:
 When reporting test results, use this format:
 
 ```markdown
-## Test Report: Space1 Unity Export Plugin v2.0.0
+## Test Report: Space1 Unity Export Plugin v2.1.0
 
 **Date:** [Date]  
 **Blender Version:** [3.6 / 4.0 / 4.1 / 5.0]  
@@ -742,6 +741,6 @@ If you encounter any issues:
 
 ---
 
-**Version:** 2.0.0  
+**Version:** 2.1.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+

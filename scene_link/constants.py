@@ -105,7 +105,7 @@ BL_INFO = {
     "name": "Space1 Unity Export",
     "blender": (5, 0, 0),  # Min Blender version
     "author": "Space1 Team",
-    "version": (2, 0, 0),
+    "version": (2, 1, 0),
     "location": "File > Export > Unity FBX (.fbx)",
     "description": "Simplified FBX export to Unity with auto-path generation for splicing assets",
     "warning": "",

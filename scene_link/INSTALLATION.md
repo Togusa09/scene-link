@@ -293,6 +293,6 @@ For unresolved issues, save the System Console output and check the main Space1 
 
 ---
 
-**Version:** 2.0.0  
+**Version:** 2.1.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+

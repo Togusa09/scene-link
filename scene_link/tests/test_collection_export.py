@@ -1,0 +1,446 @@
+"""
+Unit tests for collection-driven export helpers introduced in v2.1.0.
+
+These tests cover the pure-logic functions and the Blender-object-dependent
+helpers (via lightweight mock objects) from operators.py:
+
+    _sanitize_collection_token
+    _expected_export_collection_name
+    _find_collection_recursive
+    _resolve_export_collection
+    _is_object_hidden
+    _collect_collection_objects
+
+Run with:
+    pytest tests/test_collection_export.py -v
+"""
+
+import unittest
+from unittest.mock import MagicMock, patch
+
+from .. import operators
+
+
+# ---------------------------------------------------------------------------
+# Minimal mock helpers
+# ---------------------------------------------------------------------------
+
+_next_pointer = 0
+
+
+def _ptr():
+    """Return a unique integer for use as a mock as_pointer() value."""
+    global _next_pointer
+    _next_pointer += 1
+    return _next_pointer
+
+
+def make_collection(name, children=None, objects=None):
+    """Return a duck-typed mock that satisfies Collection usage in operators."""
+    col = MagicMock()
+    col.name = name
+    col.children = list(children or [])
+    col.objects = list(objects or [])
+    ptr = _ptr()
+    col.as_pointer.return_value = ptr
+    return col
+
+
+def make_object(name="Obj", hidden=False):
+    """Return a duck-typed mock that satisfies Object usage in operators."""
+    obj = MagicMock()
+    obj.name = name
+    ptr = _ptr()
+    obj.as_pointer.return_value = ptr
+    obj.hide_get = MagicMock(return_value=hidden)
+    return obj
+
+
+def make_context(view_layer=None):
+    """Return a minimal context mock."""
+    ctx = MagicMock()
+    if view_layer is not None:
+        ctx.view_layer = view_layer
+    return ctx
+
+
+def make_scene(root_collection):
+    """Return a scene mock with the given collection as scene.collection."""
+    scene = MagicMock()
+    scene.collection = root_collection
+    return scene
+
+
+# ---------------------------------------------------------------------------
+# Tests: _sanitize_collection_token
+# ---------------------------------------------------------------------------
+
+class TestSanitizeCollectionToken(unittest.TestCase):
+
+    def test_none_returns_empty(self):
+        self.assertEqual(operators._sanitize_collection_token(None), "")
+
+    def test_empty_string_returns_empty(self):
+        self.assertEqual(operators._sanitize_collection_token(""), "")
+
+    def test_whitespace_only_returns_empty(self):
+        self.assertEqual(operators._sanitize_collection_token("   "), "")
+
+    def test_plain_word_unchanged(self):
+        self.assertEqual(operators._sanitize_collection_token("Bridge"), "Bridge")
+
+    def test_spaces_become_underscores(self):
+        self.assertEqual(operators._sanitize_collection_token("Crew Quarters"), "Crew_Quarters")
+
+    def test_leading_trailing_spaces_stripped(self):
+        self.assertEqual(operators._sanitize_collection_token("  Airlock  "), "Airlock")
+
+    def test_multiple_spaces_collapse_to_single_underscore(self):
+        result = operators._sanitize_collection_token("Crew  Quarters")
+        self.assertEqual(result, "Crew_Quarters")
+
+    def test_existing_underscores_preserved(self):
+        self.assertEqual(operators._sanitize_collection_token("Crew_Quarters"), "Crew_Quarters")
+
+    def test_numeric_value_converted_to_string(self):
+        result = operators._sanitize_collection_token(42)
+        self.assertEqual(result, "42")
+
+
+# ---------------------------------------------------------------------------
+# Tests: _expected_export_collection_name
+# ---------------------------------------------------------------------------
+
+class TestExpectedExportCollectionName(unittest.TestCase):
+
+    # HULL -------------------------------------------------------------------
+
+    def test_hull_with_no_section(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("HULL", None),
+            "EXP_Ship_Hull",
+        )
+
+    def test_hull_with_section_ignored(self):
+        """HULL always returns EXP_Ship_Hull regardless of section."""
+        self.assertEqual(
+            operators._expected_export_collection_name("HULL", "SomeSection"),
+            "EXP_Ship_Hull",
+        )
+
+    def test_hull_lowercase_kind(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("hull", None),
+            "EXP_Ship_Hull",
+        )
+
+    # DECK -------------------------------------------------------------------
+
+    def test_deck_with_section(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("DECK", "Bridge"),
+            "EXP_Deck_Bridge",
+        )
+
+    def test_deck_section_with_spaces(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("DECK", "Crew Quarters"),
+            "EXP_Deck_Crew_Quarters",
+        )
+
+    def test_deck_section_already_prefixed_deck(self):
+        """Section already starting with 'Deck_' gets 'EXP_' prepended."""
+        self.assertEqual(
+            operators._expected_export_collection_name("DECK", "Deck_Bridge"),
+            "EXP_Deck_Bridge",
+        )
+
+    def test_deck_section_already_full_exp_name(self):
+        """Section that is already a full EXP_Deck_* is returned verbatim."""
+        self.assertEqual(
+            operators._expected_export_collection_name("DECK", "EXP_Deck_Bridge"),
+            "EXP_Deck_Bridge",
+        )
+
+    def test_deck_without_section_returns_none(self):
+        self.assertIsNone(operators._expected_export_collection_name("DECK", None))
+
+    def test_deck_empty_section_returns_none(self):
+        self.assertIsNone(operators._expected_export_collection_name("DECK", ""))
+
+    def test_deck_whitespace_section_returns_none(self):
+        self.assertIsNone(operators._expected_export_collection_name("DECK", "   "))
+
+    # MODULE -----------------------------------------------------------------
+
+    def test_module_with_section(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("MODULE", "Airlock"),
+            "EXP_Module_Airlock",
+        )
+
+    def test_module_section_already_prefixed_module(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("MODULE", "Module_Airlock"),
+            "EXP_Module_Airlock",
+        )
+
+    def test_module_section_already_full_exp_name(self):
+        self.assertEqual(
+            operators._expected_export_collection_name("MODULE", "EXP_Module_Airlock"),
+            "EXP_Module_Airlock",
+        )
+
+    def test_module_without_section_returns_none(self):
+        self.assertIsNone(operators._expected_export_collection_name("MODULE", None))
+
+    # Unknown part kind ------------------------------------------------------
+
+    def test_unknown_kind_with_section(self):
+        result = operators._expected_export_collection_name("TURRET", "GunMount")
+        self.assertEqual(result, "EXP_GunMount")
+
+    def test_unknown_kind_with_exp_prefixed_section(self):
+        result = operators._expected_export_collection_name("TURRET", "EXP_GunMount")
+        self.assertEqual(result, "EXP_GunMount")
+
+    def test_unknown_kind_without_section_returns_none(self):
+        self.assertIsNone(operators._expected_export_collection_name("TURRET", None))
+
+
+# ---------------------------------------------------------------------------
+# Tests: _find_collection_recursive
+# ---------------------------------------------------------------------------
+
+class TestFindCollectionRecursive(unittest.TestCase):
+
+    def test_none_root_returns_none(self):
+        self.assertIsNone(operators._find_collection_recursive(None, "EXP_Ship_Hull"))
+
+    def test_root_is_target(self):
+        col = make_collection("EXP_Ship_Hull")
+        result = operators._find_collection_recursive(col, "EXP_Ship_Hull")
+        self.assertIs(result, col)
+
+    def test_direct_child_found(self):
+        child = make_collection("EXP_Ship_Hull")
+        root = make_collection("90_Export", children=[child])
+        result = operators._find_collection_recursive(root, "EXP_Ship_Hull")
+        self.assertIs(result, child)
+
+    def test_deeply_nested_found(self):
+        deep = make_collection("EXP_Deck_Bridge")
+        mid = make_collection("MidLevel", children=[deep])
+        root = make_collection("90_Export", children=[mid])
+        result = operators._find_collection_recursive(root, "EXP_Deck_Bridge")
+        self.assertIs(result, deep)
+
+    def test_not_found_returns_none(self):
+        child = make_collection("EXP_Ship_Hull")
+        root = make_collection("90_Export", children=[child])
+        result = operators._find_collection_recursive(root, "EXP_Deck_Bridge")
+        self.assertIsNone(result)
+
+    def test_cycle_guard_prevents_infinite_recursion(self):
+        """A collection that appears to reference itself via children should not loop."""
+        root = make_collection("Root")
+        # same pointer means visited guard fires on second visit
+        root.children = [root]
+        result = operators._find_collection_recursive(root, "NotPresent")
+        self.assertIsNone(result)
+
+
+# ---------------------------------------------------------------------------
+# Tests: _resolve_export_collection
+# ---------------------------------------------------------------------------
+
+class TestResolveExportCollection(unittest.TestCase):
+
+    def _make_scene_with_export_root(self, *exp_children):
+        export_root = make_collection("90_Export", children=list(exp_children))
+        scene_root = make_collection("Scene", children=[export_root])
+        return make_scene(scene_root)
+
+    def test_no_export_root_returns_error(self):
+        # scene.collection has no 90_Export child
+        scene_root = make_collection("Scene")
+        scene = make_scene(scene_root)
+        col, err = operators._resolve_export_collection(scene, "HULL", None)
+        self.assertIsNone(col)
+        self.assertIn("90_Export", err)
+
+    def test_hull_found(self):
+        hull_col = make_collection("EXP_Ship_Hull")
+        scene = self._make_scene_with_export_root(hull_col)
+        col, err = operators._resolve_export_collection(scene, "HULL", None)
+        self.assertIs(col, hull_col)
+        self.assertIsNone(err)
+
+    def test_deck_found_with_section(self):
+        deck_col = make_collection("EXP_Deck_Bridge")
+        scene = self._make_scene_with_export_root(deck_col)
+        col, err = operators._resolve_export_collection(scene, "DECK", "Bridge")
+        self.assertIs(col, deck_col)
+        self.assertIsNone(err)
+
+    def test_deck_without_section_returns_error(self):
+        scene = self._make_scene_with_export_root()
+        col, err = operators._resolve_export_collection(scene, "DECK", None)
+        self.assertIsNone(col)
+        self.assertIsNotNone(err)
+
+    def test_missing_exp_collection_returns_error_with_name(self):
+        # 90_Export exists but the target EXP_* collection is absent
+        other_col = make_collection("EXP_Deck_Hab")
+        scene = self._make_scene_with_export_root(other_col)
+        col, err = operators._resolve_export_collection(scene, "HULL", None)
+        self.assertIsNone(col)
+        self.assertIn("EXP_Ship_Hull", err)
+
+
+# ---------------------------------------------------------------------------
+# Tests: _find_layer_collection_recursive
+# ---------------------------------------------------------------------------
+
+class TestFindLayerCollectionRecursive(unittest.TestCase):
+
+    def _make_layer_collection(self, collection, children=None, pointer=None):
+        layer = MagicMock()
+        layer.collection = collection
+        layer.children = list(children or [])
+        layer.as_pointer.return_value = pointer if pointer is not None else _ptr()
+        return layer
+
+    def test_none_root_returns_none(self):
+        target = make_collection("EXP_Ship_Hull")
+        result = operators._find_layer_collection_recursive(None, target)
+        self.assertIsNone(result)
+
+    def test_none_target_returns_none(self):
+        root_collection = make_collection("Root")
+        root_layer = self._make_layer_collection(root_collection)
+        result = operators._find_layer_collection_recursive(root_layer, None)
+        self.assertIsNone(result)
+
+    def test_root_is_target(self):
+        target = make_collection("EXP_Ship_Hull")
+        root_layer = self._make_layer_collection(target)
+        result = operators._find_layer_collection_recursive(root_layer, target)
+        self.assertIs(result, root_layer)
+
+    def test_nested_target_found(self):
+        root = make_collection("Root")
+        mid = make_collection("Mid")
+        target = make_collection("EXP_Deck_Bridge")
+
+        target_layer = self._make_layer_collection(target)
+        mid_layer = self._make_layer_collection(mid, children=[target_layer])
+        root_layer = self._make_layer_collection(root, children=[mid_layer])
+
+        result = operators._find_layer_collection_recursive(root_layer, target)
+        self.assertIs(result, target_layer)
+
+    def test_not_found_returns_none(self):
+        root = make_collection("Root")
+        target = make_collection("Missing")
+        child = make_collection("Child")
+        child_layer = self._make_layer_collection(child)
+        root_layer = self._make_layer_collection(root, children=[child_layer])
+
+        result = operators._find_layer_collection_recursive(root_layer, target)
+        self.assertIsNone(result)
+
+    def test_cycle_guard_prevents_infinite_recursion(self):
+        root = make_collection("Root")
+        target = make_collection("Missing")
+        # Force a cycle by reusing the same as_pointer ID.
+        root_layer = self._make_layer_collection(root, pointer=999)
+        child_layer = self._make_layer_collection(make_collection("Child"), pointer=999)
+        root_layer.children = [child_layer]
+        child_layer.children = [root_layer]
+
+        result = operators._find_layer_collection_recursive(root_layer, target)
+        self.assertIsNone(result)
+
+
+# ---------------------------------------------------------------------------
+# Tests: _is_object_hidden
+# ---------------------------------------------------------------------------
+
+class TestIsObjectHidden(unittest.TestCase):
+
+    def test_visible_object_returns_false(self):
+        ctx = make_context()
+        obj = make_object(hidden=False)
+        self.assertFalse(operators._is_object_hidden(ctx, obj))
+
+    def test_hidden_object_returns_true(self):
+        ctx = make_context()
+        obj = make_object(hidden=True)
+        self.assertTrue(operators._is_object_hidden(ctx, obj))
+
+    def test_typeerror_falls_back_to_no_arg_hide_get(self):
+        """If hide_get(view_layer=...) raises TypeError, fallback hide_get() is used."""
+        ctx = make_context()
+        obj = MagicMock()
+        obj.as_pointer.return_value = _ptr()
+        # Raise TypeError on the keyword call, return False on the positional fallback.
+        obj.hide_get.side_effect = [TypeError("unsupported kwarg"), False]
+        result = operators._is_object_hidden(ctx, obj)
+        self.assertFalse(result)
+
+
+# ---------------------------------------------------------------------------
+# Tests: _collect_collection_objects
+# ---------------------------------------------------------------------------
+
+class TestCollectCollectionObjects(unittest.TestCase):
+
+    def test_empty_collection_returns_empty_list(self):
+        ctx = make_context()
+        col = make_collection("EXP_Ship_Hull")
+        result = operators._collect_collection_objects(ctx, col, include_hidden=True)
+        self.assertEqual(result, [])
+
+    def test_objects_in_root_collection_collected(self):
+        ctx = make_context()
+        obj_a = make_object("A")
+        obj_b = make_object("B")
+        col = make_collection("EXP_Ship_Hull", objects=[obj_a, obj_b])
+        result = operators._collect_collection_objects(ctx, col, include_hidden=True)
+        self.assertCountEqual(result, [obj_a, obj_b])
+
+    def test_objects_in_child_collections_collected(self):
+        ctx = make_context()
+        obj_a = make_object("A")
+        obj_b = make_object("B")
+        child = make_collection("Sub", objects=[obj_b])
+        root = make_collection("EXP_Ship_Hull", children=[child], objects=[obj_a])
+        result = operators._collect_collection_objects(ctx, root, include_hidden=True)
+        self.assertCountEqual(result, [obj_a, obj_b])
+
+    def test_duplicate_objects_across_subcollections_deduplicated(self):
+        ctx = make_context()
+        shared_obj = make_object("Shared")
+        child1 = make_collection("Sub1", objects=[shared_obj])
+        child2 = make_collection("Sub2", objects=[shared_obj])
+        root = make_collection("EXP_Ship_Hull", children=[child1, child2])
+        result = operators._collect_collection_objects(ctx, root, include_hidden=True)
+        self.assertEqual(len(result), 1)
+
+    def test_hidden_objects_excluded_when_flag_false(self):
+        ctx = make_context()
+        visible = make_object("Visible", hidden=False)
+        hidden = make_object("Hidden", hidden=True)
+        col = make_collection("EXP_Ship_Hull", objects=[visible, hidden])
+        result = operators._collect_collection_objects(ctx, col, include_hidden=False)
+        self.assertIn(visible, result)
+        self.assertNotIn(hidden, result)
+
+    def test_hidden_objects_included_when_flag_true(self):
+        ctx = make_context()
+        visible = make_object("Visible", hidden=False)
+        hidden = make_object("Hidden", hidden=True)
+        col = make_collection("EXP_Ship_Hull", objects=[visible, hidden])
+        result = operators._collect_collection_objects(ctx, col, include_hidden=True)
+        self.assertCountEqual(result, [visible, hidden])

@@ -209,7 +209,11 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         
         limit_visible = metadata.get("limit_visible", True)
         row = layout.row()
-        row.prop(scene, "space1_limit_visible", text="Limit to Visible Objects")
+        row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
+
+        if current_asset_type == "SPACECRAFT":
+            info_row = layout.row()
+            info_row.label(text="SPACECRAFT export set is driven by 90_Export/EXP_* membership.", icon="INFO")
         
         layout.separator()
         

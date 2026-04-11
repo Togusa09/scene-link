@@ -36,6 +36,58 @@ class TestMetadataValidation(unittest.TestCase):
         )
         self.assertFalse(result.is_valid)
         self.assertTrue(any(e.field == "ship_name" for e in result.errors))
+
+    def test_spacecraft_deck_without_section_is_error(self):
+        """DECK part kind requires ship_section; omitting it must be a hard error (not warning)."""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="DECK",
+            ship_section=None,
+        )
+        self.assertFalse(result.is_valid)
+        section_errors = [e for e in result.errors if e.field == "ship_section"]
+        self.assertTrue(section_errors, "Expected a ship_section error")
+        self.assertTrue(
+            all(e.severity == "error" for e in section_errors),
+            "ship_section violation must be severity 'error', not 'warning'",
+        )
+
+    def test_spacecraft_module_without_section_is_error(self):
+        """MODULE part kind requires ship_section; omitting it must be a hard error (not warning)."""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="MODULE",
+            ship_section=None,
+        )
+        self.assertFalse(result.is_valid)
+        section_errors = [e for e in result.errors if e.field == "ship_section"]
+        self.assertTrue(section_errors, "Expected a ship_section error")
+        self.assertTrue(
+            all(e.severity == "error" for e in section_errors),
+            "ship_section violation must be severity 'error', not 'warning'",
+        )
+
+    def test_spacecraft_deck_with_section_is_valid(self):
+        """DECK with a ship_section provided should be valid."""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="DECK",
+            ship_section="Bridge",
+        )
+        self.assertTrue(result.is_valid)
+
+    def test_spacecraft_module_with_section_is_valid(self):
+        """MODULE with a ship_section provided should be valid."""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            ship_name="Example_UtilityShuttle",
+            ship_part_kind="MODULE",
+            ship_section="Airlock",
+        )
+        self.assertTrue(result.is_valid)
     
     def test_invalid_asset_type(self):
         """Test validation with invalid asset type"""

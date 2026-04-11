@@ -357,8 +357,8 @@ pwsh -ExecutionPolicy Bypass -File "Tools/Blender Plugins/space1_unity_export/bu
 
 Outputs:
 
-- `dist/space1_unity_export-v2.0.0-blender5.zip` (import this in Blender)
-- `dist/space1_unity_export-v2.0.0-blender5-sha256.txt` (checksum)
+- `dist/space1_unity_export-v2.1.0-blender5.zip` (import this in Blender)
+- `dist/space1_unity_export-v2.1.0-blender5-sha256.txt` (checksum)
 
 Install package in Blender:
 
@@ -388,6 +388,6 @@ Questions? Check:
 
 ---
 
-**Version:** 2.0.0  
+**Version:** 2.1.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+
