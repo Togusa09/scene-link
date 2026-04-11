@@ -297,6 +297,14 @@ class TestResolveExportCollection(unittest.TestCase):
         self.assertIsNone(col)
         self.assertIn("EXP_Ship_Hull", err)
 
+    def test_nested_grouped_export_collection_is_found(self):
+        module_col = make_collection("EXP_Module_Airlock_Main")
+        module_group = make_collection("EXP_Module", children=[module_col])
+        scene = self._make_scene_with_export_root(module_group)
+        col, err = operators._resolve_export_collection(scene, "MODULE", "Airlock_Main")
+        self.assertIs(col, module_col)
+        self.assertIsNone(err)
+
 
 # ---------------------------------------------------------------------------
 # Tests: _find_layer_collection_recursive
@@ -515,6 +523,18 @@ class TestResolveRefreshedExportFilename(unittest.TestCase):
         self.assertEqual(result["source"], "EXP")
         self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
 
+    def test_deck_sections_discovered_from_grouped_exp_collections(self):
+        exp_deck_a = make_collection("EXP_Deck_01_Bridge")
+        exp_deck_b = make_collection("EXP_Deck_02_Hab")
+        grouped = make_collection("EXP_Deck", children=[exp_deck_a, exp_deck_b])
+        export_root = make_collection("90_Export", children=[grouped])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
+
     def test_module_sections_discovered_from_exp_collections(self):
         exp_mod_a = make_collection("EXP_Module_Airlock_Main")
         exp_mod_b = make_collection("EXP_Module_Cargo_Bay")
@@ -537,6 +557,19 @@ class TestResolveRefreshedExportFilename(unittest.TestCase):
         self.assertEqual(result["source"], "TEMPLATE")
         self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
 
+    def test_template_deck_suggestions_ignore_nested_children(self):
+        deck_a = make_collection("Deck_01_Bridge")
+        nested_child = make_collection("Deck_01_Bridge_Interior")
+        deck_a.children = [nested_child]
+
+        decks_root = make_collection("02_Decks", children=[deck_a])
+        scene_root = make_collection("Scene", children=[decks_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "TEMPLATE")
+        self.assertEqual(result["sections"], ["01_Bridge"])
+
     def test_template_used_when_exp_missing_for_module(self):
         mod_a = make_collection("Module_Airlock_Main")
         mod_b = make_collection("Module_Cargo_Bay")
@@ -547,6 +580,19 @@ class TestResolveRefreshedExportFilename(unittest.TestCase):
         result = operators.discover_ship_sections(scene, "MODULE")
         self.assertEqual(result["source"], "TEMPLATE")
         self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_template_module_suggestions_ignore_nested_children(self):
+        mod_a = make_collection("Module_Airlock_Main")
+        nested_child = make_collection("Module_Airlock_Main_Doors")
+        mod_a.children = [nested_child]
+
+        modules_root = make_collection("03_Modules", children=[mod_a])
+        scene_root = make_collection("Scene", children=[modules_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "TEMPLATE")
+        self.assertEqual(result["sections"], ["Airlock_Main"])
 
     def test_exp_precedence_over_template(self):
         exp_deck = make_collection("EXP_Deck_01_Bridge")

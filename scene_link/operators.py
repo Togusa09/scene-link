@@ -153,7 +153,9 @@ def discover_ship_sections(scene, ship_part_kind):
     template_root = _find_collection_recursive(scene_root, template_root_name)
     template_sections = set()
     if template_root is not None:
-        for collection in _iter_collections_recursive(template_root):
+        # Template suggestions should come from top-level deck/module collections,
+        # not nested authoring child collections (Interior/Structure/Openings/etc.).
+        for collection in template_root.children:
             section = _extract_section_from_template_collection_name(collection.name, part_kind)
             if section:
                 template_sections.add(section)
@@ -327,6 +329,99 @@ def _restore_selection_state(context, state):
             pass
 
 
+def _token_from_collection_instance(obj):
+    """Derive a Prefab_* marker token from a collection instance object.
+
+    Returns the sanitized collection name as the token, or None if obj is not
+    a valid collection instance.
+    """
+    if obj is None or getattr(obj, "instance_type", None) != "COLLECTION":
+        return None
+    instance_collection = getattr(obj, "instance_collection", None)
+    if instance_collection is None:
+        return None
+    return _sanitize_collection_token(instance_collection.name) or None
+
+
+def _synthesize_prefab_marker_empties(export_collection, instance_objs):
+    """Create temporary Prefab_<Token> Empty objects for each collection instance.
+
+    Emits Prefab_<Token> for a single instance or Prefab_<Token>_<N> (1-based)
+    when multiple instances reference the same collection.  The caller must
+    remove the returned objects via bpy.data.objects.remove after export.
+    """
+    from collections import Counter
+
+    token_counts = Counter()
+    for obj in instance_objs:
+        token = _token_from_collection_instance(obj)
+        if token:
+            token_counts[token] += 1
+
+    token_seen = Counter()
+    created = []
+    for obj in instance_objs:
+        token = _token_from_collection_instance(obj)
+        if not token:
+            logger.debug(f"Skipping collection instance with no resolvable token: {obj.name}")
+            continue
+
+        token_seen[token] += 1
+        marker_name = (
+            f"Prefab_{token}_{token_seen[token]}"
+            if token_counts[token] > 1
+            else f"Prefab_{token}"
+        )
+
+        try:
+            empty = bpy.data.objects.new(marker_name, None)
+            empty.empty_display_type = "ARROWS"
+            empty.matrix_world = obj.matrix_world.copy()
+            export_collection.objects.link(empty)
+            created.append(empty)
+            logger.debug(
+                f"  Synthesized marker '{marker_name}' from instance '{obj.name}' "
+                f"(collection: {obj.instance_collection.name})"
+            )
+        except Exception as e:
+            logger.warning(f"Could not create Prefab_* marker for instance '{obj.name}': {e}")
+
+    return created
+
+
+def _suppress_collection_instance_objects(instance_objs):
+    """Temporarily unlink collection instance objects from all their collections.
+
+    Prevents the FBX exporter from embedding the instanced collection's geometry
+    as duplicated child nodes inside this export.
+
+    Returns a dict {pointer: (obj, [collections])} for use with
+    _restore_collection_instance_objects.
+    """
+    backup = {}
+    for obj in instance_objs:
+        removed_from = []
+        for coll in list(getattr(obj, "users_collection", [])):
+            try:
+                coll.objects.unlink(obj)
+                removed_from.append(coll)
+            except Exception as e:
+                logger.debug(f"Could not unlink '{obj.name}' from '{coll.name}': {e}")
+        backup[obj.as_pointer()] = (obj, removed_from)
+    return backup
+
+
+def _restore_collection_instance_objects(backup):
+    """Re-link collection instance objects to their original collections."""
+    for obj, collections in backup.values():
+        for coll in collections:
+            try:
+                if obj not in coll.objects[:]:
+                    coll.objects.link(obj)
+            except Exception as e:
+                logger.debug(f"Could not restore '{obj.name}' to '{coll.name}': {e}")
+
+
 def _select_export_objects(context, objects):
     """Select objects for selected-only FBX export."""
     try:
@@ -466,6 +561,8 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
 
         selection_state = None
         previous_active_layer_collection = None
+        synthesized_marker_empties = []
+        suppressed_instances_backup = {}
         export_mode = "DEFAULT"
         uses_collection_membership = asset_type == "SPACECRAFT"
 
@@ -570,6 +667,31 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 logger.error(error_msg)
                 self.report({"ERROR"}, error_msg)
                 return {"CANCELLED"}
+
+            # Synthesize Prefab_* Empty markers from collection instances and suppress
+            # the originals so their instanced geometry is not embedded in this FBX.
+            instance_objs = [
+                obj for obj in export_objects
+                if getattr(obj, "instance_type", None) == "COLLECTION"
+                and getattr(obj, "instance_collection", None) is not None
+            ]
+            if instance_objs:
+                logger.info(
+                    f"Collection instance substitution: {len(instance_objs)} instance(s) found — "
+                    f"synthesizing Prefab_* markers"
+                )
+                synthesized_marker_empties = _synthesize_prefab_marker_empties(
+                    export_collection, instance_objs
+                )
+                suppressed_instances_backup = _suppress_collection_instance_objects(instance_objs)
+                logger.info(
+                    f"Collection instance substitution complete: "
+                    f"{len(synthesized_marker_empties)} marker(s) created, "
+                    f"{len(suppressed_instances_backup)} instance(s) suppressed"
+                )
+                if export_mode == "SELECTED_OBJECTS" and synthesized_marker_empties:
+                    regular_objs = [o for o in export_objects if o not in set(instance_objs)]
+                    _select_export_objects(context, regular_objs + synthesized_marker_empties)
         else:
             # Legacy behavior for non-spacecraft asset types.
             fbx_settings["use_visible"] = limit_visible
@@ -634,6 +756,13 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             logger.info(f"=== Export Failed (Unexpected Error) ===")
             return {"CANCELLED"}
         finally:
+            for empty in synthesized_marker_empties:
+                try:
+                    bpy.data.objects.remove(empty, do_unlink=True)
+                except Exception:
+                    pass
+            if suppressed_instances_backup:
+                _restore_collection_instance_objects(suppressed_instances_backup)
             if selection_state is not None:
                 _restore_selection_state(context, selection_state)
             if previous_active_layer_collection is not None:

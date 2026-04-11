@@ -36,13 +36,19 @@ DEFAULT_MODULES = (
     "Module_ServiceCore",
 )
 
-DEFAULT_EXPORTS = (
-    "EXP_Ship_Hull",
-    "EXP_Deck_01_Bridge",
-    "EXP_Deck_02_Hab",
-    "EXP_Deck_03_Engineering",
-    "EXP_Module_Airlock_Main",
-)
+DEFAULT_EXPORT_GROUPS = {
+    "EXP_Hull": (
+        "EXP_Ship_Hull",
+    ),
+    "EXP_Deck": (
+        "EXP_Deck_01_Bridge",
+        "EXP_Deck_02_Hab",
+        "EXP_Deck_03_Engineering",
+    ),
+    "EXP_Module": (
+        "EXP_Module_Airlock_Main",
+    ),
+}
 
 
 def _link_child_collection(parent, name):
@@ -141,8 +147,10 @@ def populate_spacecraft_template(ship_name, deck_names=None, include_splicing_ma
 
     if seed_exports:
         export_root = top_level["90_Export"]
-        for export_name in DEFAULT_EXPORTS:
-            _link_child_collection(export_root, export_name)
+        for group_name, export_names in DEFAULT_EXPORT_GROUPS.items():
+            group_collection = _link_child_collection(export_root, group_name)
+            for export_name in export_names:
+                _link_child_collection(group_collection, export_name)
 
     return top_level
 
