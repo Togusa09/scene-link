@@ -5,6 +5,7 @@ Implements the FBX export operator and metadata persistence.
 
 import bpy
 import os
+import re
 from pathlib import Path
 from . import constants
 from . import path_utils
@@ -43,12 +44,138 @@ def _find_collection_recursive(root_collection, collection_name, visited=None):
     return None
 
 
+def _iter_collections_recursive(root_collection, visited=None):
+    """Yield collections recursively while protecting against graph cycles."""
+    if root_collection is None:
+        return
+
+    if visited is None:
+        visited = set()
+
+    collection_id = root_collection.as_pointer()
+    if collection_id in visited:
+        return
+    visited.add(collection_id)
+
+    yield root_collection
+    for child in root_collection.children:
+        yield from _iter_collections_recursive(child, visited)
+
+
 def _sanitize_collection_token(value):
     """Normalize freeform text token used in collection name resolution."""
     if not value:
         return ""
     token = str(value).strip().replace(" ", "_")
     return "_".join([segment for segment in token.split("_") if segment])
+
+
+def _extract_section_from_export_collection_name(collection_name, ship_part_kind):
+    """Extract a DECK/MODULE section token from EXP_* collection name."""
+    if not collection_name:
+        return None
+
+    part_kind = (ship_part_kind or "").strip().upper()
+    if part_kind == "DECK":
+        match = re.match(r"^EXP_Deck_(.+)$", collection_name, flags=re.IGNORECASE)
+    elif part_kind == "MODULE":
+        match = re.match(r"^EXP_Module_(.+)$", collection_name, flags=re.IGNORECASE)
+    else:
+        return None
+
+    if not match:
+        return None
+
+    section = _sanitize_collection_token(match.group(1))
+    return section or None
+
+
+def _extract_section_from_template_collection_name(collection_name, ship_part_kind):
+    """Extract a DECK/MODULE section token from scaffold collection name."""
+    if not collection_name:
+        return None
+
+    part_kind = (ship_part_kind or "").strip().upper()
+    if part_kind == "DECK":
+        # Standard scaffold convention: Deck_01_Bridge
+        # Tolerant fallback: Deck_Bridge
+        numbered_match = re.match(r"^Deck_([0-9]+)_(.+)$", collection_name, flags=re.IGNORECASE)
+        if numbered_match:
+            deck_index = _sanitize_collection_token(numbered_match.group(1))
+            deck_name = _sanitize_collection_token(numbered_match.group(2))
+            if deck_index and deck_name:
+                return f"{deck_index}_{deck_name}"
+            return None
+
+        match = re.match(r"^Deck_(.+)$", collection_name, flags=re.IGNORECASE)
+    elif part_kind == "MODULE":
+        # Standard scaffold convention: Module_Airlock_Main
+        match = re.match(r"^Module_(.+)$", collection_name, flags=re.IGNORECASE)
+    else:
+        return None
+
+    if not match:
+        return None
+
+    section = _sanitize_collection_token(match.group(1))
+    return section or None
+
+
+def discover_ship_sections(scene, ship_part_kind):
+    """Discover section candidates from a standard spacecraft scene template.
+
+    Returns:
+        dict: {
+            "sections": list[str],
+            "source": "EXP" | "TEMPLATE" | "NONE" | "UNSUPPORTED",
+        }
+    """
+    part_kind = (ship_part_kind or "").strip().upper()
+    if part_kind not in {"DECK", "MODULE"}:
+        return {"sections": [], "source": "UNSUPPORTED"}
+
+    scene_root = getattr(scene, "collection", None)
+    if scene_root is None:
+        return {"sections": [], "source": "NONE"}
+
+    export_root = _find_collection_recursive(scene_root, "90_Export")
+    exp_sections = set()
+    if export_root is not None:
+        for collection in _iter_collections_recursive(export_root):
+            section = _extract_section_from_export_collection_name(collection.name, part_kind)
+            if section:
+                exp_sections.add(section)
+
+    if exp_sections:
+        return {"sections": sorted(exp_sections), "source": "EXP"}
+
+    template_root_name = "02_Decks" if part_kind == "DECK" else "03_Modules"
+    template_root = _find_collection_recursive(scene_root, template_root_name)
+    template_sections = set()
+    if template_root is not None:
+        for collection in _iter_collections_recursive(template_root):
+            section = _extract_section_from_template_collection_name(collection.name, part_kind)
+            if section:
+                template_sections.add(section)
+
+    if template_sections:
+        return {"sections": sorted(template_sections), "source": "TEMPLATE"}
+
+    return {"sections": [], "source": "NONE"}
+
+
+def _resolve_refreshed_export_filename(current_export_path, expected_filename, refresh_filename):
+    """Choose the filename to use when refreshing an export path."""
+    if refresh_filename:
+        return expected_filename or ""
+
+    current_path = str(current_export_path or "").strip()
+    if current_path:
+        current_stem = Path(current_path).stem.strip()
+        if current_stem:
+            return current_stem
+
+    return expected_filename or ""
 
 
 def _expected_export_collection_name(ship_part_kind, ship_section):
@@ -522,6 +649,13 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
     bl_label = "Update Export Path"
     bl_options = {"REGISTER"}
 
+    refresh_filename: bpy.props.BoolProperty(
+        name="Refresh Filename",
+        description="When enabled, regenerate the export filename from current metadata",
+        default=False,
+        options={"HIDDEN"},
+    )
+
     def execute(self, context):
         """Update the export path in scene"""
         scene = context.scene
@@ -547,24 +681,30 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
             return {"FINISHED"}
         
         logger.debug(f"Detected Unity project root: {unity_root}")
-        
-        # If no path is currently set, seed filename from expected naming template.
+
         current_export_path = str(scene.get(constants.CUSTOM_PROPS["export_path"], "") or "").strip()
-        if not current_export_path:
-            filename = validation.get_expected_filename(
-                asset_type,
-                family,
-                role,
-                standard,
-                ship_name,
-                ship_part_kind,
-                ship_section,
-            )
-            logger.debug(f"Using expected template filename (no existing path set): {filename}")
+        expected_filename = validation.get_expected_filename(
+            asset_type,
+            family,
+            role,
+            standard,
+            ship_name,
+            ship_part_kind,
+            ship_section,
+        )
+        filename = _resolve_refreshed_export_filename(
+            current_export_path=current_export_path,
+            expected_filename=expected_filename,
+            refresh_filename=self.refresh_filename,
+        )
+        current_filename = Path(current_export_path).stem.strip() if current_export_path else ""
+
+        if self.refresh_filename:
+            logger.debug(f"Using regenerated metadata filename: {filename}")
+        elif filename and filename == current_filename:
+            logger.debug(f"Preserving existing export path filename: {filename}")
         else:
-            # Preserve legacy behavior when a path already exists: derive from .blend filename.
-            filename = path_utils.get_filename_from_blend(bpy_file_path)
-            logger.debug(f"Using blend filename (stem): {filename}")
+            logger.debug(f"Using expected template filename: {filename}")
         
         # Generate path
         new_path, is_valid = path_utils.generate_export_path(

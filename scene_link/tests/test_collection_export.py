@@ -444,3 +444,156 @@ class TestCollectCollectionObjects(unittest.TestCase):
         col = make_collection("EXP_Ship_Hull", objects=[visible, hidden])
         result = operators._collect_collection_objects(ctx, col, include_hidden=True)
         self.assertCountEqual(result, [visible, hidden])
+
+
+# ---------------------------------------------------------------------------
+# Tests: discover_ship_sections
+# ---------------------------------------------------------------------------
+
+class TestDiscoverShipSections(unittest.TestCase):
+
+    def test_unsupported_part_kind_returns_unsupported(self):
+        scene = make_scene(make_collection("Scene"))
+        result = operators.discover_ship_sections(scene, "HULL")
+        self.assertEqual(result["source"], "UNSUPPORTED")
+        self.assertEqual(result["sections"], [])
+
+    def test_missing_scene_collection_returns_none(self):
+        scene = MagicMock()
+        scene.collection = None
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "NONE")
+        self.assertEqual(result["sections"], [])
+
+
+# ---------------------------------------------------------------------------
+# Tests: _resolve_refreshed_export_filename
+# ---------------------------------------------------------------------------
+
+class TestResolveRefreshedExportFilename(unittest.TestCase):
+
+    def test_regenerate_mode_uses_expected_filename(self):
+        result = operators._resolve_refreshed_export_filename(
+            current_export_path="/path/to/Assets/_Game/Models/CustomName.fbx",
+            expected_filename="Model_Expected_Name",
+            refresh_filename=True,
+        )
+        self.assertEqual(result, "Model_Expected_Name")
+
+    def test_preserve_mode_keeps_existing_filename_stem(self):
+        result = operators._resolve_refreshed_export_filename(
+            current_export_path="/path/to/Assets/_Game/Models/CustomName.fbx",
+            expected_filename="Model_Expected_Name",
+            refresh_filename=False,
+        )
+        self.assertEqual(result, "CustomName")
+
+    def test_preserve_mode_falls_back_when_path_missing(self):
+        result = operators._resolve_refreshed_export_filename(
+            current_export_path="",
+            expected_filename="Model_Expected_Name",
+            refresh_filename=False,
+        )
+        self.assertEqual(result, "Model_Expected_Name")
+
+    def test_preserve_mode_falls_back_when_path_has_no_stem(self):
+        result = operators._resolve_refreshed_export_filename(
+            current_export_path="   ",
+            expected_filename="Model_Expected_Name",
+            refresh_filename=False,
+        )
+        self.assertEqual(result, "Model_Expected_Name")
+
+    def test_deck_sections_discovered_from_exp_collections(self):
+        exp_deck_a = make_collection("EXP_Deck_01_Bridge")
+        exp_deck_b = make_collection("EXP_Deck_02_Hab")
+        export_root = make_collection("90_Export", children=[exp_deck_a, exp_deck_b])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
+
+    def test_module_sections_discovered_from_exp_collections(self):
+        exp_mod_a = make_collection("EXP_Module_Airlock_Main")
+        exp_mod_b = make_collection("EXP_Module_Cargo_Bay")
+        export_root = make_collection("90_Export", children=[exp_mod_a, exp_mod_b])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_template_used_when_exp_missing_for_deck(self):
+        deck_a = make_collection("Deck_01_Bridge")
+        deck_b = make_collection("Deck_02_Hab")
+        decks_root = make_collection("02_Decks", children=[deck_a, deck_b])
+        scene_root = make_collection("Scene", children=[decks_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "TEMPLATE")
+        self.assertEqual(result["sections"], ["01_Bridge", "02_Hab"])
+
+    def test_template_used_when_exp_missing_for_module(self):
+        mod_a = make_collection("Module_Airlock_Main")
+        mod_b = make_collection("Module_Cargo_Bay")
+        modules_root = make_collection("03_Modules", children=[mod_a, mod_b])
+        scene_root = make_collection("Scene", children=[modules_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "TEMPLATE")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_exp_precedence_over_template(self):
+        exp_deck = make_collection("EXP_Deck_01_Bridge")
+        export_root = make_collection("90_Export", children=[exp_deck])
+        decks_root = make_collection("02_Decks", children=[make_collection("Deck_02_Hab")])
+        scene_root = make_collection("Scene", children=[export_root, decks_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["01_Bridge"])
+
+    def test_malformed_names_are_ignored(self):
+        export_root = make_collection(
+            "90_Export",
+            children=[
+                make_collection("EXP_Deck_"),
+                make_collection("EXP_Deck"),
+                make_collection("EXP_Deck_03_Engineering"),
+            ],
+        )
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "EXP")
+        self.assertEqual(result["sections"], ["03_Engineering"])
+
+    def test_duplicate_sections_deduplicated(self):
+        export_root = make_collection(
+            "90_Export",
+            children=[
+                make_collection("EXP_Module_Airlock_Main"),
+                make_collection("EXP_Module_Airlock_Main"),
+            ],
+        )
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["sections"], ["Airlock_Main"])
+
+    def test_returns_none_when_no_sections_found(self):
+        export_root = make_collection("90_Export", children=[make_collection("EXP_Ship_Hull")])
+        scene_root = make_collection("Scene", children=[export_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "DECK")
+        self.assertEqual(result["source"], "NONE")
+        self.assertEqual(result["sections"], [])

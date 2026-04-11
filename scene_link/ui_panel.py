@@ -183,8 +183,37 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
                 text=constants.SPACECRAFT_PART_KINDS.get(metadata.get("ship_part_kind"), "Select Export Part Kind..."),
             )
 
-            row = layout.row()
-            row.prop(scene, "space1_ship_section", text="Section")
+            ship_part_kind = metadata.get("ship_part_kind")
+            section_info = operators.discover_ship_sections(scene, ship_part_kind)
+            section_candidates = section_info.get("sections", [])
+            section_source = section_info.get("source")
+
+            if section_candidates:
+                row = layout.row()
+                row.label(text="Suggested Section:")
+                row.menu(
+                    "SPACE1_MT_ship_section",
+                    text=metadata.get("ship_section") or "Select Suggested Section...",
+                )
+
+                row = layout.row()
+                row.prop(scene, "space1_ship_section", text="Manual Override")
+
+                source_label = ""
+                if section_source == "EXP":
+                    source_label = "Suggestions sourced from 90_Export/EXP_* collections."
+                elif section_source == "TEMPLATE":
+                    source_label = "Suggestions sourced from scaffold deck/module collections."
+                if source_label:
+                    info_row = layout.row()
+                    info_row.label(text=source_label, icon="INFO")
+            else:
+                row = layout.row()
+                row.prop(scene, "space1_ship_section", text="Section")
+
+                if ship_part_kind in {"DECK", "MODULE"}:
+                    info_row = layout.row()
+                    info_row.label(text="No section suggestions found. Enter section manually.", icon="INFO")
         
         layout.separator()
         
@@ -195,11 +224,16 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         # Always allow manual entry, even when project auto-detection fails.
         row = layout.row()
         row.prop(scene, "space1_export_path", text="")
-        
-        # Button to refresh path
+
+        # Path refresh actions
         row = layout.row(align=True)
-        row.operator("space1.update_export_path", text="Refresh Path", icon="FILE_REFRESH")
-        open_op = row.operator("wm.url_open", text="", icon="FILEBROWSER")
+        preserve_op = row.operator("space1.update_export_path", text="Refresh Path", icon="FILE_REFRESH")
+        preserve_op.refresh_filename = False
+        regenerate_op = row.operator("space1.update_export_path", text="Refresh Path + Name", icon="FILE_TEXT")
+        regenerate_op.refresh_filename = True
+
+        row = layout.row()
+        open_op = row.operator("wm.url_open", text="Open Location", icon="FILEBROWSER")
         open_op.url = "file:///" + scene.space1_export_path.replace("/", "\\") if scene.space1_export_path else ""
         
         layout.separator()
@@ -419,6 +453,41 @@ class SPACE1_MT_ship_part_kind(bpy.types.Menu):
             op.ship_part_kind = key
 
 
+class SPACE1_MT_ship_section(bpy.types.Menu):
+    """Menu for spacecraft section suggestions"""
+    bl_label = "Ship Section"
+    bl_idname = "SPACE1_MT_ship_section"
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"])
+        current = scene.get(constants.CUSTOM_PROPS["ship_section"])
+
+        section_info = operators.discover_ship_sections(scene, part_kind)
+        section_candidates = section_info.get("sections", [])
+
+        if not section_candidates:
+            layout.label(text="No section suggestions available", icon="INFO")
+            return
+
+        for section in section_candidates:
+            op = layout.operator(
+                "space1.set_ship_section",
+                text=section,
+                icon="CHECKMARK" if current == section else "BLANK1",
+            )
+            op.ship_section = section
+
+        layout.separator()
+        custom_op = layout.operator(
+            "space1.set_ship_section",
+            text="Use current manual value",
+            icon="GREASEPENCIL",
+        )
+        custom_op.ship_section = current or ""
+
+
 # Operators for menu item callbacks
 class SPACE1_OT_set_asset_type(bpy.types.Operator):
     """Set the asset type and trigger path update"""
@@ -530,6 +599,26 @@ class SPACE1_OT_set_ship_part_kind(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SPACE1_OT_set_ship_section(bpy.types.Operator):
+    """Set spacecraft section"""
+    bl_idname = "space1.set_ship_section"
+    bl_label = "Set Section"
+
+    ship_section: bpy.props.StringProperty()
+
+    def _safe_refresh_path(self):
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Path refresh skipped: {exc}")
+            self.report({"WARNING"}, "Path will update after required fields are selected.")
+
+    def execute(self, context):
+        context.scene[constants.CUSTOM_PROPS["ship_section"]] = (self.ship_section or "").strip()
+        self._safe_refresh_path()
+        return {"FINISHED"}
+
+
 class SPACE1_OT_copy_expected_filename(bpy.types.Operator):
     """Copy expected filename suggestion to clipboard"""
     bl_idname = "space1.copy_expected_filename"
@@ -552,11 +641,13 @@ def register():
     bpy.utils.register_class(SPACE1_MT_role)
     bpy.utils.register_class(SPACE1_MT_standard)
     bpy.utils.register_class(SPACE1_MT_ship_part_kind)
+    bpy.utils.register_class(SPACE1_MT_ship_section)
     bpy.utils.register_class(SPACE1_OT_set_asset_type)
     bpy.utils.register_class(SPACE1_OT_set_family)
     bpy.utils.register_class(SPACE1_OT_set_role)
     bpy.utils.register_class(SPACE1_OT_set_standard)
     bpy.utils.register_class(SPACE1_OT_set_ship_part_kind)
+    bpy.utils.register_class(SPACE1_OT_set_ship_section)
     bpy.utils.register_class(SPACE1_OT_copy_expected_filename)
     
     # Register scene properties for UI display
@@ -637,11 +728,13 @@ def unregister():
     """Unregister UI classes"""
     logger.debug("Unregistering UI classes...")
     bpy.utils.unregister_class(SPACE1_OT_copy_expected_filename)
+    bpy.utils.unregister_class(SPACE1_OT_set_ship_section)
     bpy.utils.unregister_class(SPACE1_OT_set_ship_part_kind)
     bpy.utils.unregister_class(SPACE1_OT_set_standard)
     bpy.utils.unregister_class(SPACE1_OT_set_role)
     bpy.utils.unregister_class(SPACE1_OT_set_family)
     bpy.utils.unregister_class(SPACE1_OT_set_asset_type)
+    bpy.utils.unregister_class(SPACE1_MT_ship_section)
     bpy.utils.unregister_class(SPACE1_MT_ship_part_kind)
     bpy.utils.unregister_class(SPACE1_MT_standard)
     bpy.utils.unregister_class(SPACE1_MT_role)
