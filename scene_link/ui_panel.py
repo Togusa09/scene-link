@@ -201,9 +201,9 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
 
                 source_label = ""
                 if section_source == "EXP":
-                    source_label = "Suggestions sourced from 90_Export/EXP_<Type>/<Section> collections."
+                    source_label = "Suggestions sourced from 90_Export grouped EXP collections (preferred: EXP_<Type>/EXP_<Section>)."
                 elif section_source == "TEMPLATE":
-                    source_label = "Suggestions sourced from scaffold deck/module collections."
+                    source_label = "Suggestions sourced from top-level deck/module authoring collections."
                 if source_label:
                     info_row = layout.row()
                     info_row.label(text=source_label, icon="INFO")

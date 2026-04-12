@@ -162,11 +162,15 @@ def _extract_section_from_template_collection_name(collection_name, ship_part_ki
     if not collection_name:
         return None
 
+    normalized_name = _strip_blender_numeric_suffix(_sanitize_collection_token(collection_name))
+    if not normalized_name:
+        return None
+
     part_kind = (ship_part_kind or "").strip().upper()
     if part_kind == "DECK":
         # Standard scaffold convention: Deck_01_Bridge
         # Tolerant fallback: Deck_Bridge
-        numbered_match = re.match(r"^Deck_([0-9]+)_(.+)$", collection_name, flags=re.IGNORECASE)
+        numbered_match = re.match(r"^Deck_([0-9]+)_(.+)$", normalized_name, flags=re.IGNORECASE)
         if numbered_match:
             deck_index = _sanitize_collection_token(numbered_match.group(1))
             deck_name = _sanitize_collection_token(numbered_match.group(2))
@@ -174,10 +178,16 @@ def _extract_section_from_template_collection_name(collection_name, ship_part_ki
                 return f"{deck_index}_{deck_name}"
             return None
 
-        match = re.match(r"^Deck_(.+)$", collection_name, flags=re.IGNORECASE)
+        match = re.match(r"^Deck_(.+)$", normalized_name, flags=re.IGNORECASE)
     elif part_kind == "MODULE":
         # Standard scaffold convention: Module_Airlock_Main
-        match = re.match(r"^Module_(.+)$", collection_name, flags=re.IGNORECASE)
+        # Current authoring also commonly uses plain top-level names under 03_Modules.
+        match = re.match(r"^Module_(.+)$", normalized_name, flags=re.IGNORECASE)
+        if match:
+            section = _sanitize_collection_token(match.group(1))
+            return section or None
+
+        return normalized_name
     else:
         return None
 
@@ -221,6 +231,10 @@ def discover_ship_sections(scene, ship_part_kind):
         if grouped_parent is not None:
             for child in grouped_parent.children:
                 section = _extract_plain_section_from_group_leaf(child.name)
+                if part_kind == "DECK" and section and section.startswith("Deck_"):
+                    section = _sanitize_collection_token(section[len("Deck_"):])
+                elif part_kind == "MODULE" and section and section.startswith("Module_"):
+                    section = _sanitize_collection_token(section[len("Module_"):])
                 if section:
                     exp_sections.add(section)
 

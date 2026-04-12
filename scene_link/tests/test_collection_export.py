@@ -679,6 +679,28 @@ class TestResolveRefreshedExportFilename(unittest.TestCase):
         self.assertEqual(result["source"], "TEMPLATE")
         self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
 
+    def test_template_module_plain_names_are_supported(self):
+        mod_a = make_collection("Airlock_Main")
+        mod_b = make_collection("Cargo_Bay")
+        modules_root = make_collection("03_Modules", children=[mod_a, mod_b])
+        scene_root = make_collection("Scene", children=[modules_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "TEMPLATE")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
+    def test_template_module_plain_names_strip_blender_suffix(self):
+        mod_a = make_collection("Airlock_Main.001")
+        mod_b = make_collection("Cargo_Bay")
+        modules_root = make_collection("03_Modules", children=[mod_a, mod_b])
+        scene_root = make_collection("Scene", children=[modules_root])
+        scene = make_scene(scene_root)
+
+        result = operators.discover_ship_sections(scene, "MODULE")
+        self.assertEqual(result["source"], "TEMPLATE")
+        self.assertEqual(result["sections"], ["Airlock_Main", "Cargo_Bay"])
+
     def test_template_module_suggestions_ignore_nested_children(self):
         mod_a = make_collection("Module_Airlock_Main")
         nested_child = make_collection("Module_Airlock_Main_Doors")
