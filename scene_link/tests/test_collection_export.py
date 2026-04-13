@@ -1,3 +1,74 @@
+import unittest
+class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
+
+    def setUp(self):
+        # Patch bpy.data.objects.new without autospec (bpy may be a MagicMock)
+        patcher_new = patch("bpy.data.objects.new")
+        self.addCleanup(patcher_new.stop)
+        self.mock_new = patcher_new.start()
+        def make_empty_with_name(name, _):
+            m = MagicMock()
+            m.name = name
+            return m
+        self.mock_new.side_effect = make_empty_with_name
+
+    def _make_instance_obj(self, collection_name, part_kind=None):
+        obj = MagicMock()
+        obj.instance_type = "COLLECTION"
+        instance_collection = MagicMock()
+        instance_collection.name = collection_name
+        obj.instance_collection = instance_collection
+        obj.as_pointer.return_value = _ptr()
+        # Patch _infer_part_kind_for_instance to return the desired part_kind for this obj
+        patcher = patch("space1_unity_export.operators._infer_part_kind_for_instance", return_value=part_kind)
+        self.addCleanup(patcher.stop)
+        patcher.start()
+        return obj
+
+    def test_module_prefix(self):
+        export_collection = make_collection("EXP_Module_Airlock")
+        obj = self._make_instance_obj("Airlock", part_kind="MODULE")
+        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="MODULE")
+        marker_names = [o.name for o in result]
+        self.assertIn("Prefab_Module_Airlock", marker_names)
+
+    def test_deck_prefix(self):
+        export_collection = make_collection("EXP_Deck_Bridge")
+        obj = self._make_instance_obj("Bridge", part_kind="DECK")
+        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="DECK")
+        marker_names = [o.name for o in result]
+        self.assertIn("Prefab_Deck_Bridge", marker_names)
+
+    def test_prop_prefix(self):
+        export_collection = make_collection("EXP_Prop_Chair")
+        obj = self._make_instance_obj("Chair", part_kind="PROP")
+        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="PROP")
+        marker_names = [o.name for o in result]
+        self.assertIn("Prefab_Prop_Chair", marker_names)
+
+    def test_hull_prefix(self):
+        export_collection = make_collection("EXP_Hull_Shell")
+        obj = self._make_instance_obj("Shell", part_kind="HULL")
+        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="HULL")
+        marker_names = [o.name for o in result]
+        self.assertIn("Prefab_Hull_Shell", marker_names)
+
+    def test_extensible_new_part_kind(self):
+        # Simulate a new part kind added to _PART_KIND_PREFIXES
+        operators._PART_KIND_PREFIXES["TURRET"] = "Turret_"
+        export_collection = make_collection("EXP_Turret_GunMount")
+        obj = self._make_instance_obj("GunMount", part_kind="TURRET")
+        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="TURRET")
+        marker_names = [o.name for o in result]
+        self.assertIn("Prefab_Turret_GunMount", marker_names)
+
+    def test_no_prefix_for_unknown_kind(self):
+        export_collection = make_collection("EXP_Unknown_Thing")
+        obj = self._make_instance_obj("Thing", part_kind="UNKNOWN")
+        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="UNKNOWN")
+        marker_names = [o.name for o in result]
+        # Should not double-prefix, just use token
+        self.assertIn("Prefab_Thing", marker_names)
 """
 Unit tests for collection-driven export helpers introduced in v2.1.0.
 
@@ -18,7 +89,12 @@ Run with:
 import unittest
 from unittest.mock import MagicMock, patch
 
-from .. import operators
+try:
+    from .. import operators
+except ImportError:
+    import sys, os
+    sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+    import operators
 
 
 # ---------------------------------------------------------------------------
@@ -40,7 +116,14 @@ def make_collection(name, children=None, objects=None):
     col = MagicMock()
     col.name = name
     col.children = list(children or [])
-    col.objects = list(objects or [])
+    # objects is a MagicMock with a link() method and iterable behavior
+    objects_mock = MagicMock()
+    objects_list = list(objects or [])
+    objects_mock.__iter__.side_effect = lambda: iter(objects_list)
+    objects_mock.__len__.side_effect = lambda: len(objects_list)
+    objects_mock.__getitem__.side_effect = objects_list.__getitem__
+    objects_mock.link = MagicMock()
+    col.objects = objects_mock
     ptr = _ptr()
     col.as_pointer.return_value = ptr
     return col

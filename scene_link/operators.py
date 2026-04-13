@@ -1,3 +1,66 @@
+# --- Robust ancestry walk for part kind inference ---
+def _find_collection_path_from_root(root_collection, target_collection):
+    """Return the path (list of collections) from root_collection to target_collection, or None if not found."""
+    stack = [(root_collection, [root_collection])]
+    target_ptr = target_collection.as_pointer()
+    while stack:
+        current, path = stack.pop()
+        if current.as_pointer() == target_ptr:
+            return path
+        for child in getattr(current, 'children', []):
+            stack.append((child, path + [child]))
+    return None
+
+# --- Marker Naming Improvements ---
+# Mapping from part kind to marker prefix
+_PART_KIND_PREFIXES = {
+    'MODULE': 'Module_',
+    'DECK': 'Deck_',
+    'PROP': 'Prop_',
+    'HULL': 'Hull_',
+    # Add more as needed
+}
+
+def _infer_part_kind_for_instance(obj, export_collection):
+    """Infer the part kind for a collection instance by walking up the collection tree."""
+    # Infer from the ancestry of the source collection (instance_collection)
+    logger.debug(f"[MarkerNaming] Inferring part kind for instance: obj={getattr(obj, 'name', None)}, instance_collection={getattr(getattr(obj, 'instance_collection', None), 'name', None)}")
+    instance_collection = getattr(obj, "instance_collection", None)
+    if instance_collection is None:
+        logger.debug("[MarkerNaming] No instance_collection found on object; returning None for part kind.")
+        return None
+    import bpy
+    scene_root = getattr(getattr(bpy.context, 'scene', None), 'collection', None)
+    if scene_root is None:
+        logger.warning("[MarkerNaming] Could not get bpy.context.scene.collection; falling back to export_collection parent chain.")
+        scene_root = export_collection
+        while getattr(scene_root, 'parent', None) is not None:
+            scene_root = scene_root.parent
+    # Find the path from scene root to the instanced collection
+    path = _find_collection_path_from_root(scene_root, instance_collection)
+    if path is None:
+        logger.debug("[MarkerNaming] Could not find path from scene root to instance_collection; returning None.")
+        return None
+    # Walk the path from root to leaf, looking for part kind markers
+    for col in path:
+        name = getattr(col, "name", "").strip().upper()
+        logger.debug(f"[MarkerNaming] Checking collection in scene path: {name}")
+        if name.startswith("03_MODULE") or name.startswith("EXP_MODULE"):
+            logger.info(f"[MarkerNaming] Part kind inferred as MODULE from collection: {name}")
+            return "MODULE"
+        if name.startswith("02_DECK") or name.startswith("EXP_DECK"):
+            logger.info(f"[MarkerNaming] Part kind inferred as DECK from collection: {name}")
+            return "DECK"
+        if name.startswith("04_PROP") or name.startswith("EXP_PROP"):
+            logger.info(f"[MarkerNaming] Part kind inferred as PROP from collection: {name}")
+            return "PROP"
+        if name.startswith("01_HULL") or name.startswith("EXP_HULL"):
+            logger.info(f"[MarkerNaming] Part kind inferred as HULL from collection: {name}")
+            return "HULL"
+    logger.debug("[MarkerNaming] No part kind found in scene path; returning None.")
+    # Fallback: None (caller may use scene-level metadata)
+    return None
+
 """
 Operators for Space1 Blender Export Plugin.
 Implements the FBX export operator and metadata persistence.
@@ -498,6 +561,7 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     when multiple instances reference the same collection.  The caller must
     remove the returned objects via bpy.data.objects.remove after export.
     """
+    logger.info(f"[MarkerNaming] Synthesizing prefab marker empties: export_collection={getattr(export_collection, 'name', None)}, ship_part_kind={ship_part_kind}")
     from collections import Counter
 
     token_counts = Counter()
@@ -505,18 +569,31 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     collision_tokens = set()
 
     for obj in instance_objs:
-        token = _normalize_prefab_token_for_part_kind(
-            _token_from_collection_instance(obj),
-            ship_part_kind,
-        )
-        if token:
-            token_counts[token] += 1
-
-            instance_collection = getattr(obj, "instance_collection", None)
-            source_name = getattr(instance_collection, "name", None) or "<unknown>"
-            token_sources.setdefault(token, set()).add(source_name)
-            if len(token_sources[token]) > 1:
-                collision_tokens.add(token)
+        logger.debug(f"[MarkerNaming] Processing instance object: {getattr(obj, 'name', None)}")
+        # Infer part kind for this instance
+        part_kind = _infer_part_kind_for_instance(obj, export_collection)
+        logger.debug(f"[MarkerNaming] Inferred part_kind={part_kind} for obj={getattr(obj, 'name', None)}")
+        # Fallback to scene-level metadata if not found
+        if not part_kind and ship_part_kind:
+            part_kind = ship_part_kind.strip().upper()
+            logger.debug(f"[MarkerNaming] Using fallback ship_part_kind={part_kind} for obj={getattr(obj, 'name', None)}")
+        # Determine prefix
+        prefix = _PART_KIND_PREFIXES.get(part_kind, "")
+        logger.debug(f"[MarkerNaming] Using prefix='{prefix}' for part_kind={part_kind}")
+        token = _token_from_collection_instance(obj)
+        logger.debug(f"[MarkerNaming] Token from collection instance: {token}")
+        if token and prefix and not token.startswith(prefix):
+            logger.info(f"[MarkerNaming] Adding prefix '{prefix}' to token '{token}'")
+            token = f"{prefix}{token}"
+        elif not token:
+            logger.warning(f"[MarkerNaming] No token could be resolved for obj={getattr(obj, 'name', None)}; skipping.")
+            continue
+        token_counts[token] += 1
+        instance_collection = getattr(obj, "instance_collection", None)
+        source_name = getattr(instance_collection, "name", None) or "<unknown>"
+        token_sources.setdefault(token, set()).add(source_name)
+        if len(token_sources[token]) > 1:
+            collision_tokens.add(token)
 
     if collision_tokens:
         # Keep current token behavior for compatibility, but warn loudly when
@@ -533,11 +610,21 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     token_seen = Counter()
     created = []
     for obj in instance_objs:
-        token = _normalize_prefab_token_for_part_kind(
-            _token_from_collection_instance(obj),
-            ship_part_kind,
-        )
+        logger.debug(f"[MarkerNaming] Creating marker for obj={getattr(obj, 'name', None)}")
+        part_kind = _infer_part_kind_for_instance(obj, export_collection)
+        logger.debug(f"[MarkerNaming] Inferred part_kind={part_kind} for obj={getattr(obj, 'name', None)} (creation phase)")
+        if not part_kind and ship_part_kind:
+            part_kind = ship_part_kind.strip().upper()
+            logger.debug(f"[MarkerNaming] Using fallback ship_part_kind={part_kind} for obj={getattr(obj, 'name', None)} (creation phase)")
+        prefix = _PART_KIND_PREFIXES.get(part_kind, "")
+        logger.debug(f"[MarkerNaming] Using prefix='{prefix}' for part_kind={part_kind} (creation phase)")
+        token = _token_from_collection_instance(obj)
+        logger.debug(f"[MarkerNaming] Token from collection instance: {token} (creation phase)")
+        if token and prefix and not token.startswith(prefix):
+            logger.info(f"[MarkerNaming] Adding prefix '{prefix}' to token '{token}' (creation phase)")
+            token = f"{prefix}{token}"
         if not token:
+            logger.warning(f"[MarkerNaming] No token could be resolved for obj={getattr(obj, 'name', None)} (creation phase); skipping.")
             logger.debug(f"Skipping collection instance with no resolvable token: {obj.name}")
             continue
 
@@ -547,6 +634,7 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
             if token_counts[token] > 1
             else f"Prefab_{token}"
         )
+        logger.info(f"[MarkerNaming] Final marker_name for obj={getattr(obj, 'name', None)}: {marker_name}")
 
         try:
             empty = bpy.data.objects.new(marker_name, None)
