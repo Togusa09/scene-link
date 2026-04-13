@@ -21,7 +21,7 @@ _PART_KIND_PREFIXES = {
     # Add more as needed
 }
 
-def _infer_part_kind_for_instance(obj, export_collection):
+def _infer_part_kind_for_instance(obj, export_collection, preferred_part_kind=None):
     """Infer the part kind for a collection instance by walking up the collection tree."""
     # Infer from the ancestry of the source collection (instance_collection)
     logger.debug(f"[MarkerNaming] Inferring part kind for instance: obj={getattr(obj, 'name', None)}, instance_collection={getattr(getattr(obj, 'instance_collection', None), 'name', None)}")
@@ -41,16 +41,42 @@ def _infer_part_kind_for_instance(obj, export_collection):
     if path is None:
         logger.debug("[MarkerNaming] Could not find path from scene root to instance_collection; returning None.")
         return None
-    # Walk the path from root to leaf, looking for part kind markers
-    for col in path:
+    # If caller provided a preferred part kind (e.g., from resolved export collection),
+    # scan the ancestry for that kind first so the export context is respected.
+    if preferred_part_kind:
+        pref = (preferred_part_kind or "").strip().upper()
+        if pref in {"DECK", "MODULE", "PROP", "HULL"}:
+            for col in reversed(path):
+                name = getattr(col, "name", "").strip().upper()
+                logger.debug(f"[MarkerNaming] Checking collection in scene path for preferred kind {pref}: {name}")
+                if pref == "DECK" and (name.startswith("02_DECK") or name.startswith("EXP_DECK")):
+                    logger.info(f"[MarkerNaming] Part kind inferred as DECK from collection: {name}")
+                    return "DECK"
+                if pref == "MODULE" and (name.startswith("03_MODULE") or name.startswith("EXP_MODULE")):
+                    logger.info(f"[MarkerNaming] Part kind inferred as MODULE from collection: {name}")
+                    return "MODULE"
+                if pref == "PROP" and (name.startswith("04_PROP") or name.startswith("EXP_PROP")):
+                    logger.info(f"[MarkerNaming] Part kind inferred as PROP from collection: {name}")
+                    return "PROP"
+                if pref == "HULL" and (name.startswith("01_HULL") or name.startswith("EXP_HULL")):
+                    logger.info(f"[MarkerNaming] Part kind inferred as HULL from collection: {name}")
+                    return "HULL"
+            # Preferred kind was provided but not found in the instance ancestry.
+            # Return None so callers can fall back to the export context (`ship_part_kind`) rather
+            # than letting other ancestry markers override the preferred kind.
+            logger.debug(f"[MarkerNaming] Preferred part kind {pref} not found in ancestry; deferring to caller fallback.")
+            return None
+
+    # Walk the path from leaf to root, preferring leaf-most (most specific) markers
+    for col in reversed(path):
         name = getattr(col, "name", "").strip().upper()
-        logger.debug(f"[MarkerNaming] Checking collection in scene path: {name}")
-        if name.startswith("03_MODULE") or name.startswith("EXP_MODULE"):
-            logger.info(f"[MarkerNaming] Part kind inferred as MODULE from collection: {name}")
-            return "MODULE"
+        logger.debug(f"[MarkerNaming] Checking collection in scene path (leaf->root): {name}")
         if name.startswith("02_DECK") or name.startswith("EXP_DECK"):
             logger.info(f"[MarkerNaming] Part kind inferred as DECK from collection: {name}")
             return "DECK"
+        if name.startswith("03_MODULE") or name.startswith("EXP_MODULE"):
+            logger.info(f"[MarkerNaming] Part kind inferred as MODULE from collection: {name}")
+            return "MODULE"
         if name.startswith("04_PROP") or name.startswith("EXP_PROP"):
             logger.info(f"[MarkerNaming] Part kind inferred as PROP from collection: {name}")
             return "PROP"
@@ -571,7 +597,7 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     for obj in instance_objs:
         logger.debug(f"[MarkerNaming] Processing instance object: {getattr(obj, 'name', None)}")
         # Infer part kind for this instance
-        part_kind = _infer_part_kind_for_instance(obj, export_collection)
+        part_kind = _infer_part_kind_for_instance(obj, export_collection, preferred_part_kind=ship_part_kind)
         logger.debug(f"[MarkerNaming] Inferred part_kind={part_kind} for obj={getattr(obj, 'name', None)}")
         # Fallback to scene-level metadata if not found
         if not part_kind and ship_part_kind:
@@ -611,7 +637,7 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     created = []
     for obj in instance_objs:
         logger.debug(f"[MarkerNaming] Creating marker for obj={getattr(obj, 'name', None)}")
-        part_kind = _infer_part_kind_for_instance(obj, export_collection)
+        part_kind = _infer_part_kind_for_instance(obj, export_collection, preferred_part_kind=ship_part_kind)
         logger.debug(f"[MarkerNaming] Inferred part_kind={part_kind} for obj={getattr(obj, 'name', None)} (creation phase)")
         if not part_kind and ship_part_kind:
             part_kind = ship_part_kind.strip().upper()

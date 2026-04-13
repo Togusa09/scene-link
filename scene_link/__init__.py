@@ -30,7 +30,7 @@ bl_info = {
     "name": "Space1 Unity Export",
     "blender": (5, 0, 0),
     "author": "Space1 Team",
-    "version": (2, 1, 0),
+    "version": (3, 0, 0),
     "location": "View3D > UI > Space1",
     "description": "Simplified FBX export to Unity with auto-path generation for splicing assets",
     "warning": "",
@@ -71,10 +71,15 @@ def register():
     logger.info(f"Registering {bl_info['name']} v{bl_info['version']}")
     logger.info(f"{'='*50}")
     
-    # Register in order: operators, prefs, UI
+    # Register in order: operators, prefs, UI, bulk export
     operators.register()
     preferences.register()
     ui_panel.register()
+    try:
+        from . import bulk_export_panel
+        bulk_export_panel.register()
+    except Exception as e:
+        logger.warning(f"Failed to register bulk_export_panel: {e}")
     
     logger.info("Plugin registered successfully ✓")
     logger.info(f"{'='*50}")
@@ -90,6 +95,11 @@ def unregister():
     logger.info(f"{'='*50}")
     
     # Unregister in reverse order
+    try:
+        from . import bulk_export_panel
+        bulk_export_panel.unregister()
+    except Exception as e:
+        logger.warning(f"Failed to unregister bulk_export_panel: {e}")
     ui_panel.unregister()
     preferences.unregister()
     operators.unregister()

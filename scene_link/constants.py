@@ -115,6 +115,10 @@ BL_INFO = {
     "category": "Import-Export",
 }
 
+
+# Plugin version
+__version__ = "3.0.0"
+
 # Custom property keys for metadata persistence
 CUSTOM_PROPS = {
     "asset_type": "space1_asset_type",

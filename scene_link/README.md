@@ -2,6 +2,8 @@
 
 A simplified FBX export tool for Space1 game assets, with automatic path generation for splicing components and persistent metadata storage.
 
+Dev & Test notes: See `TESTING.md` for commands to run unit tests and the `build.ps1` script for CI-style test+package flows.
+
 ## Features
 
 ✅ **Auto-Path Generation** — Automatically determine export destination based on asset type

@@ -194,6 +194,22 @@ class TestPathGeneration(unittest.TestCase):
         self.assertNotIn("\\", path)
         self.assertIn("/", path)
 
+    def test_missing_unity_root_fails(self):
+        """If unity_project_root is empty, generation should fail for spacecraft exports."""
+        # Simulate auto-detect failing by patching find_unity_project_root
+        from unittest.mock import patch
+        with patch('space1_unity_export.path_utils.find_unity_project_root', return_value=None):
+            path, is_valid = path_utils.generate_export_path(
+                asset_type="SPACECRAFT",
+                ship_name="Example_UtilityShuttle",
+                ship_part_kind="HULL",
+                unity_project_root=None,  # missing root triggers auto-detect fallback
+                filename="Model_Example_UtilityShuttle_Hull",
+            )
+
+        self.assertFalse(is_valid)
+        self.assertEqual(path, "")
+
 
 class TestPathValidation(unittest.TestCase):
     """Test cases for path_utils.is_valid_unity_path"""

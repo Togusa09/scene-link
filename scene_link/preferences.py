@@ -66,7 +66,7 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         
         # Auto-detect button
         row = layout.row()
-        row.operator("space1.detect_unity_project", text="Auto-Detect", icon="SEARCH")
+        row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
         env_override = os.getenv(ENV_UNITY_PROJECT_PATH, "").strip()
         if env_override:

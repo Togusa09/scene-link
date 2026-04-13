@@ -1,7 +1,8 @@
 param(
     [string]$OutputDirectory = "dist",
     [switch]$SkipTests,
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$BootstrapDeps
 )
 
 Set-StrictMode -Version Latest
@@ -30,17 +31,40 @@ New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
 
 function Require-Command {
     param([Parameter(Mandatory = $true)][string]$Name)
-
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
         throw "Required command '$Name' was not found in PATH."
     }
+}
+
+function Get-PythonExe {
+    # Prefer repository-local venv Python when present
+    $repoVenv = Join-Path $scriptDir ".venv\Scripts\python.exe"
+    if (Test-Path $repoVenv) {
+        return $repoVenv
+    }
+
+    # Windows: try plain python on PATH
+    $py = Get-Command python -ErrorAction SilentlyContinue
+    if ($py) { return $py.Path }
+
+    throw "Could not locate a Python executable. Ensure 'python' is on PATH or create a .venv in the plugin folder."
 }
 
 function Run-Tests {
     Write-Host "Running unit tests..." -ForegroundColor Yellow
 
     # Use headless unit tests only (no Blender runtime needed).
-    & python -m pytest "$scriptDir\tests" -q
+    $pythonExe = Get-PythonExe
+
+    # Verify pytest available
+    try {
+        & $pythonExe -m pytest --version > $null 2>&1
+    }
+    catch {
+        throw "pytest is not available for $pythonExe. Install test dependencies or run build with -BootstrapDeps to create a venv and install dev deps."
+    }
+
+    & $pythonExe -m pytest "$scriptDir\tests" -q
     if ($LASTEXITCODE -ne 0) {
         throw "Unit tests failed. Packaging aborted."
     }
@@ -49,17 +73,17 @@ function Run-Tests {
 }
 
 function Get-PluginVersion {
-    $constantsPath = Join-Path $scriptDir "constants.py"
-    $content = Get-Content -Path $constantsPath -Raw
+    $initPath = Join-Path $scriptDir "__init__.py"
+    $content = Get-Content -Path $initPath -Raw
 
     $versionMatch = [regex]::Match($content, '"version"\s*:\s*\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)\)')
     if (-not $versionMatch.Success) {
-        throw "Could not parse plugin version from constants.py"
+        throw "Could not parse plugin version from __init__.py"
     }
 
     $blenderMatch = [regex]::Match($content, '"blender"\s*:\s*\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)\)')
     if (-not $blenderMatch.Success) {
-        throw "Could not parse Blender compatibility from constants.py"
+        throw "Could not parse Blender compatibility from __init__.py"
     }
 
     $major = [int]$blenderMatch.Groups[1].Value
@@ -132,7 +156,24 @@ function Build-Package {
 }
 
 try {
-    Require-Command -Name "python"
+    if ($BootstrapDeps) {
+        Write-Host "Bootstrapping dev dependencies into .venv..." -ForegroundColor Yellow
+        $venvPath = Join-Path $scriptDir ".venv"
+        if (-not (Test-Path $venvPath)) {
+            & python -m venv $venvPath
+        }
+
+        $pipExe = Join-Path $venvPath "Scripts\python.exe"
+        if (-not (Test-Path $pipExe)) { $pipExe = Get-PythonExe }
+
+        $reqFile = Join-Path $scriptDir "dev-requirements.txt"
+        if (Test-Path $reqFile) {
+            Write-Host "Installing dev requirements from $reqFile" -ForegroundColor Yellow
+            & $pipExe -m pip install -r $reqFile
+        } else {
+            Write-Host "No dev-requirements.txt found; skipping bootstrap install." -ForegroundColor DarkYellow
+        }
+    }
 
     if (-not $SkipTests) {
         Run-Tests

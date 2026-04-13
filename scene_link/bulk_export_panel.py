@@ -1,0 +1,503 @@
+"""
+Bulk Export Panel for Space1 Unity Export Plugin
+Provides a table-based UI for exporting multiple components at once.
+"""
+
+import bpy
+from bpy.props import BoolProperty, StringProperty, CollectionProperty, PointerProperty, IntProperty, EnumProperty
+from bpy.types import PropertyGroup, Operator, Panel, UIList
+from . import logging_utils
+logger = logging_utils.get_logger("Space1")
+from . import constants
+
+# Data model for a single exportable item
+class SPACE1_BulkExportItem(PropertyGroup):
+    include: BoolProperty(name="Include", default=True)
+    name: StringProperty(name="Name")
+    # Use EnumProperty so the Edit dialog shows a dropdown consistent with the main UI
+    export_part_kind: EnumProperty(
+        name="Export Part Kind",
+        items=[(k, v, "") for k, v in constants.SPACECRAFT_PART_KINDS.items()],
+        default="OTHER",
+    )
+    export_path: StringProperty(name="Export Path")
+    # Add more per-item settings as needed
+
+# Operator to edit per-item settings (placeholder)
+class SPACE1_OT_edit_bulk_export_item(Operator):
+    bl_idname = "space1.edit_bulk_export_item"
+    bl_label = "Edit Export Settings"
+    index: bpy.props.IntProperty()
+
+    def invoke(self, context, event):
+        # Compute and prefill export_path if possible so the dialog shows it
+        try:
+            scene = context.scene
+            bulk = scene.space1_bulk_export
+            if 0 <= self.index < len(bulk.items):
+                item = bulk.items[self.index]
+                if not item.export_path:
+                    from . import path_utils, operators, validation, preferences, constants
+                    # Resolve unity root using preferences helper
+                    unity_root = preferences.get_unity_project_path(context)
+                    ship_name = scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
+                    # Prefer expected filename for spacecraft
+                    try:
+                        expected_filename = validation.get_expected_filename(
+                            asset_type="SPACECRAFT",
+                            ship_name=ship_name,
+                            ship_part_kind=item.export_part_kind,
+                        )
+                    except Exception:
+                        expected_filename = None
+
+                try:
+                    token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
+                except Exception:
+                    token = item.name
+                filename = expected_filename or token or item.name
+
+                export_path, is_valid = path_utils.generate_export_path(
+                    asset_type="SPACECRAFT",
+                    ship_name=ship_name,
+                    ship_part_kind=item.export_part_kind,
+                    unity_project_root=unity_root,
+                    filename=filename,
+                )
+                if is_valid:
+                    item.export_path = export_path
+        except Exception:
+            # Don't block the dialog on errors
+            pass
+
+        return context.window_manager.invoke_props_dialog(self, width=420)
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        bulk = scene.space1_bulk_export
+        if self.index < 0 or self.index >= len(bulk.items):
+            layout.label(text="Invalid item")
+            return
+        item = bulk.items[self.index]
+        layout.prop(item, "name")
+        # Show per-item EnumProperty as a dropdown
+        layout.prop(item, "export_part_kind")
+        # Show export path; allow manual edit if auto-generation didn't produce one
+        layout.prop(item, "export_path")
+
+    def execute(self, context):
+        # Item is edited in-place (EnumProperty bound to the item), so nothing else to persist
+        self.report({'INFO'}, f"Saved settings for item {self.index}")
+        return {'FINISHED'}
+
+# Main panel for bulk export
+class SPACE1_PT_bulk_export_panel(Panel):
+    bl_label = "Space1 Bulk Export"
+    bl_idname = "SPACE1_PT_bulk_export_panel"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Space1"
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        bulk_export = scene.space1_bulk_export
+        layout.label(text="Bulk Export Components", icon="EXPORT")
+        # Expose ship name here for bulk spacecraft exports
+        try:
+            row = layout.row(align=True)
+            row.prop(scene, "space1_ship_name", text="Ship Name")
+        except Exception:
+            # If the main UI hasn't registered the prop, ignore silently
+            pass
+        # Diagnostics: show resolved Unity project root and quick auto-detect
+        try:
+            from . import preferences
+            unity_root = preferences.get_unity_project_path(context) or ""
+        except Exception:
+            unity_root = ""
+
+        diag_row = layout.row(align=True)
+        if unity_root:
+            diag_row.label(text=f"Unity Root: {unity_root}")
+        else:
+            diag_row.label(text="Unity Root: (not configured)")
+        diag_row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
+
+        row = layout.row()
+        row.operator("space1.refresh_bulk_export_list", text="Refresh List", icon="FILE_REFRESH")
+
+        box = layout.box()
+        # Header to match columns drawn by the UIList
+        header = box.row(align=True)
+        header.label(text="Include")
+        header.label(text="Name")
+        header.label(text="Export Part Kind")
+        header.label(text="Export Path")
+        header.label(text="Settings")
+
+        row = box.row()
+        row.template_list(
+            "SPACE1_UL_bulk_export_items",
+            "bulk_export_items",
+            scene.space1_bulk_export,
+            "items",
+            scene.space1_bulk_export,
+            "index",
+            rows=6,
+        )
+
+        # Bulk action buttons
+        sel_row = layout.row(align=True)
+        sel_row.operator("space1.perform_bulk_export", text="Export All Included", icon="EXPORT")
+
+# Property group to hold the collection of export items
+class SPACE1_BulkExportCollection(PropertyGroup):
+    items: CollectionProperty(type=SPACE1_BulkExportItem)
+    index: IntProperty(name="index", default=0)
+
+
+class SPACE1_UL_bulk_export_items(UIList):
+    """UIList for aligned display of bulk export items"""
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        # data is the collection owner (SPACE1_BulkExportCollection)
+        # item is SPACE1_BulkExportItem
+        if self.layout_type in {'DEFAULT', 'COMPACT'}:
+            # Use split to allocate column widths reliably: include | name | part kind | path | settings
+            split = layout.split(factor=0.06)
+            col_include = split.column(align=True)
+            col_include.prop(item, "include", text="")
+
+            split2 = split.split(factor=0.28)
+            col_name = split2.column()
+            col_name.alignment = 'LEFT'
+            col_name.label(text=item.name)
+
+            split3 = split2.split(factor=0.14)
+            col_kind = split3.column()
+            col_kind.label(text=item.export_part_kind)
+
+            split4 = split3.split(factor=0.55)
+            col_path = split4.column()
+            # Show export path if available; otherwise compute a best-effort preview
+            display_path = item.export_path or ""
+            if not display_path:
+                try:
+                    # Local import to avoid module-level cycles
+                    from . import path_utils, operators, constants, preferences
+                    scene = context.scene
+                    unity_root = preferences.get_unity_project_path(context) or ""
+
+                    try:
+                        token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
+                    except Exception as exc:
+                        logger.debug(f"Preview token sanitization failed for '{item.name}': {exc}")
+                        token = item.name
+
+                    filename = token or item.name
+                    preview, is_valid = path_utils.generate_export_path(
+                        asset_type="SPACECRAFT",
+                        ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                        ship_part_kind=item.export_part_kind,
+                        unity_project_root=unity_root,
+                        filename=filename,
+                    )
+                    display_path = preview or ""
+                except Exception as exc:
+                    display_path = ""
+                    logger.debug(f"Preview generation failed for '{item.name}': {exc}")
+
+            col_path.alignment = 'LEFT'
+            col_path.label(text=display_path)
+
+            col_ops = split4.column(align=True)
+            op = col_ops.operator("space1.edit_bulk_export_item", text="Edit")
+            op.index = index
+        elif self.layout_type in {'GRID'}:
+            layout.alignment = 'CENTER'
+            layout.label(text=item.name)
+
+# Operator to refresh the exportable items list (placeholder logic)
+class SPACE1_OT_refresh_bulk_export_list(Operator):
+    bl_idname = "space1.refresh_bulk_export_list"
+    bl_label = "Refresh Bulk Export List"
+    def execute(self, context):
+        import bpy
+        from . import operators, constants, path_utils
+        # Ensure bulk export operates as SPACECRAFT asset type
+        try:
+            context.scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
+        except Exception:
+            pass
+
+        scene = context.scene
+        bulk_export = scene.space1_bulk_export
+        bulk_export.items.clear()
+
+        # Find the 90_Export collection (main export root)
+        export_root = None
+        if hasattr(scene, "collection"):
+            export_root = operators._find_collection_recursive(scene.collection, "90_Export")
+        if not export_root:
+            self.report({'WARNING'}, "No 90_Export collection found in scene.")
+            return {'CANCELLED'}
+
+        def add_collection_item(col):
+            item = bulk_export.items.add()
+            item.name = col.name
+
+            # Infer Export Part Kind with heuristics (prefer explicit tokens and parent groups)
+            name_upper = (col.name or "").upper()
+            part = None
+
+            # First, examine ancestry under export_root to see if a grouping parent exists
+            try:
+                path = operators._find_collection_path_from_root(export_root, col)
+            except Exception:
+                path = None
+
+            if path:
+                # Skip the first element (export_root itself)
+                for anc in path[1:]:
+                    anc_name = (anc.name or "").upper()
+                    if anc_name in {"EXP_HULL", "EXP_SHIP_HULL", "EXP_SHIP"} or anc_name.startswith("EXP_SHIP"):
+                        part = "HULL"
+                        break
+                    if anc_name == "EXP_DECK" or anc_name.startswith("EXP_Deck".upper()):
+                        part = "DECK"
+                        break
+                    if anc_name == "EXP_MODULE" or anc_name.startswith("EXP_Module".upper()):
+                        part = "MODULE"
+                        break
+
+            # Fallback heuristics based on collection name
+            if not part:
+                if "HULL" in name_upper or name_upper.startswith("EXP_SHIP"):
+                    part = "HULL"
+                elif "DECK" in name_upper:
+                    part = "DECK"
+                elif "MODULE" in name_upper:
+                    part = "MODULE"
+                elif "PROP" in name_upper:
+                    part = "PROP"
+                else:
+                    # Fallback to scanning known kind labels
+                    for k in constants.SPACECRAFT_PART_KINDS.keys():
+                        if k in name_upper:
+                            part = k
+                            break
+
+            item.export_part_kind = part or "OTHER"
+
+            # Generate export path using path_utils (best-effort)
+            ship_name = scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
+            # Resolve unity root via preferences helper (pref/env/auto-detect)
+            try:
+                from . import preferences
+                unity_root = preferences.get_unity_project_path(context)
+            except Exception:
+                unity_root = None
+
+            # Prefer the standard expected filename for spacecraft exports, fallback to sanitized token
+            logger.debug(f"Generating export path for collection '{col.name}'")
+            try:
+                from . import validation
+                expected_filename = validation.get_expected_filename(
+                    asset_type="SPACECRAFT",
+                    ship_name=ship_name,
+                    ship_part_kind=item.export_part_kind,
+                )
+            except Exception as exc:
+                logger.debug(f"Could not compute expected filename for '{col.name}': {exc}")
+                expected_filename = None
+
+            try:
+                token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(col.name))
+            except Exception:
+                token = col.name
+
+            filename = expected_filename or token or col.name
+            export_path, is_valid = path_utils.generate_export_path(
+                asset_type="SPACECRAFT",
+                ship_name=ship_name,
+                ship_part_kind=item.export_part_kind,
+                unity_project_root=unity_root,
+                filename=filename,
+            )
+            if is_valid:
+                item.export_path = export_path
+                logger.info(f"Generated export path for '{col.name}': {export_path}")
+            else:
+                item.export_path = ""
+                logger.warning(f"Could not generate export path for '{col.name}' (valid={is_valid}). Inputs -> ship_name='{ship_name}', part_kind='{item.export_part_kind}', unity_root='{unity_root}', filename='{filename}'")
+
+        # Gather leaf collections under 90_Export in a stable order (group parent -> children)
+        def gather_leaves(parent):
+            for child in parent.children:
+                if not child.children:
+                    yield child
+                else:
+                    # If the child is a grouping parent (EXP_Deck/EXP_Module/EXP_Hull), prefer its leaves
+                    name_upper = (child.name or "").upper()
+                    if name_upper in {"EXP_DECK", "EXP_MODULE", "EXP_HULL"}:
+                        for leaf in child.children:
+                            # skip non-collection leaves if any
+                            yield leaf
+                    else:
+                        # Recurse into nested structure
+                        yield from gather_leaves(child)
+
+        count = 0
+        for col in gather_leaves(export_root):
+            add_collection_item(col)
+            count += 1
+
+        self.report({'INFO'}, f"Bulk export list refreshed: {count} components found.")
+        return {'FINISHED'}
+
+# Operator to perform the bulk export (placeholder logic)
+class SPACE1_OT_perform_bulk_export(Operator):
+    bl_idname = "space1.perform_bulk_export"
+    bl_label = "Perform Bulk Export"
+    def execute(self, context):
+        import bpy
+        from . import operators, constants, path_utils
+
+        scene = context.scene
+        # Ensure refresh operates as spacecraft exports
+        try:
+            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
+        except Exception:
+            pass
+        bulk_export = scene.space1_bulk_export
+        included = [item for item in bulk_export.items if item.include]
+
+        if not included:
+            self.report({'WARNING'}, "No items selected for export.")
+            return {'CANCELLED'}
+
+        orig_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
+        orig_export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
+        orig_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
+        exported = 0
+        failed = 0
+
+        for item in included:
+            # Prepare scene metadata expected by the single-item exporter
+            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
+            # Preserve scene ship_name (per-scene) and set part kind per-item
+            scene[constants.CUSTOM_PROPS["ship_part_kind"]] = item.export_part_kind or ""
+            # Ensure ship_section matches the item being exported so _resolve_export_collection
+            # looks for the correct EXP_*/<section> when part kind is DECK or MODULE.
+            try:
+                token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
+            except Exception:
+                token = item.name
+            if item.export_part_kind and item.export_part_kind.upper() in {"DECK", "MODULE"}:
+                scene[constants.CUSTOM_PROPS["ship_section"]] = token or ""
+            else:
+                # Clear section for non-spacecraft or non-sectioned assets to avoid incorrect lookups
+                if constants.CUSTOM_PROPS["ship_section"] in scene:
+                    try:
+                        del scene[constants.CUSTOM_PROPS["ship_section"]]
+                    except Exception:
+                        scene[constants.CUSTOM_PROPS["ship_section"]] = ""
+
+            # Determine export_path to hand off to the exporter
+            export_path = item.export_path or ""
+            if not export_path:
+                try:
+                    from . import preferences
+                    unity_root = preferences.get_unity_project_path(context)
+                except Exception:
+                    unity_root = None
+                # Prefer expected filename (matching single-export behavior)
+                try:
+                    from . import validation
+                    expected_filename = validation.get_expected_filename(
+                        asset_type="SPACECRAFT",
+                        ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                        ship_part_kind=item.export_part_kind,
+                    )
+                except Exception:
+                    expected_filename = None
+
+                try:
+                    token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
+                except Exception:
+                    token = item.name
+                filename = expected_filename or token or item.name
+
+                export_path, is_valid = path_utils.generate_export_path(
+                    asset_type="SPACECRAFT",
+                    ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                    ship_part_kind=item.export_part_kind,
+                    unity_project_root=unity_root,
+                    filename=filename,
+                )
+                if not is_valid:
+                    logger.warning(f"Bulk export skipping '{item.name}': could not generate path. Inputs -> unity_root='{unity_root}' ship_part_kind='{item.export_part_kind}' filename='{filename}'")
+                    self.report({'WARNING'}, f"Skipping '{item.name}': export path not available")
+                    failed += 1
+                    continue
+
+            # Store the export path into scene so exporter sees it if it reads scene props
+            scene[constants.CUSTOM_PROPS["export_path"]] = export_path
+
+            # Call the single-item export operator
+            try:
+                result = bpy.ops.space1.export_to_unity(filepath=export_path, use_visible=True)
+                if 'FINISHED' in result:
+                    exported += 1
+                else:
+                    failed += 1
+            except Exception as exc:
+                self.report({'ERROR'}, f"Export failed for '{item.name}': {exc}")
+                failed += 1
+
+        # Restore original scene metadata
+        if orig_part_kind is None:
+            if constants.CUSTOM_PROPS["ship_part_kind"] in scene:
+                try:
+                    del scene[constants.CUSTOM_PROPS["ship_part_kind"]]
+                except Exception:
+                    scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ""
+        else:
+            scene[constants.CUSTOM_PROPS["ship_part_kind"]] = orig_part_kind
+
+        # Restore original ship_section as well
+        if orig_section is None:
+            if constants.CUSTOM_PROPS["ship_section"] in scene:
+                try:
+                    del scene[constants.CUSTOM_PROPS["ship_section"]]
+                except Exception:
+                    scene[constants.CUSTOM_PROPS["ship_section"]] = ""
+        else:
+            scene[constants.CUSTOM_PROPS["ship_section"]] = orig_section
+
+        scene[constants.CUSTOM_PROPS["export_path"]] = orig_export_path or ""
+
+        self.report({'INFO'}, f"Bulk export complete: {exported} succeeded, {failed} failed.")
+        return {'FINISHED'}
+
+def register():
+    bpy.utils.register_class(SPACE1_BulkExportItem)
+    bpy.utils.register_class(SPACE1_BulkExportCollection)
+    bpy.utils.register_class(SPACE1_UL_bulk_export_items)
+    bpy.utils.register_class(SPACE1_OT_edit_bulk_export_item)
+    bpy.utils.register_class(SPACE1_OT_refresh_bulk_export_list)
+    bpy.utils.register_class(SPACE1_OT_perform_bulk_export)
+    bpy.utils.register_class(SPACE1_PT_bulk_export_panel)
+    bpy.types.Scene.space1_bulk_export = PointerProperty(type=SPACE1_BulkExportCollection)
+
+def unregister():
+    bpy.utils.unregister_class(SPACE1_BulkExportItem)
+    bpy.utils.unregister_class(SPACE1_BulkExportCollection)
+    bpy.utils.unregister_class(SPACE1_UL_bulk_export_items)
+    bpy.utils.unregister_class(SPACE1_OT_edit_bulk_export_item)
+    bpy.utils.unregister_class(SPACE1_OT_refresh_bulk_export_list)
+    bpy.utils.unregister_class(SPACE1_OT_perform_bulk_export)
+    bpy.utils.unregister_class(SPACE1_PT_bulk_export_panel)
+    del bpy.types.Scene.space1_bulk_export
