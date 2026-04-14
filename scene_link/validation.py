@@ -275,10 +275,10 @@ def validate_filename_for_asset_type(
                     f"Filename '{stem}' does not match {asset_type} naming standard. "
                     f"Expected pattern similar to: {expected_name}"
                 ),
-                severity="info",
+                severity="error",
             ))
 
-        return ValidationResult(True, errors)
+        return ValidationResult(len([e for e in errors if e.severity == "error"]) == 0, errors)
 
     if not prefix:
         return ValidationResult(True, errors)

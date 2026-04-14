@@ -604,15 +604,14 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
         if not part_kind and ship_part_kind:
             part_kind = ship_part_kind.strip().upper()
             logger.debug(f"[MarkerNaming] Using fallback ship_part_kind={part_kind} for obj={getattr(obj, 'name', None)}")
-        # Determine prefix
+        # Always add the part-kind prefix to the token
         prefix = _PART_KIND_PREFIXES.get(part_kind, "")
         logger.debug(f"[MarkerNaming] Using prefix='{prefix}' for part_kind={part_kind}")
         token = _token_from_collection_instance(obj)
         logger.debug(f"[MarkerNaming] Token from collection instance: {token}")
-        if token and prefix and not token.startswith(prefix):
-            logger.info(f"[MarkerNaming] Adding prefix '{prefix}' to token '{token}'")
+        if token:
             token = f"{prefix}{token}"
-        elif not token:
+        else:
             logger.warning(f"[MarkerNaming] No token could be resolved for obj={getattr(obj, 'name', None)}; skipping.")
             continue
         token_counts[token] += 1
@@ -643,14 +642,14 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
         if not part_kind and ship_part_kind:
             part_kind = ship_part_kind.strip().upper()
             logger.debug(f"[MarkerNaming] Using fallback ship_part_kind={part_kind} for obj={getattr(obj, 'name', None)} (creation phase)")
+        # Always add the part-kind prefix to the token (creation phase)
         prefix = _PART_KIND_PREFIXES.get(part_kind, "")
         logger.debug(f"[MarkerNaming] Using prefix='{prefix}' for part_kind={part_kind} (creation phase)")
         token = _token_from_collection_instance(obj)
         logger.debug(f"[MarkerNaming] Token from collection instance: {token} (creation phase)")
-        if token and prefix and not token.startswith(prefix):
-            logger.info(f"[MarkerNaming] Adding prefix '{prefix}' to token '{token}' (creation phase)")
+        if token:
             token = f"{prefix}{token}"
-        if not token:
+        else:
             logger.warning(f"[MarkerNaming] No token could be resolved for obj={getattr(obj, 'name', None)} (creation phase); skipping.")
             logger.debug(f"Skipping collection instance with no resolvable token: {obj.name}")
             continue
