@@ -3,12 +3,7 @@ from unittest.mock import MagicMock
 
 from .test_collection_export import make_collection, make_scene
 
-try:
-    from .. import operators
-except ImportError:
-    import sys, os
-    sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-    import operators
+from space1_unity_export import operators
 
 import bpy
 

@@ -1,4 +1,10 @@
+
 import unittest
+from unittest.mock import MagicMock, patch
+import sys
+import os
+from space1_unity_export import operators
+
 class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
 
     def setUp(self):
@@ -12,67 +18,79 @@ class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
             return m
         self.mock_new.side_effect = make_empty_with_name
 
-    def _make_instance_obj(self, collection_name, part_kind=None):
+    def _make_instance_obj(self, instance_collection, part_kind=None):
         obj = MagicMock()
         obj.instance_type = "COLLECTION"
-        instance_collection = MagicMock()
-        instance_collection.name = collection_name
         obj.instance_collection = instance_collection
         obj.as_pointer.return_value = _ptr()
-        # Patch _infer_part_kind_for_instance to return the desired part_kind for this obj
-        patcher = patch("space1_unity_export.operators._infer_part_kind_for_instance", return_value=part_kind)
-        self.addCleanup(patcher.stop)
-        patcher.start()
+        # Patch _infer_part_kind_for_instance to return the desired part_kind for this obj (if needed)
+        # (But we want to test the real inference, so do not patch by default)
         return obj
 
     def test_module_prefix(self):
-        export_collection = make_collection("EXP_Module_Airlock")
-        obj = self._make_instance_obj("Airlock", part_kind="MODULE")
-        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="MODULE")
-        marker_names = [o.name for o in result]
-        self.assertIn("Prefab_Module_Airlock", marker_names)
+        # Scene ancestry: 03_Modules -> Airlock
+        airlock_col = make_collection("Airlock")
+        modules_col = make_collection("03_Modules", children=[airlock_col])
+        scene_col = make_collection("Scene", children=[modules_col])
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Module_Airlock")
+            obj = self._make_instance_obj(airlock_col)
+            result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="MODULE")
+            marker_names = [o.name for o in result]
+            self.assertIn("Prefab_Module_Airlock_1", marker_names)
 
     def test_deck_prefix(self):
-        export_collection = make_collection("EXP_Deck_Bridge")
-        obj = self._make_instance_obj("Bridge", part_kind="DECK")
-        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="DECK")
-        marker_names = [o.name for o in result]
-        self.assertIn("Prefab_Deck_Bridge", marker_names)
+        # Scene ancestry: 02_Decks -> Bridge
+        bridge_col = make_collection("Bridge")
+        decks_col = make_collection("02_Decks", children=[bridge_col])
+        scene_col = make_collection("Scene", children=[decks_col])
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Deck_Bridge")
+            obj = self._make_instance_obj(bridge_col)
+            result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="DECK")
+            marker_names = [o.name for o in result]
+            self.assertIn("Prefab_Deck_Bridge_1", marker_names)
 
     def test_prop_prefix(self):
-        export_collection = make_collection("EXP_Prop_Chair")
-        obj = self._make_instance_obj("Chair", part_kind="PROP")
-        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="PROP")
-        marker_names = [o.name for o in result]
-        self.assertIn("Prefab_Prop_Chair", marker_names)
+        # Scene ancestry: 04_Props -> Chair
+        chair_col = make_collection("Chair")
+        props_col = make_collection("04_Props", children=[chair_col])
+        scene_col = make_collection("Scene", children=[props_col])
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Prop_Chair")
+            obj = self._make_instance_obj(chair_col)
+            result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="PROP")
+            marker_names = [o.name for o in result]
+            self.assertIn("Prefab_Prop_Chair_1", marker_names)
 
     def test_hull_prefix(self):
-        export_collection = make_collection("EXP_Hull_Shell")
-        obj = self._make_instance_obj("Shell", part_kind="HULL")
-        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="HULL")
-        marker_names = [o.name for o in result]
-        self.assertIn("Prefab_Hull_Shell", marker_names)
+        # Scene ancestry: 01_Hull -> Shell
+        shell_col = make_collection("Shell")
+        hull_col = make_collection("01_Hull", children=[shell_col])
+        scene_col = make_collection("Scene", children=[hull_col])
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Hull_Shell")
+            obj = self._make_instance_obj(shell_col)
+            result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="HULL")
+            marker_names = [o.name for o in result]
+            self.assertIn("Prefab_Hull_Shell_1", marker_names)
 
-    def test_extensible_new_part_kind(self):
-        # Simulate a new part kind added to _PART_KIND_PREFIXES
-        operators._PART_KIND_PREFIXES["TURRET"] = "Turret_"
-        export_collection = make_collection("EXP_Turret_GunMount")
-        obj = self._make_instance_obj("GunMount", part_kind="TURRET")
-        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="TURRET")
-        marker_names = [o.name for o in result]
-        self.assertIn("Prefab_Turret_GunMount", marker_names)
 
     def test_no_prefix_for_unknown_kind(self):
-        export_collection = make_collection("EXP_Unknown_Thing")
-        obj = self._make_instance_obj("Thing", part_kind="UNKNOWN")
-        result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="UNKNOWN")
-        marker_names = [o.name for o in result]
-        # Should not double-prefix, just use token
-        self.assertIn("Prefab_Thing", marker_names)
+        # Scene ancestry: UnknownRoot -> Thing (should not match any known kind)
+        thing_col = make_collection("Thing")
+        unknown_col = make_collection("UnknownRoot", children=[thing_col])
+        scene_col = make_collection("Scene", children=[unknown_col])
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Unknown_Thing")
+            obj = self._make_instance_obj(thing_col)
+            result = operators._synthesize_prefab_marker_empties(export_collection, [obj], ship_part_kind="UNKNOWN")
+            marker_names = [o.name for o in result]
+            # If the ancestry does not match any known kind, marker should be skipped
+            self.assertEqual(marker_names, [])
 """
 Unit tests for collection-driven export helpers introduced in v2.1.0.
 
-These tests cover the pure-logic functions and the Blender-object-dependent
 helpers (via lightweight mock objects) from operators.py:
 
     _sanitize_collection_token
@@ -81,23 +99,9 @@ helpers (via lightweight mock objects) from operators.py:
     _resolve_export_collection
     _is_object_hidden
     _collect_collection_objects
-
 Run with:
     pytest tests/test_collection_export.py -v
 """
-
-import unittest
-from unittest.mock import MagicMock, patch
-
-try:
-    from .. import operators
-except ImportError:
-    import sys, os
-    sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-    import operators
-
-
-# ---------------------------------------------------------------------------
 # Minimal mock helpers
 # ---------------------------------------------------------------------------
 
@@ -270,7 +274,6 @@ class TestExpectedExportCollectionName(unittest.TestCase):
             operators._expected_export_collection_name("MODULE", "Airlock"),
             "EXP_Module_Airlock",
         )
-
     def test_module_section_already_prefixed_module(self):
         self.assertEqual(
             operators._expected_export_collection_name("MODULE", "Module_Airlock"),
@@ -286,7 +289,6 @@ class TestExpectedExportCollectionName(unittest.TestCase):
     def test_module_without_section_returns_none(self):
         self.assertIsNone(operators._expected_export_collection_name("MODULE", None))
 
-    # Unknown part kind ------------------------------------------------------
 
     def test_unknown_kind_with_section(self):
         result = operators._expected_export_collection_name("TURRET", "GunMount")

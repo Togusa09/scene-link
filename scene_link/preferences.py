@@ -39,76 +39,36 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
     """Add-on preferences panel"""
     bl_idname = _addon_module_name()
 
-    # Property: Unity project root path
-    unity_project_path: bpy.props.StringProperty(
-        name="Unity Project Path",
-        description="Path to the Space1 Unity project root (containing Space1.slnx or Unity-Project.slnx)",
-        subtype="DIR_PATH",
-        default="",
-    )
-
-    # Property: Log level
-    def update_log_level(self, context):
-        from . import logging_utils
-        level_map = {
-            "ERROR": logging_utils.LogLevel.ERROR,
-            "WARNING": logging_utils.LogLevel.WARNING,
-            "INFO": logging_utils.LogLevel.INFO,
-            "DEBUG": logging_utils.LogLevel.DEBUG,
-        }
-        logging_utils.set_log_level(level_map.get(self.log_level, logging_utils.LogLevel.INFO))
-
-    log_level: bpy.props.EnumProperty(
-        name="Log Level",
-        description="Controls the verbosity of plugin logs. 'Info' for normal use, 'Debug' for diagnostics.",
-        items=[
-            ("ERROR", "Error", "Only errors"),
-            ("WARNING", "Warning", "Warnings and errors"),
-            ("INFO", "Info", "Info, warnings, and errors"),
-            ("DEBUG", "Debug", "All logs including debug"),
-        ],
-        default="INFO",
-        update=update_log_level,
-    )
-
     def draw(self, context):
         """Draw preferences panel"""
         layout = self.layout
-        
+
         # Title
         layout.label(text="Space1 Unity Export Settings", icon="PREFERENCES")
-        
-        # Separator
         layout.separator()
-        
+
         # Project Path Section
         layout.label(text="Project Path Configuration", icon="FILE_FOLDER")
-        
         row = layout.row()
         row.label(text="Unity Project Root:")
         row.prop(self, "unity_project_path", text="")
-        
-        # Auto-detect button
         row = layout.row()
         row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
         env_override = os.getenv(ENV_UNITY_PROJECT_PATH, "").strip()
         if env_override:
             layout.label(text=f"Env override detected: {ENV_UNITY_PROJECT_PATH}", icon="INFO")
-        
+
         # Status label
         if self.unity_project_path:
             if os.path.isdir(self.unity_project_path):
                 layout.label(text="✓ Path exists", icon="CHECKMARK")
-                # Check for Assets/_Game/Models and Assets/_Game/Splicing
                 models_path = os.path.join(self.unity_project_path, "Assets", "_Game", "Models")
                 splicing_path = os.path.join(self.unity_project_path, "Assets", "_Game", "Splicing")
-                
                 if os.path.isdir(models_path):
                     layout.label(text="✓ Assets/_Game/Models found", icon="CHECKMARK")
                 else:
                     layout.label(text="⚠ Assets/_Game/Models not found", icon="ERROR")
-                
                 if os.path.isdir(splicing_path):
                     layout.label(text="✓ Assets/_Game/Splicing found", icon="CHECKMARK")
                 else:
@@ -117,9 +77,14 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
                 layout.label(text="✗ Path does not exist", icon="X")
         else:
             layout.label(text="No path configured", icon="BLANK1")
-        
         layout.separator()
-        
+
+        # Log Level Section (always visible)
+        layout.label(text="Logging", icon="CONSOLE")
+        layout.prop(self, "log_level", text="Log Level")
+        layout.label(text="Set to 'Debug' for detailed logs when diagnosing issues.", icon="INFO")
+        layout.separator()
+
         # Info box
         box = layout.box()
         box.label(text="How to use:", icon="INFO")
@@ -128,7 +93,6 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         box.label(text="3. Select asset type (Plug/Socket/Control for splicing)")
         box.label(text="4. path auto-generates; adjust if needed")
         box.label(text="5. Click 'Export to Unity'")
-
 
 class SPACE1_OT_detect_unity_project(bpy.types.Operator):
     """Operator to auto-detect Unity project path"""

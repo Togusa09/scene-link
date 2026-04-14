@@ -1,3 +1,17 @@
+def get_prefab_marker_name(collection, part_kind, index=1, total=1):
+    """Generate a Prefab_* marker name for a collection instance. Always includes numeric suffix."""
+    from ..operators import _PART_KIND_PREFIXES, _sanitize_collection_token, _strip_blender_numeric_suffix
+    import logging
+    kind_upper = str(part_kind).upper() if part_kind else ""
+    prefix = _PART_KIND_PREFIXES.get(kind_upper, "")
+    token = _strip_blender_numeric_suffix(_sanitize_collection_token(collection.name))
+    base = f"Prefab_{prefix}{token}"
+    logging.getLogger("space1_unity_export.marker_utils").debug(
+        "get_prefab_marker_name: collection=%r, part_kind=%r, kind_upper=%r, prefix=%r, token=%r, base=%r, index=%r, total=%r",
+        getattr(collection, 'name', collection), part_kind, kind_upper, prefix, token, base, index, total
+    )
+    return f"{base}_{index}"
+
 """
 marker_utils.py
 Utility functions for marker synthesis and collection instance handling.
@@ -36,7 +50,10 @@ def _synthesize_instance_on_elements_markers(context, export_collection, export_
                 mat = getattr(inst, 'matrix_world', None) or getattr(inst, 'transform', None)
                 if mat is None:
                     continue
-                marker_name = f"Prefab_{_strip_blender_numeric_suffix(_sanitize_collection_token(instanced_collection.name))}_{i+1}"
+                # Always use the export part kind of the instanced collection (target of the instance)
+                from .marker_utils import get_prefab_marker_name
+                part_kind = getattr(instanced_collection, 'export_part_kind', None) or "MODULE"
+                marker_name = get_prefab_marker_name(instanced_collection, part_kind, i+1)
                 empty = bpy.data.objects.new(marker_name, None)
                 empty.empty_display_type = "ARROWS"
                 empty.matrix_world = mat.copy() if hasattr(mat, 'copy') else mat

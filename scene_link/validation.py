@@ -1,3 +1,78 @@
+# --- Reusable Blender _EXP_ uniqueness workaround helpers ---
+EXP_PREFIX_PATTERN = r"^_?EXP_[A-Za-z0-9_]+"
+EXP_MIDDLE_PATTERN = r"(_EXP_[A-Za-z0-9_]+)?$"
+
+def strip_exp_token(token):
+    """Remove Blender's _EXP_ uniqueness workaround from a token if present."""
+    if token and isinstance(token, str):
+        return re.sub(EXP_PREFIX_PATTERN, "", token)
+    return token
+
+# --- Helper: Token normalization ---
+def normalize_token(value: str) -> str:
+    """Convert a token to title-style expected in naming conventions."""
+    if not value:
+        return ""
+    return str(value).replace(" ", "").strip()
+
+# --- Helper: Error construction ---
+def add_error(errors, field, message, severity="error"):
+    errors.append(ValidationError(field, message, severity))
+
+# --- Helper: Metadata extraction ---
+def resolve_family_role_standard(family, role, standard):
+    family_name = constants.FAMILIES.get(family, family) if family else None
+    role_name = constants.ROLES.get(role, role) if role else None
+    standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+    return family_name, role_name, standard_name
+
+# --- Helper: Regex pattern for asset types ---
+def get_asset_regex_and_name(asset_type, family, role, standard, ship_name=None, ship_part_kind=None, ship_section=None):
+    family_name, role_name, standard_name = resolve_family_role_standard(family, role, standard)
+    family_token = re.escape(normalize_token(family_name)) if family_name else "Family"
+    role_token = re.escape(normalize_token(role_name)) if role_name else "Role"
+    if asset_type == "PLUG":
+        prefix = "Model_Plug"
+        if family == "CORP" and standard_name:
+            standard_token = re.escape(normalize_token(standard_name))
+            expected = rf"^{prefix}_{family_token}_{standard_token}_{role_token}$"
+            expected_name = f"Model_Plug_{family_token}_{standard_token}_{role_token}"
+        elif family == "CORP":
+            expected = rf"^{prefix}_{family_token}(?:_[A-Za-z0-9]+)?_{role_token}$"
+            expected_name = f"Model_Plug_{family_token}_{role_token}"
+        elif family_token != "Family" and role_token != "Role":
+            expected = rf"^{prefix}_{family_token}_{role_token}$"
+            expected_name = f"Model_Plug_{family_token}_{role_token}"
+        else:
+            expected = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
+            expected_name = get_expected_filename(asset_type, family, role, standard)
+        return expected, expected_name
+    if asset_type == "SOCKET":
+        prefix = "Model_Socket"
+        if family == "CORP" and standard_name:
+            standard_token = re.escape(normalize_token(standard_name))
+            expected = rf"^{prefix}_{family_token}_{standard_token}_{role_token}$"
+            expected_name = f"Model_Socket_{family_token}_{standard_token}_{role_token}"
+        elif family == "CORP":
+            expected = rf"^{prefix}_{family_token}(?:_[A-Za-z0-9]+)?_{role_token}$"
+            expected_name = f"Model_Socket_{family_token}_{role_token}"
+        elif family_token != "Family" and role_token != "Role":
+            expected = rf"^{prefix}_{family_token}_{role_token}$"
+            expected_name = f"Model_Socket_{family_token}_{role_token}"
+        else:
+            expected = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
+            expected_name = get_expected_filename(asset_type, family, role, standard)
+        return expected, expected_name
+    if asset_type == "CONTROL":
+        prefix = "Model_Control"
+        expected = rf"^{prefix}_{family_token}_{role_token}$"
+        expected_name = f"Model_Control_{family_token}_{role_token}"
+        return expected, expected_name
+    # Fallback for unknown asset types
+    prefix = asset_type if asset_type else "Model"
+    expected = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
+    expected_name = get_expected_filename(asset_type, family, role, standard)
+    return expected, expected_name
 """
 Validation utilities for Space1 Blender Export Plugin.
 Provides metadata and path validation with detailed error reporting.
@@ -157,11 +232,7 @@ def validate_metadata(
     return ValidationResult(is_valid, errors)
 
 
-def _title_token(value: str) -> str:
-    """Convert a token to title-style expected in naming conventions."""
-    if not value:
-        return ""
-    return str(value).replace(" ", "").strip()
+
 
 
 def get_expected_filename(
@@ -179,33 +250,32 @@ def get_expected_filename(
     This is used by UI to provide a copy-to-clipboard quick action when naming
     warnings are detected.
     """
-    family_name = constants.FAMILIES.get(family, family) if family else None
-    role_name = constants.ROLES.get(role, role) if role else None
-    standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
 
-    family_token = _title_token(family_name) if family_name else "Family"
-    role_token = _title_token(role_name) if role_name else "Role"
+    family_name, role_name, standard_name = resolve_family_role_standard(family, role, standard)
+    family_token = normalize_token(family_name) if family_name else "Family"
+    role_token = normalize_token(role_name) if role_name else "Role"
 
     if asset_type == "SPACECRAFT":
-        ship_token = _title_token(ship_name) if ship_name else "ShipName"
+        ship_token = normalize_token(ship_name) if ship_name else "ShipName"
         part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
-        part_token = _title_token(part_name) if part_name else "Part"
+        part_token = normalize_token(part_name) if part_name else "Part"
+        clean_section = strip_exp_token(ship_section)
         if ship_part_kind in {"DECK", "MODULE"}:
-            section_token = _title_token(ship_section) if ship_section else "Section"
+            section_token = normalize_token(clean_section) if clean_section else "Section"
             return f"Model_{ship_token}_{part_token}_{section_token}"
         return f"Model_{ship_token}_{part_token}"
 
     if asset_type == "PLUG":
         if family == "CORP":
             if standard_name:
-                standard_token = _title_token(standard_name)
+                standard_token = normalize_token(standard_name)
                 return f"Model_Plug_{family_token}_{standard_token}_{role_token}"
             return f"Model_Plug_{family_token}_{role_token}"
         return f"Model_Plug_{family_token}_{role_token}"
     if asset_type == "SOCKET":
         if family == "CORP":
             if standard_name:
-                standard_token = _title_token(standard_name)
+                standard_token = normalize_token(standard_name)
                 return f"Model_Socket_{family_token}_{standard_token}_{role_token}"
             return f"Model_Socket_{family_token}_{role_token}"
         return f"Model_Socket_{family_token}_{role_token}"
@@ -249,71 +319,64 @@ def validate_filename_for_asset_type(
 
     prefix = kind_to_prefix.get(asset_type)
     if asset_type == "SPACECRAFT":
-        ship_token = re.escape(_title_token(ship_name) if ship_name else "ShipName")
+        ship_token = re.escape(normalize_token(ship_name) if ship_name else "ShipName")
         part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
-        part_token = re.escape(_title_token(part_name) if part_name else "Part")
-
+        part_token = re.escape(normalize_token(part_name) if part_name else "Part")
+        clean_section = strip_exp_token(ship_section)
         if ship_part_kind in {"DECK", "MODULE"}:
-            section_token = re.escape(_title_token(ship_section) if ship_section else "Section")
+            section_token = re.escape(normalize_token(clean_section) if clean_section else "Section")
             expected = rf"^Model_{ship_token}_{part_token}_{section_token}$"
         else:
             expected = rf"^Model_{ship_token}_{part_token}$"
 
-        if not re.match(expected, stem):
-            expected_name = get_expected_filename(
-                asset_type,
-                family,
-                role,
-                standard,
-                ship_name,
-                ship_part_kind,
-                ship_section,
-            )
-            errors.append(ValidationError(
-                "filename",
-                (
-                    f"Filename '{stem}' does not match {asset_type} naming standard. "
-                    f"Expected pattern similar to: {expected_name}"
-                ),
-                severity="error",
-            ))
-
-        return ValidationResult(len([e for e in errors if e.severity == "error"]) == 0, errors)
+        if re.match(expected, stem):
+            return ValidationResult(True, errors)
+        else:
+            exp_pattern = expected.replace("$", EXP_MIDDLE_PATTERN)
+            if re.match(exp_pattern, stem):
+                add_error(
+                    errors,
+                    "filename",
+                    f"Filename '{stem}' includes Blender uniqueness workaround (_EXP_...). Recommended: remove _EXP_ for exported asset. Expected: {get_expected_filename(asset_type, family, role, standard, ship_name, ship_part_kind, clean_section)}",
+                    severity="warning",
+                )
+            else:
+                expected_name = get_expected_filename(
+                    asset_type,
+                    family,
+                    role,
+                    standard,
+                    ship_name,
+                    ship_part_kind,
+                    clean_section,
+                )
+                add_error(
+                    errors,
+                    "filename",
+                    f"Filename '{stem}' does not match {asset_type} naming standard. Expected pattern similar to: {expected_name}",
+                    severity="warning",
+                )
+            return ValidationResult(len([e for e in errors if e.severity == "error"]) == 0, errors)
 
     if not prefix:
+        # No known prefix for this asset type; treat as valid (no-op)
         return ValidationResult(True, errors)
 
-    # Base pattern when metadata is not complete.
     generic_pattern = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
-
-    family_name = constants.FAMILIES.get(family, family) if family else None
-    role_name = constants.ROLES.get(role, role) if role else None
-    standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
-
-    if asset_type in {"PLUG", "SOCKET"} and family_name and role_name:
-        family_token = re.escape(_title_token(family_name))
-        role_token = re.escape(_title_token(role_name))
-        if family == "CORP" and standard_name:
-            standard_token = re.escape(_title_token(standard_name))
-            expected = rf"^{prefix}_{family_token}_{standard_token}_{role_token}$"
-        elif family == "CORP":
-            expected = rf"^{prefix}_{family_token}(?:_[A-Za-z0-9]+)?_{role_token}$"
-        else:
-            expected = rf"^{prefix}_{family_token}_{role_token}$"
-    else:
+    expected, expected_name = get_asset_regex_and_name(asset_type, family, role, standard)
+    if not expected:
         expected = generic_pattern
+        expected_name = get_expected_filename(asset_type, family, role, standard)
 
     if not re.match(expected, stem):
-        expected_name = get_expected_filename(asset_type, family, role, standard)
-        errors.append(ValidationError(
+        add_error(
+            errors,
             "filename",
-            (
-                f"Filename '{stem}' does not match {asset_type} naming standard. "
-                f"Expected pattern similar to: {expected_name}"
-            ),
+            f"Filename '{stem}' does not match {asset_type} naming standard. Expected pattern similar to: {expected_name}",
             severity="info",
-        ))
+        )
 
+    # Always return a ValidationResult, never None
     return ValidationResult(True, errors)
 
 

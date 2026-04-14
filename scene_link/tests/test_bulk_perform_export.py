@@ -88,7 +88,7 @@ class TestBulkPerformExport(unittest.TestCase):
         # Patch preferences.get_unity_project_path to return empty
         # Import module now that fake bpy exists
         import importlib, os
-        sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+        # sys.path hack removed; use package import
         bulk_export_panel = importlib.import_module('space1_unity_export.bulk_export_panel')
 
         with patch("space1_unity_export.preferences.get_unity_project_path", return_value="") as _p:
