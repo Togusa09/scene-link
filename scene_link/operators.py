@@ -1,3 +1,4 @@
+from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers
 # --- Robust ancestry walk for part kind inference ---
 def _find_collection_path_from_root(root_collection, target_collection):
     """Return the path (list of collections) from root_collection to target_collection, or None if not found."""
@@ -761,8 +762,8 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
     def execute(self, context):
         """Execute the export operation"""
         scene = context.scene
-        
-        # Read metadata from scene custom properties
+
+        # --- Always initialize these variables at the top to avoid UnboundLocalError ---
         asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
         family = scene.get(constants.CUSTOM_PROPS["family"], None)
         standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
@@ -772,21 +773,24 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
         export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
         limit_visible = scene.get(constants.CUSTOM_PROPS["limit_visible"], True)
-        
+        export_mode = "DEFAULT"
+        uses_collection_membership = asset_type == "SPACECRAFT"
+        synthesized_marker_empties = []
+
         # If user overrode, use their limit_visible setting
         if self.use_visible is not None:
             limit_visible = self.use_visible
-        
+
         # If filepath was provided by UI, use it; otherwise use stored export_path
         if self.filepath:
             export_path = self.filepath
-        
+
         # Log export attempt
         logger.info(f"=== Export Started ===")
         logger.debug(f"Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         logger.debug(f"Export Path: {export_path}")
         logger.debug(f"Limit to visible objects: {limit_visible}")
-        
+
         # Comprehensive validation
         validation_result = validation.validate_export_config(
             asset_type=asset_type,
@@ -820,6 +824,15 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         
         # Create directory if it doesn't exist
         export_dir = os.path.dirname(export_path)
+
+        # --- NEW: Synthesize markers for 'Instance on Elements' collection instancing modifiers ---
+        if uses_collection_membership and 'export_collection' in locals() and 'export_objects' in locals():
+            instance_on_elements_markers = _synthesize_instance_on_elements_markers(context, export_collection, export_objects)
+            if instance_on_elements_markers:
+                logger.info(f"Instance on Elements: {len(instance_on_elements_markers)} marker(s) created from modifiers.")
+                synthesized_marker_empties.extend(instance_on_elements_markers)
+                if export_mode == "SELECTED_OBJECTS":
+                    _select_export_objects(context, export_objects + synthesized_marker_empties)
         try:
             os.makedirs(export_dir, exist_ok=True)
             logger.debug(f"Ensured export directory exists: {export_dir}")

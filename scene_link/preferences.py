@@ -47,6 +47,30 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         default="",
     )
 
+    # Property: Log level
+    def update_log_level(self, context):
+        from . import logging_utils
+        level_map = {
+            "ERROR": logging_utils.LogLevel.ERROR,
+            "WARNING": logging_utils.LogLevel.WARNING,
+            "INFO": logging_utils.LogLevel.INFO,
+            "DEBUG": logging_utils.LogLevel.DEBUG,
+        }
+        logging_utils.set_log_level(level_map.get(self.log_level, logging_utils.LogLevel.INFO))
+
+    log_level: bpy.props.EnumProperty(
+        name="Log Level",
+        description="Controls the verbosity of plugin logs. 'Info' for normal use, 'Debug' for diagnostics.",
+        items=[
+            ("ERROR", "Error", "Only errors"),
+            ("WARNING", "Warning", "Warnings and errors"),
+            ("INFO", "Info", "Info, warnings, and errors"),
+            ("DEBUG", "Debug", "All logs including debug"),
+        ],
+        default="INFO",
+        update=update_log_level,
+    )
+
     def draw(self, context):
         """Draw preferences panel"""
         layout = self.layout
@@ -134,6 +158,11 @@ class SPACE1_OT_detect_unity_project(bpy.types.Operator):
         return {"FINISHED"}
 
 
+
+        # Log Level Section
+        layout.label(text="Logging", icon="CONSOLE")
+        layout.prop(self, "log_level", text="Log Level")
+        layout.label(text="Set to 'Debug' for detailed logs when diagnosing issues.", icon="INFO")
 def get_unity_project_path(context: bpy.types.Context) -> str:
     """
     Get the Unity project path from add-on preferences.

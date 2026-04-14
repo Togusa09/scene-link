@@ -80,7 +80,24 @@ def register():
         bulk_export_panel.register()
     except Exception as e:
         logger.warning(f"Failed to register bulk_export_panel: {e}")
-    
+
+    # Set log level from preferences (if available)
+    try:
+        import bpy
+        from .preferences import _get_addon_preferences
+        prefs = _get_addon_preferences(bpy.context)
+        if prefs and hasattr(prefs, "log_level"):
+            from . import logging_utils
+            level_map = {
+                "ERROR": logging_utils.LogLevel.ERROR,
+                "WARNING": logging_utils.LogLevel.WARNING,
+                "INFO": logging_utils.LogLevel.INFO,
+                "DEBUG": logging_utils.LogLevel.DEBUG,
+            }
+            logging_utils.set_log_level(level_map.get(prefs.log_level, logging_utils.LogLevel.INFO))
+    except Exception as e:
+        logger.warning(f"Could not set log level from preferences: {e}")
+
     logger.info("Plugin registered successfully ✓")
     logger.info(f"{'='*50}")
 

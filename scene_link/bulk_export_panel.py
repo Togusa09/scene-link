@@ -185,29 +185,68 @@ class SPACE1_UL_bulk_export_items(UIList):
             display_path = item.export_path or ""
             if not display_path:
                 try:
-                    # Local import to avoid module-level cycles
-                    from . import path_utils, operators, constants, preferences
+                    from . import path_utils, operators, constants, preferences, validation
                     scene = context.scene
                     unity_root = preferences.get_unity_project_path(context) or ""
 
+                    # Enhanced logging for section extraction and path generation
+                    ship_section = None
+                    part_kind_upper = (item.export_part_kind or "").upper()
+                    logger.debug(f"[BulkExport] Begin section extraction for item: name='{item.name}', part_kind='{part_kind_upper}'")
+                    if part_kind_upper in {"DECK", "MODULE"}:
+                        try:
+                            from .operators import _extract_section_from_export_collection_name
+                            ship_section = _extract_section_from_export_collection_name(item.name, part_kind_upper)
+                            logger.info(f"[BulkExport] Extracted section from collection name: '{item.name}' -> '{ship_section}'")
+                        except Exception as exc:
+                            logger.debug(f"[BulkExport] Section extraction error for '{item.name}': {exc}")
+                            ship_section = None
+                        # Fallback: handle generic EXP_* names (e.g., EXP_01_Cabin, EXP_Airlock_Main)
+                        if not ship_section and item.name.upper().startswith("EXP_"):
+                            section_candidate = item.name[4:]
+                            try:
+                                token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(section_candidate))
+                                logger.info(f"[BulkExport] Fallback section extraction: '{item.name}' -> '{token}'")
+                            except Exception as exc:
+                                logger.debug(f"[BulkExport] Fallback token extraction failed for '{item.name}': {exc}")
+                                token = section_candidate
+                            ship_section = token or None
+                    logger.debug(f"[BulkExport] Final ship_section for '{item.name}': '{ship_section}'")
+
+                    try:
+                        expected_filename = validation.get_expected_filename(
+                            asset_type="SPACECRAFT",
+                            ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                            ship_part_kind=item.export_part_kind,
+                            ship_section=ship_section,
+                        )
+                        logger.info(f"[BulkExport] get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
+                    except Exception as exc:
+                        logger.debug(f"[BulkExport] Preview expected_filename failed for '{item.name}': {exc}")
+                        expected_filename = None
+
                     try:
                         token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
+                        logger.info(f"[BulkExport] Token for '{item.name}': '{token}'")
                     except Exception as exc:
-                        logger.debug(f"Preview token sanitization failed for '{item.name}': {exc}")
+                        logger.debug(f"[BulkExport] Preview token sanitization failed for '{item.name}': {exc}")
                         token = item.name
 
-                    filename = token or item.name
+                    filename = expected_filename or token or item.name
+                    logger.info(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
                     preview, is_valid = path_utils.generate_export_path(
                         asset_type="SPACECRAFT",
                         ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
                         ship_part_kind=item.export_part_kind,
+                        ship_section=ship_section,
                         unity_project_root=unity_root,
                         filename=filename,
                     )
+                    logger.info(f"[BulkExport] Path generation: name='{item.name}', filename='{filename}', path='{preview}', valid={is_valid}")
                     display_path = preview or ""
                 except Exception as exc:
                     display_path = ""
-                    logger.debug(f"Preview generation failed for '{item.name}': {exc}")
+                    logger.debug(f"[BulkExport] Preview generation failed for '{item.name}': {exc}")
 
             col_path.alignment = 'LEFT'
             col_path.label(text=display_path)
@@ -243,6 +282,8 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
         if not export_root:
             self.report({'WARNING'}, "No 90_Export collection found in scene.")
             return {'CANCELLED'}
+
+
 
         def add_collection_item(col):
             item = bulk_export.items.add()
@@ -291,47 +332,75 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
 
             item.export_part_kind = part or "OTHER"
 
-            # Generate export path using path_utils (best-effort)
+            # --- Extract section name for DECK/MODULE, matching UI/preview logic ---
+            ship_section = None
+            part_kind_upper = (item.export_part_kind or "").upper()
+            logger.debug(f"[BulkExport] (Refresh) Begin section extraction for item: name='{item.name}', part_kind='{part_kind_upper}'")
+            if part_kind_upper in {"DECK", "MODULE"}:
+                try:
+                    from .operators import _extract_section_from_export_collection_name
+                    ship_section = _extract_section_from_export_collection_name(item.name, part_kind_upper)
+                    logger.info(f"[BulkExport] (Refresh) Extracted section from collection name: '{item.name}' -> '{ship_section}'")
+                except Exception as exc:
+                    logger.debug(f"[BulkExport] (Refresh) Section extraction error for '{item.name}': {exc}")
+                    ship_section = None
+                # Fallback: handle generic EXP_* names (e.g., EXP_01_Cabin, EXP_Airlock_Main)
+                if not ship_section and item.name.upper().startswith("EXP_"):
+                    section_candidate = item.name[4:]
+                    try:
+                        token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(section_candidate))
+                        logger.info(f"[BulkExport] (Refresh) Fallback section extraction: '{item.name}' -> '{token}'")
+                    except Exception as exc:
+                        logger.debug(f"[BulkExport] (Refresh) Fallback token extraction failed for '{item.name}': {exc}")
+                        token = section_candidate
+                    ship_section = token or None
+            logger.debug(f"[BulkExport] (Refresh) Final ship_section for '{item.name}': '{ship_section}'")
+
+            # Always regenerate export path using path_utils (best-effort)
             ship_name = scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
-            # Resolve unity root via preferences helper (pref/env/auto-detect)
             try:
                 from . import preferences
                 unity_root = preferences.get_unity_project_path(context)
             except Exception:
                 unity_root = None
 
-            # Prefer the standard expected filename for spacecraft exports, fallback to sanitized token
-            logger.debug(f"Generating export path for collection '{col.name}'")
+            logger.debug(f"Regenerating export path for collection '{col.name}' (forced refresh)")
             try:
                 from . import validation
                 expected_filename = validation.get_expected_filename(
                     asset_type="SPACECRAFT",
                     ship_name=ship_name,
                     ship_part_kind=item.export_part_kind,
+                    ship_section=ship_section,
                 )
+                logger.info(f"[BulkExport] (Refresh) get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
             except Exception as exc:
                 logger.debug(f"Could not compute expected filename for '{col.name}': {exc}")
                 expected_filename = None
 
             try:
                 token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(col.name))
+                logger.info(f"[BulkExport] (Refresh) Token for '{col.name}': '{token}'")
             except Exception:
                 token = col.name
 
             filename = expected_filename or token or col.name
+            logger.info(f"[BulkExport] (Refresh) Final filename for '{col.name}': '{filename}'")
             export_path, is_valid = path_utils.generate_export_path(
                 asset_type="SPACECRAFT",
                 ship_name=ship_name,
                 ship_part_kind=item.export_part_kind,
+                ship_section=ship_section,
                 unity_project_root=unity_root,
                 filename=filename,
             )
+            logger.info(f"[BulkExport] (Refresh) Path generation: name='{col.name}', filename='{filename}', path='{export_path}', valid={is_valid}")
             if is_valid:
                 item.export_path = export_path
-                logger.info(f"Generated export path for '{col.name}': {export_path}")
+                logger.info(f"Regenerated export path for '{col.name}': {export_path}")
             else:
                 item.export_path = ""
-                logger.warning(f"Could not generate export path for '{col.name}' (valid={is_valid}). Inputs -> ship_name='{ship_name}', part_kind='{item.export_part_kind}', unity_root='{unity_root}', filename='{filename}'")
+                logger.warning(f"Could not regenerate export path for '{col.name}' (valid={is_valid}). Inputs -> ship_name='{ship_name}', part_kind='{item.export_part_kind}', unity_root='{unity_root}', filename='{filename}', section='{ship_section}'")
 
         # Gather leaf collections under 90_Export in a stable order (group parent -> children)
         def gather_leaves(parent):
