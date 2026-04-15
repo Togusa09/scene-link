@@ -805,14 +805,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         # Create directory if it doesn't exist
         export_dir = os.path.dirname(export_path)
 
-        # --- NEW: Synthesize markers for 'Instance on Elements' collection instancing modifiers ---
-        if uses_collection_membership and 'export_collection' in locals() and 'export_objects' in locals():
-            instance_on_elements_markers = _synthesize_instance_on_elements_markers(context, export_collection, export_objects)
-            if instance_on_elements_markers:
-                logger.info(f"Instance on Elements: {len(instance_on_elements_markers)} marker(s) created from modifiers.")
-                synthesized_marker_empties.extend(instance_on_elements_markers)
-                if export_mode == "SELECTED_OBJECTS":
-                    _select_export_objects(context, export_objects + synthesized_marker_empties)
+        # ...existing code...
         try:
             os.makedirs(export_dir, exist_ok=True)
             logger.debug(f"Ensured export directory exists: {export_dir}")
@@ -976,6 +969,17 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 if export_mode == "SELECTED_OBJECTS" and synthesized_marker_empties:
                     regular_objs = [o for o in export_objects if o not in set(instance_objs)]
                     _select_export_objects(context, regular_objs + synthesized_marker_empties)
+
+            # --- InstanceOnElements marker synthesis: after export_collection and export_objects are valid ---
+            logger.debug(f"[InstanceOnElements] Checking for marker synthesis: uses_collection_membership={uses_collection_membership}, export_collection defined={export_collection is not None}, export_objects defined={export_objects is not None}")
+            if export_collection is not None and export_objects is not None:
+                instance_on_elements_markers = _synthesize_instance_on_elements_markers(context, export_collection, export_objects)
+                logger.debug(f"[InstanceOnElements] Synthesis result: {len(instance_on_elements_markers) if instance_on_elements_markers else 0} marker(s) created.")
+                if instance_on_elements_markers:
+                    logger.info(f"Instance on Elements: {len(instance_on_elements_markers)} marker(s) created from modifiers.")
+                    synthesized_marker_empties.extend(instance_on_elements_markers)
+                    if export_mode == "SELECTED_OBJECTS":
+                        _select_export_objects(context, export_objects + synthesized_marker_empties)
         else:
             # Legacy behavior for non-spacecraft asset types.
             fbx_settings["use_visible"] = limit_visible

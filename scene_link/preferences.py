@@ -37,7 +37,28 @@ def _get_addon_preferences(context: bpy.types.Context):
 
 class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
     """Add-on preferences panel"""
+
     bl_idname = _addon_module_name()
+
+
+    unity_project_path: bpy.props.StringProperty(
+        name="Unity Project Path",
+        description="Root folder of the Unity project",
+        subtype='DIR_PATH',
+        default=""
+    )
+
+    log_level: bpy.props.EnumProperty(
+        name="Log Level",
+        description="Set the logging verbosity for the Space1 add-on",
+        items=[
+            ('DEBUG', "Debug", "Show all debug logs"),
+            ('INFO', "Info", "Show informational messages only"),
+            ('WARNING', "Warning", "Show warnings and errors only"),
+            ('ERROR', "Error", "Show errors only"),
+        ],
+        default='INFO'
+    )
 
     def draw(self, context):
         """Draw preferences panel"""
