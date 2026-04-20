@@ -123,11 +123,12 @@ Repeat with each asset type and verify Family/Role visibility toggles correctly.
 
 4. **Select "Corp"**
 5. **Click "Role:" dropdown**
-6. **Verify 4 roles appear:**
+6. **Verify 5 roles appear:**
    - [ ] Core
    - [ ] PowerHV
    - [ ] DataDigital
    - [ ] ControlAnalog
+   - [ ] SuitUmbilical
 
 7. **Select "Core"**
 8. **Verify selections are saved** (checkmarks appear)

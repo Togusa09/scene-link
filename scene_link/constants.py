@@ -36,6 +36,7 @@ ROLES = {
     "POWERHV": "PowerHV",
     "DATADIGITAL": "DataDigital",
     "CONTROLANALOG": "ControlAnalog",
+    "SUITUMBILICAL": "SuitUmbilical",
 }
 
 # Corp connector standards

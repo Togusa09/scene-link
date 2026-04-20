@@ -210,6 +210,7 @@ def check_constants():
         assert "POWERHV" in constants.ROLES
         assert "DATADIGITAL" in constants.ROLES
         assert "CONTROLANALOG" in constants.ROLES
+        assert "SUITUMBILICAL" in constants.ROLES
         print(f"  ✓ Roles defined ({len(constants.ROLES)} roles)")
         
         # Check FBX settings

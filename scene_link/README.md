@@ -106,7 +106,7 @@ The plugin will scan up the directory tree for `Space1.slnx` or `Unity-Project.s
 
 4. **For Splicing Assets, Select Family & Role**:
    - **Family**: Legacy, Ares, Corp, NASA
-   - **Role**: Core, PowerHV, DataDigital, ControlAnalog
+   - **Role**: Core, PowerHV, DataDigital, ControlAnalog, SuitUmbilical
 
 5. **Verify Export Path**:
    - The path auto-generates and displays (e.g., `.../Assets/_Game/Splicing/Families/Corp/Core/Models/Battery.fbx`)
