@@ -1,4 +1,8 @@
-# Installation Guide: Space1 Unity Export Plugin for Blender
+# Installation Guide: SceneLink Publisher Plugin for Blender
+
+Formerly Space1 Unity Export.
+
+Maintainer: Anarks2.
 
 ## System Requirements
 
@@ -129,11 +133,11 @@ Open Blender and navigate to **Edit → Preferences**
 In the Preferences window:
 
 1. Click the **Add-ons** tab (usually on the left)
-2. Use the search box to find "Space1 Unity Export"
+2. Use the search box to find "SceneLink Publisher"
 
 ### Step 3: Enable the Plugin
 
-1. Locate **Space1 Unity Export** in the list
+1. Locate **SceneLink Publisher** in the list
 2. Click the **checkbox** to enable it
 3. The entry should expand to show options
 
@@ -157,21 +161,21 @@ Close Blender completely, then reopen it. The plugin will be loaded and ready to
 ### Check 1: Plugin Appears in Add-ons List
 
 1. Edit → Preferences → Add-ons
-2. Search for "Space1"
-3. ✅ You should see **"Space1 Unity Export"** with a checked box
+2. Search for "SceneLink"
+3. ✅ You should see **"SceneLink Publisher"** with a checked box
 
 ### Check 2: UI Panel Appears
 
 1. Open Blender (any project)
 2. Press **N** to open the Properties panel (right side of 3D Viewport)
-3. Look for a **"Space1"** tab
-4. ✅ You should see the "**Space1 Unity Export**" panel
+3. Look for a **"SceneLink"** tab
+4. ✅ You should see the "**SceneLink Publisher**" panel
 
 If the panel doesn't appear:
 
 - Make sure the plugin is **enabled** in Preferences
 - Restart Blender
-- Try clicking the **"+"** tab button and look for "Space1"
+- Try clicking the **"+"** tab button and look for "SceneLink"
 
 ### Check 3: Console Output
 
@@ -179,7 +183,7 @@ If the panel doesn't appear:
 2. Look for log messages:
    ```
    [Space1] INFO: ==================================================
-   [Space1] INFO: Registering Space1 Unity Export v(1, 0, 0)
+   [Space1] INFO: Registering SceneLink Publisher v(1, 0, 0)
    ```
 3. ✅ Color-coded logs should appear
 
@@ -245,7 +249,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 1. Your `.blend` file is not inside the Space1 project
 2. Or `Space1.slnx` / `Unity-Project.slnx` is missing from Unity project root
 3. **Workaround:** Manually set the path in Preferences:
-   - Edit → Preferences → Add-ons → Space1 Unity Export
+   - Edit → Preferences → Add-ons → SceneLink Publisher
    - Click folder icon next to "Unity Project Path"
    - Navigate to your Unity project root
    - Click folder to confirm
@@ -296,3 +300,4 @@ For unresolved issues, save the System Console output and check the main Space1 
 **Version:** 2.1.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+
+

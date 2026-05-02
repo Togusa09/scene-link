@@ -1,4 +1,4 @@
-# Space1 Unity Export Plugin - Quick Start Checklist
+# SceneLink Publisher Plugin - Quick Start Checklist
 
 Use this checklist to quickly verify the plugin is installed and working correctly.
 
@@ -20,15 +20,15 @@ Use this checklist to quickly verify the plugin is installed and working correct
 
 - [ ] Opened Blender
 - [ ] Went to Edit → Preferences → Add-ons
-- [ ] Searched for "Space1" and found the plugin
+- [ ] Searched for "SceneLink" and found the plugin
 - [ ] Enabled the plugin (checkbox is checked)
-- [ ] Saw "Space1 Unity Export initialized" in System Console
+- [ ] Saw "SceneLink Publisher initialized" in System Console
 
 ## First Run
 
 - [ ] Opened or created a .blend file
 - [ ] Opened 3D Viewport (if not already visible)
-- [ ] Looked for "Space1 Unity Export" panel on the right side
+- [ ] Looked for "SceneLink Publisher" panel on the right side
 - [ ] Panel shows:
   - [ ] Asset Type dropdown
   - [ ] Family dropdown (may be empty)
@@ -75,3 +75,4 @@ If any step failed:
 1. INSTALLATION.md for installation troubleshooting
 2. README.md for detailed documentation
 3. TESTING.md for test scenarios that verify each feature
+

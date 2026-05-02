@@ -1,5 +1,5 @@
 """
-Tests for Space1 Unity Export Plugin.
+Tests for SceneLink Publisher.
 
 Run all tests:
     pytest tests/ -v

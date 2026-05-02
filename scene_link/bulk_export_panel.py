@@ -1,5 +1,5 @@
 """
-Bulk Export Panel for Space1 Unity Export Plugin
+Bulk Export Panel for SceneLink Publisher
 Provides a table-based UI for exporting multiple components at once.
 """
 

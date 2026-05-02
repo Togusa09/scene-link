@@ -1,4 +1,4 @@
-# Manual Testing Guide: Space1 Unity Export Plugin
+# Manual Testing Guide: SceneLink Publisher Plugin
 
 This guide walks you through testing the plugin in Blender. Follow each section to validate features and workflows.
 
@@ -8,7 +8,7 @@ This guide walks you through testing the plugin in Blender. Follow each section 
 
 - [ ] Plugin is installed (see INSTALLATION.md)
 - [ ] Plugin is enabled in Preferences
-- [ ] Space1 UI panel appears in 3D Viewport
+- [ ] SceneLink UI panel appears in 3D Viewport
 - [ ] System Console is open (Window → Toggle System Console)
 - [ ] Unity project path is set or auto-detected
 - [ ] Sample .blend files available for testing
@@ -28,7 +28,7 @@ This guide walks you through testing the plugin in Blender. Follow each section 
 5. **Look for initialization logs:**
    ```
    [Space1] INFO: ==================================================
-   [Space1] INFO: Registering Space1 Unity Export v(1, 0, 0)
+   [Space1] INFO: Registering SceneLink Publisher v(1, 0, 0)
    [Space1] INFO: ==================================================
    ```
 
@@ -36,7 +36,7 @@ This guide walks you through testing the plugin in Blender. Follow each section 
 
 - ✅ No error messages in System Console
 - ✅ Plugin loads silently (or with INFO logs)
-- ✅ Space1 Unity Export appears in Preferences → Add-ons
+- ✅ SceneLink Publisher appears in Preferences → Add-ons
 
 ### Notes:
 
@@ -503,7 +503,7 @@ Check System Console for log:
 
 ### Steps:
 
-1. **Edit → Preferences → Add-ons → Space1 Unity Export**
+1. **Edit → Preferences → Add-ons → SceneLink Publisher**
 2. **Expand the Add-on entry** (click ▼)
 3. **Look for "Unity Project Path"** setting
 4. **If empty, click "Auto-Detect" button**
@@ -536,9 +536,9 @@ Check System Console for log:
 
 1. **Edit → Preferences → Add-ons**
 2. **Search: "Space1"**
-3. **Expand Space1 Unity Export entry** (click ▼)
+3. **Expand SceneLink Publisher entry** (click ▼)
 4. **Verify you can see:**
-   - [ ] "Space1 Unity Export Settings" title
+   - [ ] "SceneLink Publisher Settings" title
    - [ ] "Unity Project Path" field with folder icon
    - [ ] "Auto-Detect" button
    - [ ] Status indicators (checkmarks for valid paths)
@@ -577,7 +577,7 @@ Check System Console for log:
    - Name: `Plug_Corp_SecureLink_Core.blend`
    - Click Save
 
-4. **Open Space1 Export panel** (if not already visible)
+4. **Open SceneLink panel** (if not already visible)
 
 #### Part B: Configure
 
@@ -693,7 +693,7 @@ Run these quick tests after making any changes:
 When reporting test results, use this format:
 
 ```markdown
-## Test Report: Space1 Unity Export Plugin v2.1.0
+## Test Report: SceneLink Publisher Plugin v2.1.0
 
 **Date:** [Date]  
 **Blender Version:** [3.6 / 4.0 / 4.1 / 5.0]  
@@ -745,3 +745,4 @@ If you encounter any issues:
 **Version:** 2.1.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+
+

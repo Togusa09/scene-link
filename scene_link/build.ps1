@@ -14,7 +14,7 @@ $outputDir = Join-Path $scriptDir $OutputDirectory
 $tempRoot = Join-Path $scriptDir ".build_tmp"
 $stagingDir = Join-Path $tempRoot $packageName
 
-Write-Host "=== Space1 Blender Add-on Build ===" -ForegroundColor Cyan
+Write-Host "=== SceneLink Publisher Blender Add-on Build ===" -ForegroundColor Cyan
 Write-Host "Plugin directory: $scriptDir"
 Write-Host "Output directory: $outputDir"
 

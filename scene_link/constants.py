@@ -1,6 +1,6 @@
 """
-Constants for Space1 Blender Export Plugin.
-Defines asset types, families, roles, and FBX export settings.
+Constants for the SceneLink Publisher Blender plugin.
+Defines asset types, factions, roles, and FBX export settings.
 """
 
 # Asset Types for UI dropdown
@@ -111,12 +111,12 @@ FBX_EXPORT_SETTINGS = {
 
 # Plugin metadata
 BL_INFO = {
-    "name": "Space1 Unity Export",
+    "name": "SceneLink Publisher",
     "blender": (5, 0, 0),  # Min Blender version
-    "author": "Space1 Team",
+    "author": "Anarks2",
     "version": (2, 1, 0),
-    "location": "File > Export > Unity FBX (.fbx)",
-    "description": "Simplified FBX export to Unity with auto-path generation for splicing assets",
+    "location": "File > Export > SceneLink FBX (.fbx)",
+    "description": "Blender-driven asset publishing with metadata validation and auto-path generation",
     "warning": "",
     "doc_url": "https://github.com/Space1Team/Space1/blob/main/Documentation/Technical/blender-export-standard.md",
     "tracker_url": "",

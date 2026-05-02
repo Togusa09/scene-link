@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Quick verification script for Space1 Unity Export Plugin.
+Quick verification script for SceneLink Publisher.
 
 This script runs a series of checks to ensure the plugin is properly installed
 and functional without needing Blender to be open.
@@ -113,20 +113,23 @@ def check_path_utils():
         
         # Test 1: General model path
         path, valid = path_utils.generate_export_path(
-            "GENERAL", None, None,
-            "/path/to/Unity-Project",
-            "Battery"
+            asset_type="GENERAL",
+            unity_project_root="/path/to/Unity-Project",
+            filename="Battery",
         )
         assert valid and "Models" in path
         print("  ✓ General asset path generation")
         
         # Test 2: Splicing plug path
         path, valid = path_utils.generate_export_path(
-            "PLUG", "CORP", "CORE",
-            "/path/to/Unity-Project",
-            "Plug_Corp_SecureLink_Core"
+            asset_type="PLUG",
+            faction="CORP",
+            role="CORE",
+            name="Plug_Corp_SecureLink_Core",
+            unity_project_root="/path/to/Unity-Project",
+            filename="Plug_Corp_SecureLink_Core",
         )
-        assert valid and "Splicing/Families/Corp/Core" in path
+        assert valid and "Splicing/Factions/Corp/Core" in path
         print("  ✓ Splicing asset path generation")
         
         # Test 3: Path validation
@@ -154,12 +157,12 @@ def check_validation():
         from space1_unity_export import validation
         
         # Test 1: Valid metadata
-        result = validation.validate_metadata("PLUG", "CORP", "CORE")
+        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="Example_Plug")
         assert result.is_valid
         print("  ✓ Valid metadata validation")
         
-        # Test 2: Invalid metadata (missing family)
-        result = validation.validate_metadata("PLUG", None, "CORE")
+        # Test 2: Invalid metadata (missing faction)
+        result = validation.validate_metadata("PLUG", faction=None, role="CORE", name="Example_Plug")
         assert not result.is_valid
         print("  ✓ Invalid metadata detection")
         
@@ -220,7 +223,7 @@ def check_constants():
         print(f"  ✓ FBX export settings configured")
         
         # Check BL_INFO
-        assert constants.BL_INFO["name"] == "Space1 Unity Export"
+        assert constants.BL_INFO["name"] == "SceneLink Publisher"
         assert constants.BL_INFO["blender"] >= (5, 0, 0)
         print(f"  ✓ Plugin metadata (v{constants.BL_INFO['version']})")
         
@@ -304,7 +307,7 @@ def print_summary(results):
 def main():
     """Run all verification checks"""
     print("\n" + "="*60)
-    print("Space1 Unity Export Plugin - Installation Verification")
+    print("SceneLink Publisher - Installation Verification")
     print("="*60)
     
     results = [

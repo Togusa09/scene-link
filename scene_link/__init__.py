@@ -1,8 +1,8 @@
 """
-Space1 Unity Export Plugin for Blender
+SceneLink Publisher Plugin for Blender
 
-A simplified FBX export tool for Space1 game assets, with automatic path generation
-for splicing components and persistent metadata storage.
+A Blender-driven asset publishing tool with automatic path generation,
+metadata persistence, and scene-structure-aware export workflows.
 
 Installation:
 1. Copy this folder to your Blender add-ons directory:
@@ -10,12 +10,12 @@ Installation:
    - macOS: ~/Library/Application Support/Blender/version/scripts/addons/
    - Linux: ~/.config/blender/version/scripts/addons/
 
-2. Enable in Blender: Edit > Preferences > Add-ons > Space1 Unity Export
+2. Enable in Blender: Edit > Preferences > Add-ons > SceneLink Publisher
 
-3. Configure: Edit > Preferences > Add-ons > Space1 Unity Export > Properties
+3. Configure: Edit > Preferences > Add-ons > SceneLink Publisher > Properties
    - Set Unity Project Path or use Auto-Detect
 
-4. Open 3D Viewport > Properties (N) > Space1 tab to access the export panel
+4. Open 3D Viewport > Properties (N) > SceneLink tab to access the export panel
 
 Documentation:
 https://github.com/Space1Team/Space1/blob/main/Documentation/Technical/blender-export-standard.md
@@ -27,12 +27,12 @@ from pathlib import Path
 
 # Package metadata
 bl_info = {
-    "name": "Space1 Unity Export",
+    "name": "SceneLink Publisher",
     "blender": (5, 0, 0),
-    "author": "Space1 Team",
+    "author": "Anarks2",
     "version": (3, 0, 0),
-    "location": "View3D > UI > Space1",
-    "description": "Simplified FBX export to Unity with auto-path generation for splicing assets",
+    "location": "View3D > UI > SceneLink",
+    "description": "Blender-driven asset publishing with metadata validation and auto-path generation",
     "warning": "",
     "doc_url": "https://github.com/Space1Team/Space1/blob/main/Documentation/Technical/blender-export-standard.md",
     "tracker_url": "",

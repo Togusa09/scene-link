@@ -1,5 +1,5 @@
 """
-Preferences for Space1 Blender Export Plugin.
+Preferences for the SceneLink Publisher Blender plugin.
 Handles add-on settings like Unity project path auto-detection.
 """
 
@@ -65,7 +65,7 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         layout = self.layout
 
         # Title
-        layout.label(text="Space1 Unity Export Settings", icon="PREFERENCES")
+        layout.label(text="SceneLink Publisher Settings", icon="PREFERENCES")
         layout.separator()
 
         # Project Path Section
@@ -110,7 +110,7 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         box = layout.box()
         box.label(text="How to use:", icon="INFO")
         box.label(text="1. Set or auto-detect the Unity project path above")
-        box.label(text="2. In 3D Viewport, open the Space1 Export panel")
+        box.label(text="2. In 3D Viewport, open the SceneLink panel")
         box.label(text="3. Select asset type (Plug/Socket/Control for splicing)")
         box.label(text="4. path auto-generates; adjust if needed")
         box.label(text="5. Click 'Export to Unity'")

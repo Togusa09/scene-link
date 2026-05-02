@@ -1,6 +1,10 @@
-# Space1 Unity Export Blender Plugin
+# SceneLink Publisher Blender Plugin
 
-A simplified FBX export tool for Space1 game assets, with automatic path generation for splicing components and persistent metadata storage.
+Formerly Space1 Unity Export.
+
+Maintainer: Anarks2.
+
+A Blender-driven publishing tool for complex scene assets, with automatic path generation, prefab-link marker workflows, and persistent metadata storage.
 
 Dev & Test notes: See `TESTING.md` for commands to run unit tests and the `build.ps1` script for CI-style test+package flows.
 
@@ -28,7 +32,7 @@ Dev & Test notes: See `TESTING.md` for commands to run unit tests and the `build
 - "Limit to visible objects" option (default: ON)
 - Quick toggle between full scene and visible-only export
 
-✅ **Pre-Configured FBX Settings** — Matches Space1 export standards
+✅ **Pre-Configured FBX Settings** — Matches project export standards
 
 - Correct axis alignment (-Y forward, Z up)
 - Metric scale, transform application
@@ -78,7 +82,7 @@ Or manually copy:
 1. Open Blender
 2. Go to **Edit → Preferences**
 3. Navigate to **Add-ons** tab
-4. Search for "Space1 Unity Export"
+4. Search for "SceneLink Publisher"
 5. Check the checkbox to enable
 
 ### Step 4: Configure (Optional)
@@ -96,9 +100,9 @@ The plugin will scan up the directory tree for `Space1.slnx` or `Unity-Project.s
 
 1. **Open your .blend file** in Blender (e.g., `Battery.blend`)
 
-2. **Open the Space1 Export panel**:
+2. **Open the SceneLink panel**:
    - Press `N` to open the Properties panel (if closed)
-   - Click the **"Space1"** tab on the right
+   - Click the **"SceneLink"** tab on the right
 
 3. **Select Asset Type**:
    - For general models: **"General Model"**
@@ -147,7 +151,7 @@ Filename: Battery.blend
 ### Panel Layout
 
 ```
-┌─ Space1 Unity Export ────────────────────────┐
+┌─ SceneLink Publisher ────────────────────────┐
 │                                              │
 │  Asset Type: [Plug (Splicing)] ▼            │
 │                                              │
@@ -172,7 +176,7 @@ Filename: Battery.blend
 
 ## Preferences
 
-Open **Edit → Preferences → Add-ons → Space1 Unity Export**:
+Open **Edit → Preferences → Add-ons → SceneLink Publisher**:
 
 - **Unity Project Path**: Absolute path to Space1 Unity project root
 - **Auto-Detect Button**: Automatically locate project via parent directory scan
@@ -368,7 +372,7 @@ Install package in Blender:
 2. Go to Edit > Preferences > Add-ons
 3. Click the menu in the top-right, then Install from Disk
 4. Select the generated `.zip`
-5. Enable `Space1 Unity Export`
+5. Enable `SceneLink Publisher`
 
 ## Contributing
 
@@ -393,3 +397,4 @@ Questions? Check:
 **Version:** 2.1.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+
+

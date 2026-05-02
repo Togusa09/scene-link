@@ -135,12 +135,12 @@ def _on_limit_visible_changed(self, _context):
 
 
 class SPACE1_PT_export_panel(bpy.types.Panel):
-    """Main export panel for Space1 Unity integration"""
-    bl_label = "Space1 Unity Export"
+    """Main export panel for SceneLink Publisher"""
+    bl_label = "SceneLink Publisher"
     bl_idname = "SPACE1_PT_export_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Space1"
+    bl_category = "SceneLink"
 
     def draw(self, context):
         """Draw the panel UI"""
