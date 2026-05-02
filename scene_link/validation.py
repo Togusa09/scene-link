@@ -20,48 +20,51 @@ def add_error(errors, field, message, severity="error"):
     errors.append(ValidationError(field, message, severity))
 
 # --- Helper: Metadata extraction ---
-def resolve_family_role_standard(family, role, standard):
-    family_name = constants.FAMILIES.get(family, family) if family else None
+def resolve_faction_role_standard(faction, role, standard):
+    faction_name = constants.FACTIONS.get(faction, faction) if faction else None
     role_name = constants.ROLES.get(role, role) if role else None
     standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
-    return family_name, role_name, standard_name
+    return faction_name, role_name, standard_name
+
+# Legacy alias kept for backward compatibility
+resolve_family_role_standard = resolve_faction_role_standard
 
 # --- Helper: Regex pattern for asset types ---
-def get_asset_regex_and_name(asset_type, family, role, standard, ship_name=None, ship_part_kind=None, ship_section=None):
-    family_name, role_name, standard_name = resolve_family_role_standard(family, role, standard)
-    family_token = re.escape(normalize_token(family_name)) if family_name else "Family"
+def get_asset_regex_and_name(asset_type, faction, role, standard, name=None, ship_part_kind=None, ship_section=None):
+    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard)
+    family_token = re.escape(normalize_token(faction_name)) if faction_name else "Faction"
     role_token = re.escape(normalize_token(role_name)) if role_name else "Role"
     if asset_type == "PLUG":
         prefix = "Model_Plug"
-        if family == "CORP" and standard_name:
+        if faction == "CORP" and standard_name:
             standard_token = re.escape(normalize_token(standard_name))
             expected = rf"^{prefix}_{family_token}_{standard_token}_{role_token}$"
             expected_name = f"Model_Plug_{family_token}_{standard_token}_{role_token}"
-        elif family == "CORP":
+        elif faction == "CORP":
             expected = rf"^{prefix}_{family_token}(?:_[A-Za-z0-9]+)?_{role_token}$"
             expected_name = f"Model_Plug_{family_token}_{role_token}"
-        elif family_token != "Family" and role_token != "Role":
+        elif family_token != "Faction" and role_token != "Role":
             expected = rf"^{prefix}_{family_token}_{role_token}$"
             expected_name = f"Model_Plug_{family_token}_{role_token}"
         else:
             expected = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
-            expected_name = get_expected_filename(asset_type, family, role, standard)
+            expected_name = get_expected_filename(asset_type, faction, role, standard)
         return expected, expected_name
     if asset_type == "SOCKET":
         prefix = "Model_Socket"
-        if family == "CORP" and standard_name:
+        if faction == "CORP" and standard_name:
             standard_token = re.escape(normalize_token(standard_name))
             expected = rf"^{prefix}_{family_token}_{standard_token}_{role_token}$"
             expected_name = f"Model_Socket_{family_token}_{standard_token}_{role_token}"
-        elif family == "CORP":
+        elif faction == "CORP":
             expected = rf"^{prefix}_{family_token}(?:_[A-Za-z0-9]+)?_{role_token}$"
             expected_name = f"Model_Socket_{family_token}_{role_token}"
-        elif family_token != "Family" and role_token != "Role":
+        elif family_token != "Faction" and role_token != "Role":
             expected = rf"^{prefix}_{family_token}_{role_token}$"
             expected_name = f"Model_Socket_{family_token}_{role_token}"
         else:
             expected = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
-            expected_name = get_expected_filename(asset_type, family, role, standard)
+            expected_name = get_expected_filename(asset_type, faction, role, standard)
         return expected, expected_name
     if asset_type == "CONTROL":
         prefix = "Model_Control"
@@ -155,10 +158,10 @@ class ValidationResult:
 
 def validate_metadata(
     asset_type: str,
-    family: str = None,
+    faction: str = None,
     role: str = None,
     standard: str = None,
-    ship_name: str = None,
+    name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
 ) -> ValidationResult:
@@ -167,9 +170,10 @@ def validate_metadata(
     
     Args:
         asset_type: Asset type key (e.g., "PLUG", "GENERAL")
-        family: Family key or None
-        role: Role key or None
+        faction: Faction key or None (required for all typed exports)
+        role: Role key or None (required for splicing)
         standard: Corp standard key or None
+        name: Asset name (required for all typed exports)
     
     Returns:
         ValidationResult with any validation errors
@@ -184,14 +188,21 @@ def validate_metadata(
         ))
         return ValidationResult(False, errors)
     
-    # Check if spacecraft assets have required ship metadata.
-    if asset_type == "SPACECRAFT":
-        if not ship_name or not str(ship_name).strip():
+    # Typed exports require Name and Faction
+    if asset_type in constants.TYPED_ASSET_TYPES:
+        if not name or not str(name).strip():
             errors.append(ValidationError(
-                "ship_name",
-                "Ship name required for SPACECRAFT assets."
+                "name",
+                f"Name is required for {asset_type} assets."
+            ))
+        if not faction or faction not in constants.FACTIONS:
+            errors.append(ValidationError(
+                "faction",
+                f"Faction required for {asset_type} assets. Must be one of: {', '.join(constants.FACTIONS.keys())}"
             ))
 
+    # Spacecraft-specific supplemental fields
+    if asset_type == "SPACECRAFT":
         if not ship_part_kind or ship_part_kind not in constants.SPACECRAFT_PART_KINDS:
             errors.append(ValidationError(
                 "ship_part_kind",
@@ -207,21 +218,15 @@ def validate_metadata(
                 f"Ship section is required for SPACECRAFT {ship_part_kind} assets."
             ))
 
-    # Check if splicing asset requires family and role
+    # Splicing: also require role
     elif asset_type in constants.SPLICING_ASSET_TYPES:
-        if not family or family not in constants.FAMILIES:
-            errors.append(ValidationError(
-                "family",
-                f"Family required for {asset_type} assets. Must be one of: {', '.join(constants.FAMILIES.keys())}"
-            ))
-        
         if not role or role not in constants.ROLES:
             errors.append(ValidationError(
                 "role",
                 f"Role required for {asset_type} assets. Must be one of: {', '.join(constants.ROLES.keys())}"
             ))
 
-        if family == "CORP":
+        if faction == "CORP":
             if standard and standard not in constants.CORP_STANDARDS:
                 errors.append(ValidationError(
                     "standard",
@@ -237,10 +242,10 @@ def validate_metadata(
 
 def get_expected_filename(
     asset_type: str,
-    family: str = None,
+    faction: str = None,
     role: str = None,
     standard: str = None,
-    ship_name: str = None,
+    name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
 ) -> str:
@@ -251,29 +256,29 @@ def get_expected_filename(
     warnings are detected.
     """
 
-    family_name, role_name, standard_name = resolve_family_role_standard(family, role, standard)
-    family_token = normalize_token(family_name) if family_name else "Family"
+    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard)
+    family_token = normalize_token(faction_name) if faction_name else "Faction"
     role_token = normalize_token(role_name) if role_name else "Role"
 
     if asset_type == "SPACECRAFT":
-        ship_token = normalize_token(ship_name) if ship_name else "ShipName"
+        name_token = normalize_token(name) if name else "Name"
         part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
         part_token = normalize_token(part_name) if part_name else "Part"
         clean_section = strip_exp_token(ship_section)
         if ship_part_kind in {"DECK", "MODULE"}:
             section_token = normalize_token(clean_section) if clean_section else "Section"
-            return f"Model_{ship_token}_{part_token}_{section_token}"
-        return f"Model_{ship_token}_{part_token}"
+            return f"Model_{name_token}_{part_token}_{section_token}"
+        return f"Model_{name_token}_{part_token}"
 
     if asset_type == "PLUG":
-        if family == "CORP":
+        if faction == "CORP":
             if standard_name:
                 standard_token = normalize_token(standard_name)
                 return f"Model_Plug_{family_token}_{standard_token}_{role_token}"
             return f"Model_Plug_{family_token}_{role_token}"
         return f"Model_Plug_{family_token}_{role_token}"
     if asset_type == "SOCKET":
-        if family == "CORP":
+        if faction == "CORP":
             if standard_name:
                 standard_token = normalize_token(standard_name)
                 return f"Model_Socket_{family_token}_{standard_token}_{role_token}"
@@ -288,10 +293,10 @@ def get_expected_filename(
 def validate_filename_for_asset_type(
     filename: str,
     asset_type: str,
-    family: str = None,
+    faction: str = None,
     role: str = None,
     standard: str = None,
-    ship_name: str = None,
+    name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
 ) -> ValidationResult:
@@ -319,15 +324,15 @@ def validate_filename_for_asset_type(
 
     prefix = kind_to_prefix.get(asset_type)
     if asset_type == "SPACECRAFT":
-        ship_token = re.escape(normalize_token(ship_name) if ship_name else "ShipName")
+        name_token = re.escape(normalize_token(name) if name else "Name")
         part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
         part_token = re.escape(normalize_token(part_name) if part_name else "Part")
         clean_section = strip_exp_token(ship_section)
         if ship_part_kind in {"DECK", "MODULE"}:
             section_token = re.escape(normalize_token(clean_section) if clean_section else "Section")
-            expected = rf"^Model_{ship_token}_{part_token}_{section_token}$"
+            expected = rf"^Model_{name_token}_{part_token}_{section_token}$"
         else:
-            expected = rf"^Model_{ship_token}_{part_token}$"
+            expected = rf"^Model_{name_token}_{part_token}$"
 
         if re.match(expected, stem):
             return ValidationResult(True, errors)
@@ -337,16 +342,16 @@ def validate_filename_for_asset_type(
                 add_error(
                     errors,
                     "filename",
-                    f"Filename '{stem}' includes Blender uniqueness workaround (_EXP_...). Recommended: remove _EXP_ for exported asset. Expected: {get_expected_filename(asset_type, family, role, standard, ship_name, ship_part_kind, clean_section)}",
+                    f"Filename '{stem}' includes Blender uniqueness workaround (_EXP_...). Recommended: remove _EXP_ for exported asset. Expected: {get_expected_filename(asset_type, faction, role, standard, name, ship_part_kind, clean_section)}",
                     severity="warning",
                 )
             else:
                 expected_name = get_expected_filename(
                     asset_type,
-                    family,
+                    faction,
                     role,
                     standard,
-                    ship_name,
+                    name,
                     ship_part_kind,
                     clean_section,
                 )
@@ -363,10 +368,10 @@ def validate_filename_for_asset_type(
         return ValidationResult(True, errors)
 
     generic_pattern = rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$"
-    expected, expected_name = get_asset_regex_and_name(asset_type, family, role, standard)
+    expected, expected_name = get_asset_regex_and_name(asset_type, faction, role, standard)
     if not expected:
         expected = generic_pattern
-        expected_name = get_expected_filename(asset_type, family, role, standard)
+        expected_name = get_expected_filename(asset_type, faction, role, standard)
 
     if not re.match(expected, stem):
         add_error(
@@ -384,10 +389,10 @@ def validate_export_path(
     path: str,
     check_exists: bool = True,
     asset_type: str = None,
-    family: str = None,
+    faction: str = None,
     role: str = None,
     standard: str = None,
-    ship_name: str = None,
+    name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
 ) -> ValidationResult:
@@ -440,10 +445,10 @@ def validate_export_path(
         standard_result = validate_filename_for_asset_type(
             stem,
             asset_type,
-            family,
+            faction,
             role,
             standard,
-            ship_name,
+            name,
             ship_part_kind,
             ship_section,
         )
@@ -507,12 +512,12 @@ def validate_filename(filename: str) -> ValidationResult:
 
 def validate_export_config(
     asset_type: str,
-    family: str = None,
+    faction: str = None,
     role: str = None,
     export_path: str = None,
     filename: str = None,
     standard: str = None,
-    ship_name: str = None,
+    name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
 ) -> ValidationResult:
@@ -521,7 +526,7 @@ def validate_export_config(
     
     Args:
         asset_type: Asset type key
-        family: Family key or None
+        faction: Faction key or None
         role: Role key or None
         export_path: Full export path (with .fbx extension)
         filename: Base filename (optional, for reference)
@@ -534,10 +539,10 @@ def validate_export_config(
     # Validate metadata
     metadata_result = validate_metadata(
         asset_type,
-        family,
+        faction,
         role,
         standard,
-        ship_name,
+        name,
         ship_part_kind,
         ship_section,
     )
@@ -549,10 +554,10 @@ def validate_export_config(
             export_path,
             check_exists=False,
             asset_type=asset_type,
-            family=family,
+            faction=faction,
             role=role,
             standard=standard,
-            ship_name=ship_name,
+            name=name,
             ship_part_kind=ship_part_kind,
             ship_section=ship_section,
         )
@@ -565,10 +570,10 @@ def validate_export_config(
         standard_result = validate_filename_for_asset_type(
             filename,
             asset_type,
-            family,
+            faction,
             role,
             standard,
-            ship_name,
+            name,
             ship_part_kind,
             ship_section,
         )

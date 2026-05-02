@@ -27,7 +27,7 @@ class TestNamingConventions(unittest.TestCase):
         result = validation.validate_filename_for_asset_type(
             filename="Model_ShipName_Airlock_Main.fbx",
             asset_type="SPACECRAFT",
-            ship_name="ShipName",
+            name="ShipName",
             ship_part_kind="MODULE",
             ship_section="Airlock_Main"
         )
@@ -38,7 +38,7 @@ class TestNamingConventions(unittest.TestCase):
         result = validation.validate_filename_for_asset_type(
             filename="Model_ShipName_Module_Airlock_Main.fbx",
             asset_type="SPACECRAFT",
-            ship_name="ShipName",
+            name="ShipName",
             ship_part_kind="MODULE",
             ship_section="Airlock_Main"
         )

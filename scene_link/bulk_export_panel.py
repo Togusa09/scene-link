@@ -107,7 +107,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
         # Expose ship name here for bulk spacecraft exports
         try:
             row = layout.row(align=True)
-            row.prop(scene, "space1_ship_name", text="Ship Name")
+            row.prop(scene, "space1_name", text="Name")
         except Exception:
             # If the main UI hasn't registered the prop, ignore silently
             pass

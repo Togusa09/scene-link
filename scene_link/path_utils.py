@@ -86,10 +86,10 @@ def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
 
 def generate_export_path(
     asset_type: str,
-    family: Optional[str] = None,
+    faction: Optional[str] = None,
     role: Optional[str] = None,
     standard: Optional[str] = None,
-    ship_name: Optional[str] = None,
+    name: Optional[str] = None,
     ship_part_kind: Optional[str] = None,
     ship_section: Optional[str] = None,
     unity_project_root: Optional[str] = None,
@@ -99,16 +99,19 @@ def generate_export_path(
     Generate the export path based on asset metadata.
     
     Logic:
+    - If asset_type is SPACECRAFT:
+      -> Assets/_Game/Spacecraft/Factions/{Faction}/{Name}/Models/{filename}.fbx
     - If asset_type is splicing (Plug, Socket, Control):
-      -> Assets/_Game/Splicing/Families/{Family}/{Role}/Models/{filename}.fbx
+      -> Assets/_Game/Splicing/Factions/{Faction}/{Role}/Models/{filename}.fbx
     - Otherwise (General Model, Other):
       -> Assets/_Game/Models/{filename}.fbx
     
     Args:
         asset_type: One of ASSET_TYPES keys (e.g., "PLUG", "GENERAL")
-        family: Splicing family (e.g., "CORP") - required for splicing assets
+        faction: Faction key (e.g., "CORP") - required for typed assets
         role: Splicing role (e.g., "CORE") - required for splicing assets
         standard: Corp sub-standard key (e.g., "SECURLINK") - optional
+        name: Asset name - required for typed assets
         unity_project_root: Path to Unity project root; if None, auto-detect
         filename: Base filename (without extension); if None, return folder path only
     
@@ -119,13 +122,13 @@ def generate_export_path(
     
     Examples:
         generate_export_path("PLUG", "CORP", "CORE", "/path/to/Unity-Project", "Plug_Corp_SecureLink_Core")
-        -> ("/path/to/Unity-Project/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx", True)
+        -> ("/path/to/Unity-Project/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx", True)
+        
+        generate_export_path("SPACECRAFT", faction="ARES", name="Example_UtilityShuttle", ...)
+        -> (".../Assets/_Game/Spacecraft/Factions/Ares/Example_UtilityShuttle/Models/...", True)
         
         generate_export_path("GENERAL", None, None, "/path/to/Unity-Project", "Battery")
         -> ("/path/to/Unity-Project/Assets/_Game/Models/Battery.fbx", True)
-        
-        generate_export_path("PLUG", None, "CORE", ...)  # Missing family
-        -> ("/path/to/Unity-Project/Assets/_Game/Splicing/Families//Core/Models/", False)
     """
     if unity_project_root is None:
         auto_detected = find_unity_project_root()
@@ -140,26 +143,27 @@ def generate_export_path(
     
     # Determine folder path based on asset type
     if asset_type == "SPACECRAFT":
-        if not ship_name or not ship_part_kind:
+        if not name or not ship_part_kind or not faction:
             return ("", False)
 
-        folder = f"{unity_project_root}/Assets/_Game/Spacecraft/{ship_name}/Models"
+        faction_name = constants.FACTIONS.get(faction, faction)
+        folder = f"{unity_project_root}/Assets/_Game/Spacecraft/Factions/{faction_name}/{name}/Models"
     elif asset_type in constants.SPLICING_ASSET_TYPES:
-        # Splicing asset: requires Family and Role
-        if not family or not role:
+        # Splicing asset: requires Faction and Role
+        if not faction or not role:
             return ("", False)
         
-        family_name = constants.FAMILIES.get(family, family)
+        faction_name = constants.FACTIONS.get(faction, faction)
         role_name = constants.ROLES.get(role, role)
 
         standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
 
-        if family == "CORP" and standard_name:
-            folder = f"{unity_project_root}/Assets/_Game/Splicing/Families/{family_name}/{standard_name}/{role_name}/Models"
+        if faction == "CORP" and standard_name:
+            folder = f"{unity_project_root}/Assets/_Game/Splicing/Factions/{faction_name}/{standard_name}/{role_name}/Models"
         else:
-            folder = f"{unity_project_root}/Assets/_Game/Splicing/Families/{family_name}/{role_name}/Models"
+            folder = f"{unity_project_root}/Assets/_Game/Splicing/Factions/{faction_name}/{role_name}/Models"
     else:
-        # General asset: export to Models folder
+        # Quick-export asset (GENERAL/OTHER): export to Models folder
         folder = f"{unity_project_root}/Assets/_Game/Models"
     
     # Append filename if provided

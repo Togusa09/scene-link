@@ -27,7 +27,7 @@ class TestPathGeneration(unittest.TestCase):
         """Test path generation for general assets"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="GENERAL",
-            family=None,
+            faction=None,
             role=None,
             unity_project_root=self.unity_root,
             filename="Battery",
@@ -40,7 +40,8 @@ class TestPathGeneration(unittest.TestCase):
         """Test path generation for spacecraft assets"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="HULL",
             unity_project_root=self.unity_root,
             filename="Model_Example_UtilityShuttle_Hull",
@@ -49,13 +50,29 @@ class TestPathGeneration(unittest.TestCase):
         self.assertTrue(is_valid)
         self.assertEqual(
             path,
-            "/home/user/Space1/Unity-Project/Assets/_Game/Spacecraft/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+            "/home/user/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
         )
 
-    def test_spacecraft_missing_ship_name_fails(self):
-        """Spacecraft path generation should require ship metadata"""
+    def test_spacecraft_missing_name_fails(self):
+        """Spacecraft path generation should require name"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="SPACECRAFT",
+            faction="ARES",
+            name=None,
+            ship_part_kind="HULL",
+            unity_project_root=self.unity_root,
+            filename="Model_Test_Hull",
+        )
+
+        self.assertFalse(is_valid)
+        self.assertEqual(path, "")
+
+    def test_spacecraft_missing_faction_fails(self):
+        """Spacecraft path generation should require faction"""
+        path, is_valid = path_utils.generate_export_path(
+            asset_type="SPACECRAFT",
+            faction=None,
+            name="Example_UtilityShuttle",
             ship_part_kind="HULL",
             unity_project_root=self.unity_root,
             filename="Model_Test_Hull",
@@ -68,7 +85,7 @@ class TestPathGeneration(unittest.TestCase):
         """Test path generation for Plug splicing assets"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="PLUG",
-            family="CORP",
+            faction="CORP",
             role="CORE",
             standard=None,
             unity_project_root=self.unity_root,
@@ -78,14 +95,14 @@ class TestPathGeneration(unittest.TestCase):
         self.assertTrue(is_valid)
         self.assertEqual(
             path,
-            "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx"
+            "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx"
         )
 
     def test_plug_asset_export_path_with_corp_standard(self):
         """Test path generation for Corp Plug assets with selected standard."""
         path, is_valid = path_utils.generate_export_path(
             asset_type="PLUG",
-            family="CORP",
+            faction="CORP",
             role="CORE",
             standard="SECURLINK",
             unity_project_root=self.unity_root,
@@ -95,14 +112,14 @@ class TestPathGeneration(unittest.TestCase):
         self.assertTrue(is_valid)
         self.assertEqual(
             path,
-            "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Families/Corp/SecureLink/Core/Models/Plug_Corp_SecureLink_Core.fbx"
+            "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Factions/Corp/SecureLink/Core/Models/Plug_Corp_SecureLink_Core.fbx"
         )
     
     def test_socket_asset_export_path(self):
         """Test path generation for Socket splicing assets"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="SOCKET",
-            family="ARES",
+            faction="ARES",
             role="POWERHV",
             unity_project_root=self.unity_root,
             filename="Socket_Ares_Power",
@@ -110,26 +127,26 @@ class TestPathGeneration(unittest.TestCase):
         
         self.assertTrue(is_valid)
         self.assertIn("Socket_Ares_Power.fbx", path)
-        self.assertIn("/Ares/PowerHV/Models/", path)
+        self.assertIn("/Factions/Ares/PowerHV/Models/", path)
     
     def test_control_asset_export_path(self):
         """Test path generation for Control splicing assets"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="CONTROL",
-            family="LEGACY",
+            faction="LEGACY",
             role="DATADIGITAL",
             unity_project_root=self.unity_root,
             filename="Switch_Legacy_Data",
         )
         
         self.assertTrue(is_valid)
-        self.assertIn("/Legacy/DataDigital/Models/", path)
+        self.assertIn("/Factions/Legacy/DataDigital/Models/", path)
     
-    def test_missing_family_for_splicing_asset(self):
-        """Test that splicing assets fail validation without Family"""
+    def test_missing_faction_for_splicing_asset(self):
+        """Test that splicing assets fail validation without Faction"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="PLUG",
-            family=None,  # Missing family
+            faction=None,  # Missing faction
             role="CORE",
             unity_project_root=self.unity_root,
             filename="Plug_Test",
@@ -142,7 +159,7 @@ class TestPathGeneration(unittest.TestCase):
         """Test that splicing assets fail validation without Role"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="SOCKET",
-            family="CORP",
+            faction="CORP",
             role=None,  # Missing role
             unity_project_root=self.unity_root,
             filename="Socket_Test",
@@ -155,7 +172,7 @@ class TestPathGeneration(unittest.TestCase):
         """Test generating folder path without specific filename"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="GENERAL",
-            family=None,
+            faction=None,
             role=None,
             unity_project_root=self.unity_root,
             filename=None,  # No filename
@@ -168,7 +185,7 @@ class TestPathGeneration(unittest.TestCase):
         """Test that .fbx extension is handled gracefully"""
         path, is_valid = path_utils.generate_export_path(
             asset_type="GENERAL",
-            family=None,
+            faction=None,
             role=None,
             unity_project_root=self.unity_root,
             filename="Battery.fbx",
@@ -184,7 +201,7 @@ class TestPathGeneration(unittest.TestCase):
         win_root = "C:\\Users\\Artist\\Space1\\Unity-Project"
         path, is_valid = path_utils.generate_export_path(
             asset_type="GENERAL",
-            family=None,
+            faction=None,
             role=None,
             unity_project_root=win_root,
             filename="Model",
@@ -201,7 +218,8 @@ class TestPathGeneration(unittest.TestCase):
         with patch('space1_unity_export.path_utils.find_unity_project_root', return_value=None):
             path, is_valid = path_utils.generate_export_path(
                 asset_type="SPACECRAFT",
-                ship_name="Example_UtilityShuttle",
+                faction="ARES",
+                name="Example_UtilityShuttle",
                 ship_part_kind="HULL",
                 unity_project_root=None,  # missing root triggers auto-detect fallback
                 filename="Model_Example_UtilityShuttle_Hull",
@@ -221,12 +239,12 @@ class TestPathValidation(unittest.TestCase):
     
     def test_valid_splicing_path(self):
         """Test validation of splicing asset path"""
-        path = "/path/to/Unity-Project/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx"
+        path = "/path/to/Unity-Project/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx"
         self.assertTrue(path_utils.is_valid_unity_path(path))
 
     def test_valid_spacecraft_path(self):
         """Test validation of spacecraft asset path"""
-        path = "/path/to/Unity-Project/Assets/_Game/Spacecraft/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+        path = "/path/to/Unity-Project/Assets/_Game/Spacecraft/Factions/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
         self.assertTrue(path_utils.is_valid_unity_path(path))
     
     def test_invalid_missing_assets_folder(self):

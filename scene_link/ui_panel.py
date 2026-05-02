@@ -24,13 +24,28 @@ def _set_export_path(self, value):
     self[constants.CUSTOM_PROPS["export_path"]] = value or ""
 
 
+def _get_name(self):
+    """Read canonical asset name from scene custom properties (falls back to legacy ship_name)."""
+    return (
+        self.get(constants.CUSTOM_PROPS["name"], "")
+        or self.get(constants.CUSTOM_PROPS["ship_name"], "")
+    )
+
+
+def _set_name(self, value):
+    """Write canonical asset name to scene custom properties, mirroring to legacy ship_name."""
+    stripped = (value or "").strip()
+    self[constants.CUSTOM_PROPS["name"]] = stripped
+    self[constants.CUSTOM_PROPS["ship_name"]] = stripped  # mirror to legacy key
+
+
 def _get_ship_name(self):
-    """Read ship name from scene custom properties."""
+    """Read ship name from scene custom properties (legacy accessor)."""
     return self.get(constants.CUSTOM_PROPS["ship_name"], "")
 
 
 def _set_ship_name(self, value):
-    """Write ship name to scene custom properties."""
+    """Write ship name to legacy scene custom property."""
     self[constants.CUSTOM_PROPS["ship_name"]] = (value or "").strip()
 
 
@@ -147,17 +162,24 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         row = layout.row()
         row.menu("SPACE1_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
         
-        # Show Family and Role only for splicing assets
+        # Shared metadata for all typed exports (spacecraft + splicing)
+        if current_asset_type in constants.TYPED_ASSET_TYPES:
+            layout.separator()
+            layout.label(text="Asset Metadata:", icon="PROPERTIES")
+
+            row = layout.row()
+            row.prop(scene, "space1_name", text="Name")
+
+            row = layout.row()
+            row.label(text="Faction:")
+            row.menu("SPACE1_MT_faction", text=constants.FACTIONS.get(metadata.get("faction"), "Select Faction..."))
+
+        # Type-specific configuration
         if current_asset_type in constants.SPLICING_ASSET_TYPES:
             layout.separator()
             layout.label(text="Splicing Configuration:", icon="PREFERENCES")
-            
-            # Family selection
-            row = layout.row()
-            row.label(text="Family:")
-            row.menu("SPACE1_MT_family", text=constants.FAMILIES.get(metadata.get("family"), "Select Family..."))
 
-            # Standard selection is shown for all splicing families.
+            # Standard selection is shown for all splicing factions.
             row = layout.row()
             row.label(text="Standard:")
             row.menu(
@@ -172,9 +194,6 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         elif current_asset_type == "SPACECRAFT":
             layout.separator()
             layout.label(text="Spacecraft Configuration:", icon="OUTLINER_COLLECTION")
-
-            row = layout.row()
-            row.prop(scene, "space1_ship_name", text="Ship Name")
 
             row = layout.row()
             row.label(text="Export Part Kind:")
@@ -256,11 +275,11 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         effective_path = scene.space1_export_path or export_path
         validation_result = validation.validate_export_config(
             asset_type=current_asset_type,
-            family=metadata.get("family"),
+            faction=metadata.get("faction"),
             role=metadata.get("role"),
             export_path=effective_path,
             standard=metadata.get("standard"),
-            ship_name=metadata.get("ship_name"),
+            name=metadata.get("name"),
             ship_part_kind=metadata.get("ship_part_kind"),
             ship_section=metadata.get("ship_section"),
         )
@@ -284,10 +303,10 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             if has_filename_warning:
                 suggested_name = validation.get_expected_filename(
                     current_asset_type,
-                    metadata.get("family"),
+                    metadata.get("faction"),
                     metadata.get("role"),
                     metadata.get("standard"),
-                    metadata.get("ship_name"),
+                    metadata.get("name"),
                     metadata.get("ship_part_kind"),
                     metadata.get("ship_section"),
                 )
@@ -370,23 +389,30 @@ class SPACE1_MT_asset_type(bpy.types.Menu):
             op.asset_type = key
 
 
-class SPACE1_MT_family(bpy.types.Menu):
-    """Menu for splicing family selection"""
-    bl_label = "Family"
-    bl_idname = "SPACE1_MT_family"
+class SPACE1_MT_faction(bpy.types.Menu):
+    """Menu for faction selection"""
+    bl_label = "Faction"
+    bl_idname = "SPACE1_MT_faction"
 
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["family"])
+        current = (
+            scene.get(constants.CUSTOM_PROPS["faction"])
+            or scene.get(constants.CUSTOM_PROPS["family"])
+        )
         
-        for key, label in constants.FAMILIES.items():
+        for key, label in constants.FACTIONS.items():
             op = layout.operator(
-                "space1.set_family",
+                "space1.set_faction",
                 text=label,
                 icon="CHECKMARK" if current == key else "BLANK1",
             )
-            op.family = key
+            op.faction = key
+
+
+# Legacy alias kept so any persisted bl_idname references resolve
+SPACE1_MT_family = SPACE1_MT_faction
 
 
 class SPACE1_MT_role(bpy.types.Menu):
@@ -505,13 +531,20 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
 
     def execute(self, context):
         context.scene[constants.CUSTOM_PROPS["asset_type"]] = self.asset_type
-        # Clear family/role if switching to non-splicing type
+        
+        # When switching TO quick-export types, clear name/faction so the fields aren't stale
+        if self.asset_type in constants.QUICK_EXPORT_TYPES:
+            for key in ("name", "faction", "family", "ship_name"):
+                if constants.CUSTOM_PROPS.get(key) in context.scene:
+                    context.scene[constants.CUSTOM_PROPS[key]] = ""
+        
+        # Clear splicing-specific fields when switching away from splicing types
         if self.asset_type not in constants.SPLICING_ASSET_TYPES:
-            context.scene[constants.CUSTOM_PROPS["family"]] = ""
             context.scene[constants.CUSTOM_PROPS["standard"]] = ""
             context.scene[constants.CUSTOM_PROPS["role"]] = ""
+        
+        # Clear spacecraft-specific fields when switching away from spacecraft
         if self.asset_type != "SPACECRAFT":
-            context.scene[constants.CUSTOM_PROPS["ship_name"]] = ""
             context.scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ""
             context.scene[constants.CUSTOM_PROPS["ship_section"]] = ""
         # Trigger path update
@@ -519,12 +552,12 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_set_family(bpy.types.Operator):
-    """Set the splicing family"""
-    bl_idname = "space1.set_family"
-    bl_label = "Set Family"
+class SPACE1_OT_set_faction(bpy.types.Operator):
+    """Set the asset faction"""
+    bl_idname = "space1.set_faction"
+    bl_label = "Set Faction"
     
-    family: bpy.props.StringProperty()
+    faction: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
@@ -534,9 +567,15 @@ class SPACE1_OT_set_family(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["family"]] = self.family
+        # Write canonical key and mirror to legacy key
+        context.scene[constants.CUSTOM_PROPS["faction"]] = self.faction
+        context.scene[constants.CUSTOM_PROPS["family"]] = self.faction
         self._safe_refresh_path()
         return {"FINISHED"}
+
+
+# Legacy alias so any code calling space1.set_family still works at Python level
+SPACE1_OT_set_family = SPACE1_OT_set_faction
 
 
 class SPACE1_OT_set_role(bpy.types.Operator):
@@ -637,13 +676,13 @@ def register():
     logger.debug("Registering UI classes...")
     bpy.utils.register_class(SPACE1_PT_export_panel)
     bpy.utils.register_class(SPACE1_MT_asset_type)
-    bpy.utils.register_class(SPACE1_MT_family)
+    bpy.utils.register_class(SPACE1_MT_faction)
     bpy.utils.register_class(SPACE1_MT_role)
     bpy.utils.register_class(SPACE1_MT_standard)
     bpy.utils.register_class(SPACE1_MT_ship_part_kind)
     bpy.utils.register_class(SPACE1_MT_ship_section)
     bpy.utils.register_class(SPACE1_OT_set_asset_type)
-    bpy.utils.register_class(SPACE1_OT_set_family)
+    bpy.utils.register_class(SPACE1_OT_set_faction)
     bpy.utils.register_class(SPACE1_OT_set_role)
     bpy.utils.register_class(SPACE1_OT_set_standard)
     bpy.utils.register_class(SPACE1_OT_set_ship_part_kind)
@@ -663,6 +702,12 @@ def register():
         subtype="FILE_PATH",
         get=_get_export_path,
         set=_set_export_path,
+    )
+    bpy.types.Scene.space1_name = bpy.props.StringProperty(
+        name="Name",
+        description="Asset name used for typed exports (spacecraft and splicing)",
+        get=_get_name,
+        set=_set_name,
     )
     bpy.types.Scene.space1_ship_name = bpy.props.StringProperty(
         name="Ship Name",
@@ -732,13 +777,13 @@ def unregister():
     bpy.utils.unregister_class(SPACE1_OT_set_ship_part_kind)
     bpy.utils.unregister_class(SPACE1_OT_set_standard)
     bpy.utils.unregister_class(SPACE1_OT_set_role)
-    bpy.utils.unregister_class(SPACE1_OT_set_family)
+    bpy.utils.unregister_class(SPACE1_OT_set_faction)
     bpy.utils.unregister_class(SPACE1_OT_set_asset_type)
     bpy.utils.unregister_class(SPACE1_MT_ship_section)
     bpy.utils.unregister_class(SPACE1_MT_ship_part_kind)
     bpy.utils.unregister_class(SPACE1_MT_standard)
     bpy.utils.unregister_class(SPACE1_MT_role)
-    bpy.utils.unregister_class(SPACE1_MT_family)
+    bpy.utils.unregister_class(SPACE1_MT_faction)
     bpy.utils.unregister_class(SPACE1_MT_asset_type)
     bpy.utils.unregister_class(SPACE1_PT_export_panel)
     
@@ -747,6 +792,8 @@ def unregister():
         del bpy.types.Scene.space1_limit_visible
     if hasattr(bpy.types.Scene, "space1_export_path"):
         del bpy.types.Scene.space1_export_path
+    if hasattr(bpy.types.Scene, "space1_name"):
+        del bpy.types.Scene.space1_name
     if hasattr(bpy.types.Scene, "space1_ship_name"):
         del bpy.types.Scene.space1_ship_name
     if hasattr(bpy.types.Scene, "space1_ship_section"):

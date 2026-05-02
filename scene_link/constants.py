@@ -22,13 +22,15 @@ SPACECRAFT_PART_KINDS = {
     "OTHER": "Other",
 }
 
-# Splicing Families
-FAMILIES = {
+# Splicing Factions (in-fiction groupings used for path and naming)
+FACTIONS = {
     "LEGACY": "Legacy",
     "ARES": "Ares",
     "CORP": "Corp",
     "NASA": "NASA",
 }
+# Legacy alias - kept for backward compatibility with existing code
+FAMILIES = FACTIONS
 
 # Splicing Roles
 ROLES = {
@@ -46,8 +48,14 @@ CORP_STANDARDS = {
     "HVDEADBOLT": "HVDeadbolt",
 }
 
-# Asset types that are splicing-aware (require Family/Role selection)
+# Asset types that are splicing-aware (require Faction/Role selection)
 SPLICING_ASSET_TYPES = {"PLUG", "SOCKET", "CONTROL"}
+
+# All typed exports that require Name + Faction metadata
+TYPED_ASSET_TYPES = SPLICING_ASSET_TYPES | {"SPACECRAFT"}
+
+# Quick-export types: Name and Faction are not required
+QUICK_EXPORT_TYPES = {"GENERAL", "OTHER"}
 
 # FBX Export Settings (matching blender-export-standard.md)
 FBX_EXPORT_SETTINGS = {
@@ -123,10 +131,12 @@ __version__ = "3.0.0"
 # Custom property keys for metadata persistence
 CUSTOM_PROPS = {
     "asset_type": "space1_asset_type",
-    "family": "space1_family",
+    "name": "space1_name",              # canonical - shared asset name (replaces ship_name)
+    "faction": "space1_faction",        # canonical - grouping faction (replaces family)
+    "family": "space1_family",          # legacy alias - fallback on load
     "standard": "space1_standard",
     "role": "space1_role",
-    "ship_name": "space1_ship_name",
+    "ship_name": "space1_ship_name",    # legacy alias - fallback on load
     "ship_part_kind": "space1_ship_part_kind",
     "ship_section": "space1_ship_section",
     "template_ship_name": "space1_template_ship_name",

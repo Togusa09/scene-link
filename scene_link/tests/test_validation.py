@@ -22,26 +22,40 @@ class TestMetadataValidation(unittest.TestCase):
         """Test validation of valid spacecraft asset"""
         result = validation.validate_metadata(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="HULL",
         )
         self.assertTrue(result.is_valid)
 
-    def test_spacecraft_asset_missing_ship_name(self):
-        """Spacecraft assets should require ship name"""
+    def test_spacecraft_asset_missing_name(self):
+        """Spacecraft assets should require name"""
         result = validation.validate_metadata(
             "SPACECRAFT",
-            ship_name=None,
+            faction="ARES",
+            name=None,
             ship_part_kind="HULL",
         )
         self.assertFalse(result.is_valid)
-        self.assertTrue(any(e.field == "ship_name" for e in result.errors))
+        self.assertTrue(any(e.field == "name" for e in result.errors))
+
+    def test_spacecraft_missing_faction_is_error(self):
+        """Spacecraft assets should require faction"""
+        result = validation.validate_metadata(
+            "SPACECRAFT",
+            faction=None,
+            name="Example_UtilityShuttle",
+            ship_part_kind="HULL",
+        )
+        self.assertFalse(result.is_valid)
+        self.assertTrue(any(e.field == "faction" for e in result.errors))
 
     def test_spacecraft_deck_without_section_is_error(self):
         """DECK part kind requires ship_section; omitting it must be a hard error (not warning)."""
         result = validation.validate_metadata(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="DECK",
             ship_section=None,
         )
@@ -57,7 +71,8 @@ class TestMetadataValidation(unittest.TestCase):
         """MODULE part kind requires ship_section; omitting it must be a hard error (not warning)."""
         result = validation.validate_metadata(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="MODULE",
             ship_section=None,
         )
@@ -73,7 +88,8 @@ class TestMetadataValidation(unittest.TestCase):
         """DECK with a ship_section provided should be valid."""
         result = validation.validate_metadata(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="DECK",
             ship_section="Bridge",
         )
@@ -83,7 +99,8 @@ class TestMetadataValidation(unittest.TestCase):
         """MODULE with a ship_section provided should be valid."""
         result = validation.validate_metadata(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="MODULE",
             ship_section="Airlock",
         )
@@ -95,39 +112,39 @@ class TestMetadataValidation(unittest.TestCase):
         self.assertFalse(result.is_valid)
         self.assertTrue(any(e.field == "asset_type" for e in result.errors))
     
-    def test_splicing_asset_missing_family(self):
-        """Test that splicing assets require family"""
-        result = validation.validate_metadata("PLUG", None, "CORE")
+    def test_splicing_asset_missing_faction(self):
+        """Test that splicing assets require faction"""
+        result = validation.validate_metadata("PLUG", faction=None, role="CORE")
         self.assertFalse(result.is_valid)
-        self.assertTrue(any(e.field == "family" for e in result.errors))
+        self.assertTrue(any(e.field == "faction" for e in result.errors))
     
     def test_splicing_asset_missing_role(self):
         """Test that splicing assets require role"""
-        result = validation.validate_metadata("SOCKET", "CORP", None)
+        result = validation.validate_metadata("SOCKET", faction="CORP", role=None, name="SomePlug")
         self.assertFalse(result.is_valid)
         self.assertTrue(any(e.field == "role" for e in result.errors))
     
     def test_valid_plug_asset(self):
         """Test validation of valid Plug asset"""
-        result = validation.validate_metadata("PLUG", "CORP", "CORE")
+        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="MyPlug")
         self.assertTrue(result.is_valid)
         self.assertFalse(any(e.field == "standard" and e.severity == "warning" for e in result.errors))
     
     def test_valid_socket_asset(self):
         """Test validation of valid Socket asset"""
-        result = validation.validate_metadata("SOCKET", "LEGACY", "POWERHV")
+        result = validation.validate_metadata("SOCKET", faction="LEGACY", role="POWERHV", name="MySocket")
         self.assertTrue(result.is_valid)
         self.assertEqual(len(result.errors), 0)
 
     def test_corp_asset_is_valid_when_standard_missing(self):
         """Corp splicing assets allow no standard selection."""
-        result = validation.validate_metadata("PLUG", "CORP", "CORE")
+        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="MyPlug")
         self.assertTrue(result.is_valid)
         self.assertFalse(any(e.field == "standard" and e.severity == "warning" for e in result.errors))
 
     def test_corp_asset_accepts_valid_standard(self):
         """Corp splicing assets should accept known standard keys."""
-        result = validation.validate_metadata("PLUG", "CORP", "CORE", "SECURLINK")
+        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", standard="SECURLINK", name="MyPlug")
         self.assertTrue(result.is_valid)
         self.assertFalse(any(e.field == "standard" and e.severity == "error" for e in result.errors))
     
@@ -148,18 +165,19 @@ class TestPathValidation(unittest.TestCase):
     
     def test_valid_splicing_path(self):
         """Test validation of valid splicing asset path"""
-        path = "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx"
+        path = "/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx"
         result = validation.validate_export_path(path, check_exists=False)
         self.assertTrue(result.is_valid)
 
     def test_valid_spacecraft_path(self):
         """Test validation of valid spacecraft asset path"""
-        path = "/path/to/Assets/_Game/Spacecraft/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+        path = "/path/to/Assets/_Game/Spacecraft/Factions/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
         result = validation.validate_export_path(
             path,
             check_exists=False,
             asset_type="SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            faction="ARES",
+            name="Example_UtilityShuttle",
             ship_part_kind="HULL",
         )
         self.assertTrue(result.is_valid)
@@ -183,12 +201,12 @@ class TestPathValidation(unittest.TestCase):
 
     def test_splicing_filename_standard_warning_when_nonstandard(self):
         """Splicing assets should provide an info hint when filename does not match naming standard."""
-        path = "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx"
+        path = "/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx"
         result = validation.validate_export_path(
             path,
             check_exists=False,
             asset_type="PLUG",
-            family="CORP",
+            faction="CORP",
             role="CORE",
         )
         self.assertTrue(result.is_valid)
@@ -196,12 +214,12 @@ class TestPathValidation(unittest.TestCase):
 
     def test_splicing_filename_standard_passes(self):
         """Splicing assets should accept canonical naming format."""
-        path = "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Model_Plug_Corp_SecureLink_Core.fbx"
+        path = "/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Model_Plug_Corp_SecureLink_Core.fbx"
         result = validation.validate_export_path(
             path,
             check_exists=False,
             asset_type="PLUG",
-            family="CORP",
+            faction="CORP",
             role="CORE",
         )
         self.assertTrue(result.is_valid)
@@ -241,11 +259,11 @@ class TestFilenameValidation(unittest.TestCase):
 class TestExpectedFilename(unittest.TestCase):
     """Test expected filename suggestions used by UI copy action"""
 
-    def test_expected_plug_name_uses_selected_family_role(self):
+    def test_expected_plug_name_uses_selected_faction_role(self):
         expected = validation.get_expected_filename("PLUG", "ARES", "CORE")
         self.assertEqual(expected, "Model_Plug_Ares_Core")
 
-    def test_expected_socket_name_uses_selected_family_role(self):
+    def test_expected_socket_name_uses_selected_faction_role(self):
         expected = validation.get_expected_filename("SOCKET", "CORP", "POWERHV", "SECURLINK")
         self.assertEqual(expected, "Model_Socket_Corp_SecureLink_PowerHV")
 
@@ -256,7 +274,7 @@ class TestExpectedFilename(unittest.TestCase):
     def test_expected_spacecraft_hull_name(self):
         expected = validation.get_expected_filename(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            name="Example_UtilityShuttle",
             ship_part_kind="HULL",
         )
         self.assertEqual(expected, "Model_Example_UtilityShuttle_Hull")
@@ -264,7 +282,7 @@ class TestExpectedFilename(unittest.TestCase):
     def test_expected_spacecraft_module_name(self):
         expected = validation.get_expected_filename(
             "SPACECRAFT",
-            ship_name="Example_UtilityShuttle",
+            name="Example_UtilityShuttle",
             ship_part_kind="MODULE",
             ship_section="Airlock_Main",
         )
@@ -278,10 +296,11 @@ class TestComprehensiveValidation(unittest.TestCase):
         """Test comprehensive validation with valid config"""
         result = validation.validate_export_config(
             "PLUG",
-            "CORP",
-            "CORE",
-            "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx",
-            "Plug"
+            faction="CORP",
+            role="CORE",
+            name="MyPlug",
+            export_path="/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx",
+            filename="Plug",
         )
         self.assertTrue(result.is_valid)
     
@@ -289,10 +308,10 @@ class TestComprehensiveValidation(unittest.TestCase):
         """Test that invalid metadata makes config invalid"""
         result = validation.validate_export_config(
             "PLUG",
-            None,  # Missing family
-            "CORE",
-            "/path/to/Assets/_Game/Splicing/Families/Corp/Core/Models/Plug.fbx",
-            "Plug"
+            faction=None,  # Missing faction
+            role="CORE",
+            export_path="/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx",
+            filename="Plug",
         )
         self.assertFalse(result.is_valid)
     
@@ -300,10 +319,10 @@ class TestComprehensiveValidation(unittest.TestCase):
         """Test that invalid path makes config invalid"""
         result = validation.validate_export_config(
             "PLUG",
-            "CORP",
-            "CORE",
-            "/invalid/path",  # Invalid path
-            "Plug"
+            faction="CORP",
+            role="CORE",
+            export_path="/invalid/path",  # Invalid path
+            filename="Plug",
         )
         self.assertFalse(result.is_valid)
 
