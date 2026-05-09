@@ -1,5 +1,5 @@
 from .common import _PART_KIND_PREFIXES, _sanitize_collection_token, _strip_blender_numeric_suffix
-from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers
+from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers, resolve_marker_part_kind
 # --- Robust ancestry walk for part kind inference ---
 def _find_collection_path_from_root(root_collection, target_collection):
     """Return the path (list of collections) from root_collection to target_collection, or None if not found."""
@@ -629,6 +629,17 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
         if not part_kind:
             part_kind = infer_part_kind_from_export(instance_collection)
         # Do not fall back to parent export_collection's type for markers
+        if not part_kind and getattr(instance_collection, "library", None) is not None:
+            part_kind = resolve_marker_part_kind(
+                instance_collection,
+                preferred_part_kind=ship_part_kind,
+            )
+            if part_kind:
+                logger.info(
+                    f"[MarkerNaming] Falling back to export context part kind '{part_kind}' for linked collection instance: "
+                    f"{getattr(instance_collection, 'name', None)}"
+                )
+
         if not part_kind:
             logger.warning(f"[MarkerNaming] Could not infer part kind for marker from scene or export ancestry: {getattr(instance_collection, 'name', None)}. Marker will be skipped.")
             continue
@@ -967,7 +978,12 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             # --- InstanceOnElements marker synthesis: after export_collection and export_objects are valid ---
             logger.debug(f"[InstanceOnElements] Checking for marker synthesis: uses_collection_membership={uses_collection_membership}, export_collection defined={export_collection is not None}, export_objects defined={export_objects is not None}")
             if export_collection is not None and export_objects is not None:
-                instance_on_elements_markers = _synthesize_instance_on_elements_markers(context, export_collection, export_objects)
+                instance_on_elements_markers = _synthesize_instance_on_elements_markers(
+                    context,
+                    export_collection,
+                    export_objects,
+                    ship_part_kind=ship_part_kind,
+                )
                 logger.debug(f"[InstanceOnElements] Synthesis result: {len(instance_on_elements_markers) if instance_on_elements_markers else 0} marker(s) created.")
                 if instance_on_elements_markers:
                     logger.info(f"Instance on Elements: {len(instance_on_elements_markers)} marker(s) created from modifiers.")

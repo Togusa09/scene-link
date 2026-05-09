@@ -88,6 +88,39 @@ class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
             marker_names = [o.name for o in result]
             # If the ancestry does not match any known kind, marker should be skipped
             self.assertEqual(marker_names, [])
+
+    def test_linked_library_instance_falls_back_to_export_part_kind(self):
+        linked_col = make_collection("DockingPort")
+        linked_col.library = object()
+        scene_col = make_collection("Scene")
+
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Module_Docking")
+            obj = self._make_instance_obj(linked_col)
+            result = operators._synthesize_prefab_marker_empties(
+                export_collection,
+                [obj],
+                ship_part_kind="MODULE",
+            )
+
+            marker_names = [o.name for o in result]
+            self.assertIn("Prefab_Module_DockingPort_1", marker_names)
+
+    def test_local_instance_without_ancestry_is_still_skipped(self):
+        local_col = make_collection("DockingPort")
+        local_col.library = None
+        scene_col = make_collection("Scene")
+
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Module_Docking")
+            obj = self._make_instance_obj(local_col)
+            result = operators._synthesize_prefab_marker_empties(
+                export_collection,
+                [obj],
+                ship_part_kind="MODULE",
+            )
+
+            self.assertEqual([], [o.name for o in result])
 """
 Unit tests for collection-driven export helpers introduced in v2.1.0.
 
