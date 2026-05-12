@@ -12,18 +12,18 @@ Dev & Test notes: See `TESTING.md` for commands to run unit tests and the `build
 
 ✅ **Auto-Path Generation** — Automatically determine export destination based on asset type
 
-- Splicing assets (Plugs, Sockets, Controls) → `Assets/_Game/Splicing/Families/{Family}/{Role}/Models/`
+- Splicing assets (Plugs, Sockets, Controls) -> `Assets/_Game/Splicing/Factions/{Faction}/{Role}/Models/`
 - General models → `Assets/_Game/Models/`
 - Customizable path override for special cases
 
 ✅ **Persistent Metadata** — Store export settings in .blend files
 
-- Asset type, Family, Role, export path persist across saves
+- Asset type, Faction, Role, export path persist across saves
 - No manual re-configuration per session
 
 ✅ **Unified UI Panel** — Simple 3D Viewport panel for artists
 
-- Dropdown menus for Asset Type, Family, Role
+- Dropdown menus for Asset Type, Faction, Role
 - One-click export with pre-configured FBX settings
 - Path preview and validation
 
@@ -108,12 +108,12 @@ The plugin will scan up the directory tree for `Space1.slnx` or `Unity-Project.s
    - For general models: **"General Model"**
    - For splicing assets: **"Plug"**, **"Socket"**, or **"Control"**
 
-4. **For Splicing Assets, Select Family & Role**:
-   - **Family**: Legacy, Ares, Corp, NASA
+4. **For Splicing Assets, Select Faction & Role**:
+   - **Faction**: Legacy, Ares, Corp, NASA
    - **Role**: Core, PowerHV, DataDigital, ControlAnalog, SuitUmbilical
 
 5. **Verify Export Path**:
-   - The path auto-generates and displays (e.g., `.../Assets/_Game/Splicing/Families/Corp/Core/Models/Battery.fbx`)
+   - The path auto-generates and displays (e.g., `.../Assets/_Game/Splicing/Factions/Corp/Core/Models/Battery.fbx`)
    - Green checkmark = valid path
    - Red warning = incomplete metadata
 
@@ -132,10 +132,10 @@ The plugin will scan up the directory tree for `Space1.slnx` or `Unity-Project.s
 
 ```
 Asset Type: Plug (Splicing)
-Family: Corp
+Faction: Corp
 Role: Core
 Filename: Plug_Corp_SecureLink_Core.blend
-→ Exports to: Assets/_Game/Splicing/Families/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx
+-> Exports to: Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx
 ```
 
 **Exporting a General Battery Model:**
@@ -156,14 +156,14 @@ Filename: Battery.blend
 │  Asset Type: [Plug (Splicing)] ▼            │
 │                                              │
 │  Splicing Configuration:                     │
-│    Family:  [Corp] ▼                         │
+│    Faction: [Corp] ▼                         │
 │    Role:    [Core] ▼                         │
 │                                              │
 │  Export Path:                                │
 │  ┌────────────────────────────────────────┐ │
 │  │ C:/.../Assets/_Game/Splicing/Fa...    │ │
 │  └────────────────────────────────────────┘ │
-│  [Refresh Path] [Open Folder]               │
+│  [Refresh Path] [Open Location]             │
 │                                              │
 │  Export Options:                             │
 │    ☑ Limit to Visible Objects              │
@@ -188,8 +188,8 @@ Open **Edit → Preferences → Add-ons → SceneLink Publisher**:
 
 ```
 if AssetType in [Plug, Socket, Control]:
-    if Family and Role are set:
-        path = "{UnityRoot}/Assets/_Game/Splicing/Families/{Family}/{Role}/Models/{FileName}.fbx"
+   if Faction and Role are set:
+      path = "{UnityRoot}/Assets/_Game/Splicing/Factions/{Faction}/{Role}/Models/{FileName}.fbx"
     else:
         ✗ Invalid (error)
 else:  # General, Other
@@ -198,7 +198,7 @@ else:  # General, Other
 
 ### Metadata Persistence
 
-- All settings (Asset Type, Family, Role, Export Path, Visible Objects) stored in Blender custom scene properties
+- All settings (Asset Type, Faction, Role, Export Path, Visible Objects) stored in Blender custom scene properties
 - Properties persist when .blend file is saved
 - Automatically loaded when .blend is opened
 - No external configuration files needed
@@ -241,7 +241,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 
 **Solutions:**
 
-1. For **Splicing assets**: Ensure Family AND Role are selected
+1. For **Splicing assets**: Ensure Faction AND Role are selected
 2. Click **"Refresh Path"** button to regenerate path
 3. Check that Unity project path is set correctly (see preferences)
 
@@ -268,7 +268,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 
 ### Metadata not saved
 
-**Problem:** Asset Type/Family/Role reset after reopening .blend
+**Problem:** Asset Type/Faction/Role reset after reopening .blend
 
 **Solutions:**
 
@@ -295,14 +295,14 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 
 **`constants.py`**
 
-- `ASSET_TYPES`, `FAMILIES`, `ROLES` — Define dropdown options
+- `ASSET_TYPES`, `FACTIONS`, `ROLES` - Define dropdown options
 - `FBX_EXPORT_SETTINGS` — Default FBX configuration
 - `CUSTOM_PROPS` — Scene property keys for metadata
 
 **`path_utils.py`**
 
 - `find_unity_project_root(start_path)` → Scan for Space1.slnx
-- `generate_export_path(asset_type, family, role, unity_root, filename)` → Auto-generate export path
+- `generate_export_path(asset_type, faction, role, standard, name, ...)` -> Auto-generate export path
 - `is_valid_unity_path(path)` → Validate path format
 - `get_filename_from_blend(blender_path)` → Extract stem from .blend filename
 
@@ -322,14 +322,18 @@ scene = bpy.context.scene
 
 # Set metadata
 scene[constants.CUSTOM_PROPS["asset_type"]] = "PLUG"
-scene[constants.CUSTOM_PROPS["family"]] = "CORP"
+scene[constants.CUSTOM_PROPS["faction"]] = "CORP"
 scene[constants.CUSTOM_PROPS["role"]] = "CORE"
 
 # Generate path
 path, valid = path_utils.generate_export_path(
-    "PLUG", "CORP", "CORE",
-    "/path/to/Unity-Project",
-    "Plug_Corp_SecureLink_Core"
+   asset_type="PLUG",
+   faction="CORP",
+   role="CORE",
+   standard="SECURLINK",
+   name="Plug_Corp_SecureLink_Core",
+   unity_project_root="/path/to/Unity-Project",
+   filename="Plug_Corp_SecureLink_Core",
 )
 
 if valid:

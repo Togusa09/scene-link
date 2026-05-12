@@ -101,7 +101,11 @@ def populate_spacecraft_template(ship_name, deck_names=None, include_splicing_ma
     deck_names = deck_names or ("Bridge", "Hab", "Engineering")
 
     scene["space1_asset_type"] = "SPACECRAFT"
+    scene["space1_name"] = ship_name
     scene["space1_ship_name"] = ship_name
+    # Default faction for new templates so typed spacecraft exports are immediately valid.
+    scene["space1_faction"] = scene.get("space1_faction") or scene.get("space1_family") or "LEGACY"
+    scene["space1_family"] = scene["space1_faction"]
 
     top_level = {name: _link_scene_collection(scene, name) for name in TOP_LEVEL_COLLECTIONS}
 

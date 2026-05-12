@@ -4,9 +4,12 @@ Handles add-on settings like Unity project path auto-detection.
 """
 
 import bpy
+import json
 import os
 from . import path_utils
 from . import logging_utils
+from . import asset_type_config_io
+from . import constants
 
 logger = logging_utils.get_logger("Space1")
 
@@ -35,6 +38,129 @@ def _get_addon_preferences(context: bpy.types.Context):
     return None
 
 
+def _safe_expand_state(raw_value: str) -> dict:
+    """Parse the schema tree expand state JSON safely."""
+    if not raw_value:
+        return {}
+    try:
+        data = json.loads(raw_value)
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_expand_state(prefs, state: dict) -> None:
+    """Persist schema tree expand state as compact JSON."""
+    prefs.schema_tree_expand_state = json.dumps(state, separators=(",", ":"), sort_keys=True)
+
+
+def _refresh_schema_tree(prefs) -> None:
+    """Rebuild the visible schema tree rows from constants.ASSET_SCHEMAS."""
+    state = _safe_expand_state(getattr(prefs, "schema_tree_expand_state", ""))
+    items = prefs.schema_tree_items
+    items.clear()
+
+    for schema_key, schema in constants.ASSET_SCHEMAS.items():
+        node_id = f"schema:{schema_key}"
+        schema_label = schema.get("label", schema_key)
+        field_schema = schema.get("field_schema", {})
+        expanded = bool(state.get(node_id, True))
+
+        root = items.add()
+        root.node_id = node_id
+        root.parent_id = ""
+        root.label = f"{schema_key} ({schema_label})"
+        root.value = ""
+        root.node_kind = "SCHEMA"
+        root.depth = 0
+        root.has_children = bool(field_schema)
+        root.is_expanded = expanded
+
+        if not expanded:
+            continue
+        for field_name, field_type in field_schema.items():
+            child = items.add()
+            child.node_id = f"field:{schema_key}:{field_name}"
+            child.parent_id = node_id
+            child.label = field_name
+            child.value = str(field_type)
+            child.node_kind = "FIELD"
+            child.depth = 1
+            child.has_children = False
+            child.is_expanded = False
+
+    if prefs.schema_tree_index >= len(items):
+        prefs.schema_tree_index = max(0, len(items) - 1)
+
+
+class SPACE1_SchemaTreeItem(bpy.types.PropertyGroup):
+    """UI row model used to approximate a collapsible schema tree via UIList."""
+
+    node_id: bpy.props.StringProperty(name="Node ID")
+    parent_id: bpy.props.StringProperty(name="Parent ID")
+    label: bpy.props.StringProperty(name="Label")
+    value: bpy.props.StringProperty(name="Value")
+    node_kind: bpy.props.EnumProperty(
+        name="Node Kind",
+        items=[
+            ("SCHEMA", "Schema", "Top-level asset schema node"),
+            ("FIELD", "Field", "Field schema leaf node"),
+        ],
+        default="FIELD",
+    )
+    depth: bpy.props.IntProperty(name="Depth", default=0, min=0)
+    has_children: bpy.props.BoolProperty(name="Has Children", default=False)
+    is_expanded: bpy.props.BoolProperty(name="Expanded", default=False)
+
+
+class SPACE1_OT_toggle_schema_tree_node(bpy.types.Operator):
+    """Toggle schema node expand/collapse state for preferences tree."""
+
+    bl_idname = "space1.toggle_schema_tree_node"
+    bl_label = "Toggle Schema Tree Node"
+    bl_options = {"INTERNAL"}
+
+    node_id: bpy.props.StringProperty(name="Node ID")
+
+    def execute(self, context):
+        prefs = _get_addon_preferences(context)
+        if not prefs:
+            self.report({"ERROR"}, "Could not access add-on preferences")
+            return {"CANCELLED"}
+        state = _safe_expand_state(prefs.schema_tree_expand_state)
+        state[self.node_id] = not bool(state.get(self.node_id, True))
+        _write_expand_state(prefs, state)
+        _refresh_schema_tree(prefs)
+        return {"FINISHED"}
+
+
+class SPACE1_UL_schema_tree(bpy.types.UIList):
+    """UIList-based approximation of a collapsible tree for asset schemas."""
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        if self.layout_type not in {"DEFAULT", "COMPACT"}:
+            layout.alignment = "LEFT"
+            layout.label(text=item.label)
+            return
+
+        row = layout.row(align=True)
+        for _ in range(int(item.depth)):
+            row.label(text="", icon="BLANK1")
+
+        if item.has_children:
+            op = row.operator(
+                "space1.toggle_schema_tree_node",
+                text="",
+                icon="TRIA_DOWN" if item.is_expanded else "TRIA_RIGHT",
+                emboss=False,
+            )
+            op.node_id = item.node_id
+            row.label(text=item.label, icon="OUTLINER_COLLECTION")
+        else:
+            row.label(text="", icon="BLANK1")
+            row.label(text=f"{item.label}: {item.value}", icon="DOT")
+
+
 class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
     """Add-on preferences panel"""
 
@@ -59,6 +185,10 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         ],
         default='INFO'
     )
+
+    schema_tree_items: bpy.props.CollectionProperty(type=SPACE1_SchemaTreeItem)
+    schema_tree_index: bpy.props.IntProperty(name="Schema Tree Index", default=0)
+    schema_tree_expand_state: bpy.props.StringProperty(name="Schema Tree Expand State", default="")
 
     def draw(self, context):
         """Draw preferences panel"""
@@ -106,14 +236,108 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         layout.label(text="Set to 'Debug' for detailed logs when diagnosing issues.", icon="INFO")
         layout.separator()
 
+        # Asset Type Configuration section
+        layout.label(text="Asset Type Configuration", icon="PRESET")
+        row = layout.row(align=True)
+        row.operator("space1.export_asset_type_config", text="Export Config", icon="EXPORT")
+        row.operator("space1.import_asset_type_config", text="Import Config", icon="IMPORT")
+
+        _refresh_schema_tree(self)
+        tree_box = layout.box()
+        tree_box.label(text="Asset Schema Hierarchy", icon="OUTLINER")
+        tree_box.label(text="Expand a schema type to view field_schema entries", icon="INFO")
+        tree_row = tree_box.row()
+        tree_row.template_list(
+            "SPACE1_UL_schema_tree",
+            "asset_schema_tree",
+            self,
+            "schema_tree_items",
+            self,
+            "schema_tree_index",
+            rows=8,
+        )
+        layout.separator()
+
         # Info box
         box = layout.box()
         box.label(text="How to use:", icon="INFO")
         box.label(text="1. Set or auto-detect the Unity project path above")
         box.label(text="2. In 3D Viewport, open the SceneLink panel")
-        box.label(text="3. Select asset type (Plug/Socket/Control for splicing)")
+        box.label(text="3. Select asset type and fill metadata")
         box.label(text="4. path auto-generates; adjust if needed")
         box.label(text="5. Click 'Export to Unity'")
+
+class SPACE1_OT_export_asset_type_config(bpy.types.Operator):
+    """Export the current Asset Type Configuration to a JSON file"""
+    bl_idname = "space1.export_asset_type_config"
+    bl_label = "Export Asset Type Config"
+    bl_options = {"REGISTER"}
+
+    filepath: bpy.props.StringProperty(
+        name="File Path",
+        description="Path to write the asset type config JSON file",
+        subtype="FILE_PATH",
+        default="asset_type_config.json",
+    )
+    filter_glob: bpy.props.StringProperty(default="*.json", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        try:
+            cfg = asset_type_config_io.build_scene_link_config(constants)
+            asset_type_config_io.export_config(cfg, self.filepath)
+            self.report({"INFO"}, f"Asset type config exported to: {self.filepath}")
+            logger.info(f"Asset type config exported to: {self.filepath}")
+        except OSError as exc:
+            self.report({"ERROR"}, f"Export failed: {exc}")
+            logger.error(f"Asset type config export failed: {exc}")
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
+class SPACE1_OT_import_asset_type_config(bpy.types.Operator):
+    """Import an Asset Type Configuration from a JSON file"""
+    bl_idname = "space1.import_asset_type_config"
+    bl_label = "Import Asset Type Config"
+    bl_options = {"REGISTER"}
+
+    filepath: bpy.props.StringProperty(
+        name="File Path",
+        description="Path to the asset type config JSON file to import",
+        subtype="FILE_PATH",
+    )
+    filter_glob: bpy.props.StringProperty(default="*.json", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        try:
+            config, errors = asset_type_config_io.import_config(self.filepath)
+        except (OSError, ValueError) as exc:
+            self.report({"ERROR"}, f"Import failed: {exc}")
+            logger.error(f"Asset type config import failed: {exc}")
+            return {"CANCELLED"}
+
+        if errors:
+            for err in errors:
+                self.report({"ERROR"}, err)
+                logger.error(f"Asset type config validation error: {err}")
+            return {"CANCELLED"}
+
+        asset_type_config_io.apply_config(config, constants)
+        n_schemas = len(config.get("asset_schemas", {}))
+        prefs = _get_addon_preferences(context)
+        if prefs:
+            _refresh_schema_tree(prefs)
+        self.report({"INFO"}, f"SceneLinkConfig imported: {n_schemas} schemas from {self.filepath}")
+        logger.info(f"SceneLinkConfig imported from: {self.filepath} ({n_schemas} schemas)")
+        return {"FINISHED"}
+
 
 class SPACE1_OT_detect_unity_project(bpy.types.Operator):
     """Operator to auto-detect Unity project path"""
@@ -183,7 +407,12 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
 def register():
     """Register preferences classes"""
     logger.debug("Registering preferences...")
+    bpy.utils.register_class(SPACE1_SchemaTreeItem)
+    bpy.utils.register_class(SPACE1_OT_toggle_schema_tree_node)
+    bpy.utils.register_class(SPACE1_UL_schema_tree)
     bpy.utils.register_class(SPACE1_AddonPreferences)
+    bpy.utils.register_class(SPACE1_OT_export_asset_type_config)
+    bpy.utils.register_class(SPACE1_OT_import_asset_type_config)
     bpy.utils.register_class(SPACE1_OT_detect_unity_project)
     logger.debug("Preferences registered")
 
@@ -192,5 +421,10 @@ def unregister():
     """Unregister preferences classes"""
     logger.debug("Unregistering preferences...")
     bpy.utils.unregister_class(SPACE1_OT_detect_unity_project)
+    bpy.utils.unregister_class(SPACE1_OT_import_asset_type_config)
+    bpy.utils.unregister_class(SPACE1_OT_export_asset_type_config)
     bpy.utils.unregister_class(SPACE1_AddonPreferences)
+    bpy.utils.unregister_class(SPACE1_UL_schema_tree)
+    bpy.utils.unregister_class(SPACE1_OT_toggle_schema_tree_node)
+    bpy.utils.unregister_class(SPACE1_SchemaTreeItem)
     logger.debug("Preferences unregistered")

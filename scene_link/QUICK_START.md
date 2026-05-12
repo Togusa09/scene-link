@@ -31,7 +31,7 @@ Use this checklist to quickly verify the plugin is installed and working correct
 - [ ] Looked for "SceneLink Publisher" panel on the right side
 - [ ] Panel shows:
   - [ ] Asset Type dropdown
-  - [ ] Family dropdown (may be empty)
+  - [ ] Faction dropdown (may be empty)
   - [ ] Role dropdown (may be empty)
   - [ ] Export Path field
   - [ ] Refresh Path button
@@ -42,13 +42,13 @@ Use this checklist to quickly verify the plugin is installed and working correct
 - [ ] Selected "General" from Asset Type dropdown
 - [ ] Saw the export path auto-populate to: `Assets/_Game/Models/[filename].fbx`
 - [ ] Changed Asset Type to "Plug"
-- [ ] Selected "Corp" from Family dropdown
+- [ ] Selected "Corp" from Faction dropdown
 - [ ] Selected "Core" from Role dropdown
-- [ ] Saw path update to: `Assets/_Game/Splicing/Families/Corp/Core/Models/[filename].fbx`
+- [ ] Saw path update to: `Assets/_Game/Splicing/Factions/Corp/Core/Models/[filename].fbx`
 
 ## First Export (Optional)
 
-- [ ] Set up model metadata (Asset Type, Family, Role)
+- [ ] Set up model metadata (Asset Type, Faction, Role)
 - [ ] Clicked "Export to Unity"
 - [ ] Blender showed success message or error
 - [ ] Export file created in expected location

@@ -1,5 +1,5 @@
 from .common import _PART_KIND_PREFIXES, _sanitize_collection_token, _strip_blender_numeric_suffix
-from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers, resolve_marker_part_kind
+from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers
 # --- Robust ancestry walk for part kind inference ---
 def _find_collection_path_from_root(root_collection, target_collection):
     """Return the path (list of collections) from root_collection to target_collection, or None if not found."""
@@ -768,16 +768,10 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
 
         # --- Always initialize these variables at the top to avoid UnboundLocalError ---
         asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
-        faction = (
-            scene.get(constants.CUSTOM_PROPS["faction"], None)
-            or scene.get(constants.CUSTOM_PROPS["family"], None)
-        )
+        family = scene.get(constants.CUSTOM_PROPS["family"], None)
         standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
         role = scene.get(constants.CUSTOM_PROPS["role"], None)
-        name = (
-            scene.get(constants.CUSTOM_PROPS["name"], None)
-            or scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-        )
+        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
         ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
         ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
         export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
@@ -796,18 +790,18 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
 
         # Log export attempt
         logger.info(f"=== Export Started ===")
-        logger.debug(f"Asset Type: {asset_type}, Faction: {faction}, Standard: {standard}, Role: {role}")
+        logger.debug(f"Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         logger.debug(f"Export Path: {export_path}")
         logger.debug(f"Limit to visible objects: {limit_visible}")
 
         # Comprehensive validation
         validation_result = validation.validate_export_config(
             asset_type=asset_type,
-            faction=faction,
+            family=family,
             role=role,
             export_path=export_path,
             standard=standard,
-            name=name,
+            ship_name=ship_name,
             ship_part_kind=ship_part_kind,
             ship_section=ship_section,
         )
@@ -1050,10 +1044,10 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             persist_metadata(
                 scene,
                 asset_type,
-                faction,
+                family,
                 standard,
                 role,
-                name,
+                ship_name,
                 ship_part_kind,
                 ship_section,
                 export_path,
@@ -1112,20 +1106,14 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         scene = context.scene
         
         asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
-        faction = (
-            scene.get(constants.CUSTOM_PROPS["faction"], None)
-            or scene.get(constants.CUSTOM_PROPS["family"], None)
-        )
+        family = scene.get(constants.CUSTOM_PROPS["family"], None)
         standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
         role = scene.get(constants.CUSTOM_PROPS["role"], None)
-        name = (
-            scene.get(constants.CUSTOM_PROPS["name"], None)
-            or scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-        )
+        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
         ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
         ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
         
-        logger.debug(f"Updating export path for Asset Type: {asset_type}, Faction: {faction}, Standard: {standard}, Role: {role}")
+        logger.debug(f"Updating export path for Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         
         # Resolve Unity project root from preferences first, then auto-detect fallback.
         bpy_file_path = bpy.data.filepath or os.getcwd()
@@ -1142,10 +1130,10 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         current_export_path = str(scene.get(constants.CUSTOM_PROPS["export_path"], "") or "").strip()
         expected_filename = validation.get_expected_filename(
             asset_type,
-            faction,
+            family,
             role,
             standard,
-            name,
+            ship_name,
             ship_part_kind,
             ship_section,
         )
@@ -1166,10 +1154,10 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         # Generate path
         new_path, is_valid = path_utils.generate_export_path(
             asset_type=asset_type,
-            faction=faction,
+            family=family,
             role=role,
             standard=standard,
-            name=name,
+            ship_name=ship_name,
             ship_part_kind=ship_part_kind,
             ship_section=ship_section,
             unity_project_root=unity_root,
@@ -1183,9 +1171,9 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         else:
             logger.info("Export path not generated yet: awaiting required metadata")
             if asset_type == "SPACECRAFT":
-                waiting_msg = "Export path not generated yet. For spacecraft assets, set Name, Faction, and Export Part Kind Filter."
+                waiting_msg = "Export path not generated yet. For spacecraft assets, set Ship Name and Export Part Kind Filter."
             else:
-                waiting_msg = "Export path not generated yet. For splicing assets, select both Faction and Role."
+                waiting_msg = "Export path not generated yet. For splicing assets, select both Family and Role."
             self.report({"WARNING"}, waiting_msg)
         
         return {"FINISHED"}
@@ -1303,10 +1291,10 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
 def persist_metadata(
     scene: bpy.types.Scene,
     asset_type: str,
-    faction: str,
+    family: str,
     standard: str,
     role: str,
-    name: str,
+    ship_name: str,
     ship_part_kind: str,
     ship_section: str,
     export_path: str,
@@ -1318,23 +1306,18 @@ def persist_metadata(
     Args:
         scene: bpy.types.Scene object
         asset_type: ASSET_TYPES key
-        faction: FACTIONS key or None
+        family: FAMILIES key or None
         standard: CORP_STANDARDS key or None
         role: ROLES key or None
-        name: Asset name or None
         export_path: Full path to exported FBX
         limit_visible: Boolean for visible objects limitation
     """
     try:
         scene[constants.CUSTOM_PROPS["asset_type"]] = asset_type
-        # Write canonical keys
-        scene[constants.CUSTOM_PROPS["faction"]] = faction or ""
-        scene[constants.CUSTOM_PROPS["name"]] = name or ""
-        # Mirror to legacy keys so old plugin versions can still read the values
-        scene[constants.CUSTOM_PROPS["family"]] = faction or ""
-        scene[constants.CUSTOM_PROPS["ship_name"]] = name or ""
+        scene[constants.CUSTOM_PROPS["family"]] = family or ""
         scene[constants.CUSTOM_PROPS["standard"]] = standard or ""
         scene[constants.CUSTOM_PROPS["role"]] = role or ""
+        scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name or ""
         scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ship_part_kind or ""
         scene[constants.CUSTOM_PROPS["ship_section"]] = ship_section or ""
         scene[constants.CUSTOM_PROPS["export_path"]] = export_path
@@ -1350,32 +1333,17 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
     """
     Load metadata from scene custom properties.
     
-    Reads canonical keys first, falls back to legacy keys for backward
-    compatibility with blend files saved by older plugin versions.
-    
-    Returns dict with keys: asset_type, faction, name, standard, role,
+    Returns dict with keys: asset_type, family, standard, role, ship_name,
     ship_part_kind, ship_section, export_path, limit_visible
     Default values are used if properties are not found.
     """
     try:
-        # Resolve canonical faction: canonical key first, legacy family key as fallback
-        faction = (
-            scene.get(constants.CUSTOM_PROPS["faction"], None)
-            or scene.get(constants.CUSTOM_PROPS["family"], None)
-            or None
-        )
-        # Resolve canonical name: canonical key first, legacy ship_name key as fallback
-        name = (
-            scene.get(constants.CUSTOM_PROPS["name"], None)
-            or scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-            or None
-        )
         metadata = {
             "asset_type": scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL"),
-            "faction": faction,
-            "name": name,
+            "family": scene.get(constants.CUSTOM_PROPS["family"], None) or None,
             "standard": scene.get(constants.CUSTOM_PROPS["standard"], None) or None,
             "role": scene.get(constants.CUSTOM_PROPS["role"], None) or None,
+            "ship_name": scene.get(constants.CUSTOM_PROPS["ship_name"], None) or None,
             "ship_part_kind": scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None) or None,
             "ship_section": scene.get(constants.CUSTOM_PROPS["ship_section"], None) or None,
             "export_path": scene.get(constants.CUSTOM_PROPS["export_path"], ""),
@@ -1388,10 +1356,10 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
         # Return sensible defaults if loading fails
         return {
             "asset_type": "GENERAL",
-            "faction": None,
-            "name": None,
+            "family": None,
             "standard": None,
             "role": None,
+            "ship_name": None,
             "ship_part_kind": None,
             "ship_section": None,
             "export_path": "",

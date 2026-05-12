@@ -10,6 +10,24 @@ from . import logging_utils
 logger = logging_utils.get_logger("Space1")
 from . import constants
 
+
+def _resolve_scene_name(scene):
+    """Return canonical asset name with legacy fallback."""
+    return (
+        scene.get(constants.CUSTOM_PROPS.get("name"), "")
+        or scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
+        or ""
+    )
+
+
+def _resolve_scene_faction(scene):
+    """Return canonical faction with legacy fallback."""
+    return (
+        scene.get(constants.CUSTOM_PROPS.get("faction"), "")
+        or scene.get(constants.CUSTOM_PROPS.get("family"), "")
+        or ""
+    )
+
 # Data model for a single exportable item
 class SPACE1_BulkExportItem(PropertyGroup):
     include: BoolProperty(name="Include", default=True)
@@ -40,12 +58,14 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     from . import path_utils, operators, validation, preferences, constants
                     # Resolve unity root using preferences helper
                     unity_root = preferences.get_unity_project_path(context)
-                    ship_name = scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
+                    asset_name = _resolve_scene_name(scene)
+                    faction = _resolve_scene_faction(scene)
                     # Prefer expected filename for spacecraft
                     try:
                         expected_filename = validation.get_expected_filename(
                             asset_type="SPACECRAFT",
-                            ship_name=ship_name,
+                            faction=faction,
+                            name=asset_name,
                             ship_part_kind=item.export_part_kind,
                         )
                     except Exception:
@@ -59,7 +79,8 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
 
                 export_path, is_valid = path_utils.generate_export_path(
                     asset_type="SPACECRAFT",
-                    ship_name=ship_name,
+                    faction=faction,
+                    name=asset_name,
                     ship_part_kind=item.export_part_kind,
                     unity_project_root=unity_root,
                     filename=filename,
@@ -93,11 +114,11 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
 
 # Main panel for bulk export
 class SPACE1_PT_bulk_export_panel(Panel):
-    bl_label = "Space1 Bulk Export"
+    bl_label = "SceneLink Bulk Export"
     bl_idname = "SPACE1_PT_bulk_export_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Space1"
+    bl_category = "SceneLink"
 
     def draw(self, context):
         layout = self.layout
@@ -216,7 +237,8 @@ class SPACE1_UL_bulk_export_items(UIList):
                     try:
                         expected_filename = validation.get_expected_filename(
                             asset_type="SPACECRAFT",
-                            ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                            faction=_resolve_scene_faction(scene),
+                            name=_resolve_scene_name(scene),
                             ship_part_kind=item.export_part_kind,
                             ship_section=ship_section,
                         )
@@ -236,7 +258,8 @@ class SPACE1_UL_bulk_export_items(UIList):
                     logger.info(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
                     preview, is_valid = path_utils.generate_export_path(
                         asset_type="SPACECRAFT",
-                        ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                        faction=_resolve_scene_faction(scene),
+                        name=_resolve_scene_name(scene),
                         ship_part_kind=item.export_part_kind,
                         ship_section=ship_section,
                         unity_project_root=unity_root,
@@ -357,7 +380,8 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
             logger.debug(f"[BulkExport] (Refresh) Final ship_section for '{item.name}': '{ship_section}'")
 
             # Always regenerate export path using path_utils (best-effort)
-            ship_name = scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
+            asset_name = _resolve_scene_name(scene)
+            faction = _resolve_scene_faction(scene)
             try:
                 from . import preferences
                 unity_root = preferences.get_unity_project_path(context)
@@ -369,7 +393,8 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
                 from . import validation
                 expected_filename = validation.get_expected_filename(
                     asset_type="SPACECRAFT",
-                    ship_name=ship_name,
+                    faction=faction,
+                    name=asset_name,
                     ship_part_kind=item.export_part_kind,
                     ship_section=ship_section,
                 )
@@ -388,7 +413,8 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
             logger.info(f"[BulkExport] (Refresh) Final filename for '{col.name}': '{filename}'")
             export_path, is_valid = path_utils.generate_export_path(
                 asset_type="SPACECRAFT",
-                ship_name=ship_name,
+                faction=faction,
+                name=asset_name,
                 ship_part_kind=item.export_part_kind,
                 ship_section=ship_section,
                 unity_project_root=unity_root,
@@ -400,7 +426,11 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
                 logger.info(f"Regenerated export path for '{col.name}': {export_path}")
             else:
                 item.export_path = ""
-                logger.warning(f"Could not regenerate export path for '{col.name}' (valid={is_valid}). Inputs -> ship_name='{ship_name}', part_kind='{item.export_part_kind}', unity_root='{unity_root}', filename='{filename}', section='{ship_section}'")
+                logger.warning(
+                    f"Could not regenerate export path for '{col.name}' (valid={is_valid}). "
+                    f"Inputs -> name='{asset_name}', faction='{faction}', part_kind='{item.export_part_kind}', "
+                    f"unity_root='{unity_root}', filename='{filename}', section='{ship_section}'"
+                )
 
         # Gather leaf collections under 90_Export in a stable order (group parent -> children)
         def gather_leaves(parent):
@@ -487,7 +517,8 @@ class SPACE1_OT_perform_bulk_export(Operator):
                     from . import validation
                     expected_filename = validation.get_expected_filename(
                         asset_type="SPACECRAFT",
-                        ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                        faction=_resolve_scene_faction(scene),
+                        name=_resolve_scene_name(scene),
                         ship_part_kind=item.export_part_kind,
                     )
                 except Exception:
@@ -501,7 +532,8 @@ class SPACE1_OT_perform_bulk_export(Operator):
 
                 export_path, is_valid = path_utils.generate_export_path(
                     asset_type="SPACECRAFT",
-                    ship_name=scene.get(constants.CUSTOM_PROPS.get("ship_name"), ""),
+                    faction=_resolve_scene_faction(scene),
+                    name=_resolve_scene_name(scene),
                     ship_part_kind=item.export_part_kind,
                     unity_project_root=unity_root,
                     filename=filename,
