@@ -12,8 +12,19 @@ guard in ``__init__.py`` valid runtime objects to work with.
 """
 
 import sys
+import types
 from unittest.mock import MagicMock
 
 bpy_stub = MagicMock()
 sys.modules["bpy"] = bpy_stub
+
+mathutils_stub = types.SimpleNamespace()
+
+
+class _FakeMatrix:
+	pass
+
+
+mathutils_stub.Matrix = _FakeMatrix
+sys.modules["mathutils"] = mathutils_stub
 

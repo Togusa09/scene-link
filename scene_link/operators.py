@@ -566,7 +566,7 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     """
     logger.info(f"[MarkerNaming] Synthesizing prefab marker empties: export_collection={getattr(export_collection, 'name', None)}, ship_part_kind={ship_part_kind}")
     from collections import Counter
-    from .marker_utils.marker_utils import get_prefab_marker_name
+    from .marker_utils.marker_utils import get_prefab_marker_name, resolve_marker_part_kind
     import bpy
 
     def infer_part_kind_for_collection(collection, scene_root=None):
@@ -623,14 +623,43 @@ def _synthesize_prefab_marker_empties(export_collection, instance_objs, ship_par
     instance_collections = []
     for obj in instance_objs:
         instance_collection = getattr(obj, "instance_collection", None)
-        # 1. Try scene ancestry
-        part_kind = infer_part_kind_for_collection(instance_collection)
-        # 2. Fallback: try export ancestry
+        linked_instance = (
+            getattr(obj, "library", None) is not None
+            or getattr(instance_collection, "library", None) is not None
+            or getattr(obj, "override_library", None) is not None
+            or getattr(instance_collection, "override_library", None) is not None
+        )
+        
+        # Determine part_kind based on instance type: linked collections use metadata-first,
+        # normal collections use ancestry-first (clean rule: metadata exception for reusable linked assets)
+        if linked_instance:
+            # For linked collections: metadata is authoritative (overrides placement scope)
+            # 1. Check explicit collection metadata first (e.g., export_part_kind on linked collection)
+            part_kind = resolve_marker_part_kind(instance_collection)
+            # 2. Fallback: use export context (ship_part_kind) if metadata not set
+            if not part_kind:
+                part_kind = resolve_marker_part_kind(
+                    instance_collection,
+                    preferred_part_kind=ship_part_kind,
+                )
+        else:
+            # For normal (non-linked) collections: ancestry is authoritative
+            # 1. Try scene ancestry first
+            part_kind = infer_part_kind_for_collection(instance_collection)
+            # 2. Fallback: try export collection ancestry
+            if not part_kind:
+                part_kind = infer_part_kind_from_export(instance_collection)
+            # 3. Fallback: try explicit collection metadata (metadata is exception for normal collections)
+            if not part_kind:
+                part_kind = resolve_marker_part_kind(instance_collection)
+
         if not part_kind:
-            part_kind = infer_part_kind_from_export(instance_collection)
-        # Do not fall back to parent export_collection's type for markers
-        if not part_kind:
-            logger.warning(f"[MarkerNaming] Could not infer part kind for marker from scene or export ancestry: {getattr(instance_collection, 'name', None)}. Marker will be skipped.")
+            logger.warning(
+                f"[MarkerNaming] Could not infer part kind for marker from "
+                f"{'metadata' if linked_instance else 'scene/export ancestry'}: "
+                f"{getattr(instance_collection, 'name', None)}. Marker will be skipped. "
+                f"{'Set collection custom property export_part_kind on the linked collection.' if linked_instance else 'Place collection in appropriate scope folder (EXP_Module/EXP_Hull/etc) or set export_part_kind.'}"
+            )
             continue
         instance_collections.append((obj, instance_collection, part_kind))
         token_counts[(instance_collection.name, part_kind)] += 1
@@ -967,7 +996,12 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             # --- InstanceOnElements marker synthesis: after export_collection and export_objects are valid ---
             logger.debug(f"[InstanceOnElements] Checking for marker synthesis: uses_collection_membership={uses_collection_membership}, export_collection defined={export_collection is not None}, export_objects defined={export_objects is not None}")
             if export_collection is not None and export_objects is not None:
-                instance_on_elements_markers = _synthesize_instance_on_elements_markers(context, export_collection, export_objects)
+                instance_on_elements_markers = _synthesize_instance_on_elements_markers(
+                    context,
+                    export_collection,
+                    export_objects,
+                    ship_part_kind=ship_part_kind,
+                )
                 logger.debug(f"[InstanceOnElements] Synthesis result: {len(instance_on_elements_markers) if instance_on_elements_markers else 0} marker(s) created.")
                 if instance_on_elements_markers:
                     logger.info(f"Instance on Elements: {len(instance_on_elements_markers)} marker(s) created from modifiers.")

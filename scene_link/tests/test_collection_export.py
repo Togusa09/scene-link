@@ -88,6 +88,55 @@ class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
             marker_names = [o.name for o in result]
             # If the ancestry does not match any known kind, marker should be skipped
             self.assertEqual(marker_names, [])
+
+    def test_linked_library_collection_uses_export_part_kind_metadata(self):
+        docking_col = make_collection("DockingPort_Standard")
+        docking_col.library = object()
+        docking_col.export_part_kind = "MODULE"
+
+        scene_col = make_collection("Scene")
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Ship_Hull")
+            obj = self._make_instance_obj(docking_col)
+            result = operators._synthesize_prefab_marker_empties(
+                export_collection,
+                [obj],
+                ship_part_kind="HULL",
+            )
+            marker_names = [o.name for o in result]
+            self.assertIn("Prefab_Module_DockingPort_Standard_1", marker_names)
+
+    def test_normal_collection_uses_scene_ancestry_not_metadata(self):
+        """Regression test: normal (non-linked) collections should use ancestry, not metadata.
+        
+        Even if a normal collection has export_part_kind="MODULE", if it's placed in
+        a Hull scope (ancestry), the marker should use HULL, not MODULE. This ensures
+        normal authoring workflows are not accidentally overridden by stray metadata.
+        """
+        # Scene hierarchy: 01_Hull -> NormalPart (non-linked collection with misleading metadata)
+        normal_col = make_collection("NormalPart")
+        normal_col.library = None  # Explicitly not linked
+        normal_col.override_library = None  # Explicitly not linked via override
+        normal_col.export_part_kind = "MODULE"  # Metadata says MODULE, but ancestry says HULL
+        
+        hull_col = make_collection("01_Hull", children=[normal_col])
+        scene_col = make_collection("Scene", children=[hull_col])
+        
+        with patch("bpy.context.scene.collection", scene_col):
+            export_collection = make_collection("EXP_Hull_NormalPart")
+            obj = self._make_instance_obj(normal_col)
+            # Explicitly mark obj as non-linked
+            obj.library = None
+            obj.override_library = None
+            result = operators._synthesize_prefab_marker_empties(
+                export_collection,
+                [obj],
+                ship_part_kind="HULL",
+            )
+            marker_names = [o.name for o in result]
+            # Should use HULL from ancestry, NOT MODULE from metadata
+            self.assertIn("Prefab_Hull_NormalPart_1", marker_names)
+            self.assertNotIn("Prefab_Module_NormalPart_1", marker_names)
 """
 Unit tests for collection-driven export helpers introduced in v2.1.0.
 
@@ -115,21 +164,61 @@ def _ptr():
     return _next_pointer
 
 
+class MockCollection:
+    """Mock Blender collection supporting both attribute and dict-like custom property access."""
+    def __init__(self, name):
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "children", [])
+        objects_mock = MagicMock()
+        objects_mock.__iter__.side_effect = lambda: iter([])
+        objects_mock.__len__.side_effect = lambda: 0
+        objects_mock.link = MagicMock()
+        object.__setattr__(self, "objects", objects_mock)
+        object.__setattr__(self, "_ptr", _ptr())
+        object.__setattr__(self, "_export_part_kind", None)
+        # Add library and override_library attributes (for linked detection)
+        object.__setattr__(self, "library", None)
+        object.__setattr__(self, "override_library", None)
+
+    def __setattr__(self, name, value):
+        if name == "export_part_kind":
+            object.__setattr__(self, "_export_part_kind", value)
+            return
+        object.__setattr__(self, name, value)
+
+    def __getattr__(self, name):
+        if name == "export_part_kind":
+            return object.__getattribute__(self, "_export_part_kind")
+        raise AttributeError(f"MockCollection has no attribute '{name}'")
+    
+    def as_pointer(self):
+        return self._ptr
+    
+    def get(self, key, default=None):
+        """Dict-like interface for custom properties."""
+        if key == "export_part_kind" and self._export_part_kind is not None:
+            return self._export_part_kind
+        return default
+    
+    def __getitem__(self, key):
+        """Dict bracket access for custom properties."""
+        return self.get(key)
+
+
 def make_collection(name, children=None, objects=None):
-    """Return a duck-typed mock that satisfies Collection usage in operators."""
-    col = MagicMock()
-    col.name = name
+    """Return a mock Blender collection supporting custom property access."""
+    col = MockCollection(name)
     col.children = list(children or [])
-    # objects is a MagicMock with a link() method and iterable behavior
-    objects_mock = MagicMock()
-    objects_list = list(objects or [])
-    objects_mock.__iter__.side_effect = lambda: iter(objects_list)
-    objects_mock.__len__.side_effect = lambda: len(objects_list)
-    objects_mock.__getitem__.side_effect = objects_list.__getitem__
-    objects_mock.link = MagicMock()
-    col.objects = objects_mock
-    ptr = _ptr()
-    col.as_pointer.return_value = ptr
+    
+    # Handle objects parameter
+    if objects:
+        col.objects = MagicMock()
+        objects_list = list(objects)
+        col.objects.__iter__.side_effect = lambda: iter(objects_list)
+        col.objects.__len__.side_effect = lambda: len(objects_list)
+        col.objects.__getitem__.side_effect = objects_list.__getitem__
+        col.objects.link = MagicMock()
+    
     return col
 
 
