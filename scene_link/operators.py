@@ -1,5 +1,5 @@
 from .common import _PART_KIND_PREFIXES, _sanitize_collection_token, _strip_blender_numeric_suffix
-from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers
+from .marker_utils.marker_utils import _synthesize_instance_on_elements_markers, resolve_marker_part_kind
 # --- Robust ancestry walk for part kind inference ---
 def _find_collection_path_from_root(root_collection, target_collection):
     """Return the path (list of collections) from root_collection to target_collection, or None if not found."""
