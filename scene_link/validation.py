@@ -520,6 +520,8 @@ def validate_export_config(
     name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
+    family: str = None,
+    ship_name: str = None,
 ) -> ValidationResult:
     """
     Comprehensive validation of entire export configuration
@@ -534,6 +536,12 @@ def validate_export_config(
     Returns:
         ValidationResult combining all validation checks
     """
+    # Backward-compatibility aliases for legacy call sites.
+    if faction is None and family is not None:
+        faction = family
+    if name is None and ship_name is not None:
+        name = ship_name
+
     all_errors = []
     
     # Validate metadata

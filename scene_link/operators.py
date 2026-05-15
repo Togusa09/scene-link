@@ -509,6 +509,106 @@ def _collect_collection_objects(context, export_collection, include_hidden):
     return collected
 
 
+def _find_top_level_export_objects(export_objects):
+    """Return objects whose parent is not part of the export set.
+
+    Blender collections are not transform nodes in FBX. If a collection contains
+    multiple root-level objects, Unity imports them as siblings without a common
+    authored root. Identifying top-level objects lets us temporarily parent them
+    to a synthetic root for export.
+    """
+    object_set = set(export_objects)
+    top_level = []
+    for obj in export_objects:
+        parent = getattr(obj, "parent", None)
+        if parent is None or parent not in object_set:
+            top_level.append(obj)
+    return top_level
+
+
+def _create_temporary_export_root(export_collection, top_level_objects):
+    """Create a temporary Empty root and parent top-level export objects to it.
+
+    Returns:
+        tuple[Object|None, list[dict]]: (root_empty, reparent_backup)
+    """
+    if export_collection is None:
+        return None, []
+
+    if len(top_level_objects) <= 1:
+        return None, []
+
+    base_name = _strip_blender_numeric_suffix(_sanitize_collection_token(export_collection.name))
+    root_name = f"{base_name or 'Export'}_Root"
+
+    try:
+        root_empty = bpy.data.objects.new(root_name, None)
+        root_empty.empty_display_type = "PLAIN_AXES"
+        root_empty.matrix_world = bpy.context.scene.cursor.matrix.copy()
+        root_empty.location = (0.0, 0.0, 0.0)
+        root_empty.rotation_euler = (0.0, 0.0, 0.0)
+        root_empty.scale = (1.0, 1.0, 1.0)
+        export_collection.objects.link(root_empty)
+    except Exception as e:
+        logger.warning(f"Could not create temporary export root for '{export_collection.name}': {e}")
+        return None, []
+
+    backup = []
+    for obj in top_level_objects:
+        if obj is root_empty:
+            continue
+
+        try:
+            state = {
+                "obj": obj,
+                "parent": getattr(obj, "parent", None),
+                "parent_type": getattr(obj, "parent_type", "OBJECT"),
+                "parent_bone": getattr(obj, "parent_bone", ""),
+                "matrix_parent_inverse": obj.matrix_parent_inverse.copy(),
+                "matrix_world": obj.matrix_world.copy(),
+            }
+            backup.append(state)
+
+            # Reparent while preserving world transform.
+            obj.parent = root_empty
+            obj.parent_type = "OBJECT"
+            obj.parent_bone = ""
+            obj.matrix_world = state["matrix_world"]
+        except Exception as e:
+            logger.warning(f"Could not parent '{getattr(obj, 'name', '<unnamed>')}' to temporary root: {e}")
+
+    logger.info(
+        f"Temporary export root created: {root_empty.name} | "
+        f"Top-level objects reparented: {len(backup)}"
+    )
+    return root_empty, backup
+
+
+def _restore_temporary_export_root(root_empty, backup):
+    """Restore original parenting and remove synthetic export root."""
+    for state in backup or []:
+        obj = state.get("obj")
+        if obj is None:
+            continue
+
+        try:
+            obj.parent = state.get("parent")
+            if obj.parent is not None:
+                obj.parent_type = state.get("parent_type", "OBJECT")
+                if obj.parent_type == "BONE":
+                    obj.parent_bone = state.get("parent_bone", "")
+            obj.matrix_parent_inverse = state.get("matrix_parent_inverse", obj.matrix_parent_inverse)
+            obj.matrix_world = state.get("matrix_world", obj.matrix_world)
+        except Exception as e:
+            logger.debug(f"Could not restore parent for '{getattr(obj, 'name', '<unnamed>')}': {e}")
+
+    if root_empty is not None:
+        try:
+            bpy.data.objects.remove(root_empty, do_unlink=True)
+        except Exception as e:
+            logger.debug(f"Could not remove temporary export root '{getattr(root_empty, 'name', '<unnamed>')}': {e}")
+
+
 def _capture_selection_state(context):
     """Capture active object and selection for later restoration."""
     return {
@@ -797,11 +897,11 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         # Comprehensive validation
         validation_result = validation.validate_export_config(
             asset_type=asset_type,
-            family=family,
+            faction=family,
             role=role,
             export_path=export_path,
             standard=standard,
-            ship_name=ship_name,
+            name=ship_name,
             ship_part_kind=ship_part_kind,
             ship_section=ship_section,
         )
@@ -861,6 +961,8 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         previous_active_layer_collection = None
         synthesized_marker_empties = []
         suppressed_instances_backup = {}
+        temporary_export_root = None
+        temporary_export_root_backup = []
         export_mode = "DEFAULT"
         uses_collection_membership = asset_type == "SPACECRAFT"
 
@@ -993,6 +1095,14 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     regular_objs = [o for o in export_objects if o not in set(instance_objs)]
                     _select_export_objects(context, regular_objs + synthesized_marker_empties)
 
+            # Ensure grouped exports import with a shared Unity transform root when
+            # multiple top-level objects exist in the export collection.
+            top_level_export_objects = _find_top_level_export_objects(export_objects)
+            temporary_export_root, temporary_export_root_backup = _create_temporary_export_root(
+                export_collection,
+                top_level_export_objects,
+            )
+
             # --- InstanceOnElements marker synthesis: after export_collection and export_objects are valid ---
             logger.debug(f"[InstanceOnElements] Checking for marker synthesis: uses_collection_membership={uses_collection_membership}, export_collection defined={export_collection is not None}, export_objects defined={export_objects is not None}")
             if export_collection is not None and export_objects is not None:
@@ -1008,6 +1118,12 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     synthesized_marker_empties.extend(instance_on_elements_markers)
                     if export_mode == "SELECTED_OBJECTS":
                         _select_export_objects(context, export_objects + synthesized_marker_empties)
+
+            if export_mode == "SELECTED_OBJECTS" and temporary_export_root is not None:
+                _select_export_objects(
+                    context,
+                    export_objects + synthesized_marker_empties + [temporary_export_root],
+                )
         else:
             # Legacy behavior for non-spacecraft asset types.
             fbx_settings["use_visible"] = limit_visible
@@ -1077,6 +1193,8 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     bpy.data.objects.remove(empty, do_unlink=True)
                 except Exception:
                     pass
+            if temporary_export_root is not None or temporary_export_root_backup:
+                _restore_temporary_export_root(temporary_export_root, temporary_export_root_backup)
             if suppressed_instances_backup:
                 _restore_collection_instance_objects(suppressed_instances_backup)
             if selection_state is not None:

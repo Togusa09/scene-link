@@ -662,6 +662,39 @@ class TestCollectCollectionObjects(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Tests: _find_top_level_export_objects
+# ---------------------------------------------------------------------------
+
+class TestFindTopLevelExportObjects(unittest.TestCase):
+
+    def test_returns_objects_without_parent_as_top_level(self):
+        obj_a = make_object("A")
+        obj_b = make_object("B")
+        obj_a.parent = None
+        obj_b.parent = None
+
+        result = operators._find_top_level_export_objects([obj_a, obj_b])
+        self.assertCountEqual(result, [obj_a, obj_b])
+
+    def test_excludes_children_of_exported_parent(self):
+        parent = make_object("Parent")
+        child = make_object("Child")
+        parent.parent = None
+        child.parent = parent
+
+        result = operators._find_top_level_export_objects([parent, child])
+        self.assertEqual(result, [parent])
+
+    def test_treats_external_parent_as_top_level_for_export_scope(self):
+        external_parent = make_object("ExternalParent")
+        child = make_object("Child")
+        child.parent = external_parent
+
+        result = operators._find_top_level_export_objects([child])
+        self.assertEqual(result, [child])
+
+
+# ---------------------------------------------------------------------------
 # Tests: discover_ship_sections
 # ---------------------------------------------------------------------------
 

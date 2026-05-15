@@ -326,6 +326,19 @@ class TestComprehensiveValidation(unittest.TestCase):
         )
         self.assertFalse(result.is_valid)
 
+    def test_legacy_alias_kwargs_are_supported(self):
+        """Regression: older callers using family/ship_name should still work."""
+        result = validation.validate_export_config(
+            "SPACECRAFT",
+            family="ARES",
+            ship_name="DockingPort_Standard",
+            ship_part_kind="MODULE",
+            ship_section="Main",
+            export_path="/path/to/Assets/_Game/Spacecraft/Ares/Models/Model_Ares_Module_Main.fbx",
+            filename="Model_Ares_Module_Main",
+        )
+        self.assertTrue(result.is_valid)
+
 
 class TestValidationResult(unittest.TestCase):
     """Test cases for ValidationResult helpers"""

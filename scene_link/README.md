@@ -184,6 +184,19 @@ Open **Edit → Preferences → Add-ons → SceneLink Publisher**:
 
 ## How It Works
 
+### Hierarchy Export Behavior
+
+Blender collection nesting is organizational metadata, not object parenting in FBX.
+If an export collection contains multiple top-level objects, Unity will normally import them as sibling roots.
+
+The exporter now creates a temporary Empty root when needed:
+
+- Trigger: the selected export collection has more than one top-level object.
+- Effect in Unity: imported FBX has one common parent transform (named `<ExportCollection>_Root`).
+- Safety: object world transforms are preserved, and original Blender parenting is restored immediately after export.
+
+To preserve custom hierarchy exactly as-authored, keep using explicit object parenting in Blender. The synthetic root is only a fallback for grouped multi-root exports.
+
 ### Path Generation Algorithm
 
 ```
