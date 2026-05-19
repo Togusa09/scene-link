@@ -57,7 +57,7 @@ def _resolve_spacecraft_faction(scene, fallback_paths=None):
         if match and match.group("faction"):
             return match.group("faction")
 
-    logger.info("[BulkExport] No faction metadata found; defaulting faction to 'LEGACY' for spacecraft path preview.")
+    logger.debug("[BulkExport] No faction metadata found; defaulting faction to 'LEGACY' for spacecraft path preview.")
     return "LEGACY"
 
 
@@ -292,20 +292,20 @@ class SPACE1_UL_bulk_export_items(UIList):
                             ship_part_kind=item.export_part_kind,
                             ship_section=ship_section,
                         )
-                        logger.info(f"[BulkExport] get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
+                        logger.debug(f"[BulkExport] get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
                     except Exception as exc:
                         logger.debug(f"[BulkExport] Preview expected_filename failed for '{item.name}': {exc}")
                         expected_filename = None
 
                     try:
                         token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
-                        logger.info(f"[BulkExport] Token for '{item.name}': '{token}'")
+                        logger.debug(f"[BulkExport] Token for '{item.name}': '{token}'")
                     except Exception as exc:
                         logger.debug(f"[BulkExport] Preview token sanitization failed for '{item.name}': {exc}")
                         token = item.name
 
                     filename = expected_filename or token or item.name
-                    logger.info(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
+                    logger.debug(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
                     preview, is_valid = path_utils.generate_export_path(
                         asset_type="SPACECRAFT",
                         faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
@@ -315,7 +315,7 @@ class SPACE1_UL_bulk_export_items(UIList):
                         unity_project_root=unity_root,
                         filename=filename,
                     )
-                    logger.info(f"[BulkExport] Path generation: name='{item.name}', filename='{filename}', path='{preview}', valid={is_valid}")
+                    logger.debug(f"[BulkExport] Path generation: name='{item.name}', filename='{filename}', path='{preview}', valid={is_valid}")
                     display_path = preview or ""
                 except Exception as exc:
                     display_path = ""
@@ -430,19 +430,19 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
                     ship_part_kind=item.export_part_kind,
                     ship_section=ship_section,
                 )
-                logger.info(f"[BulkExport] (Refresh) get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
+                logger.debug(f"[BulkExport] (Refresh) get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
             except Exception as exc:
                 logger.debug(f"Could not compute expected filename for '{col.name}': {exc}")
                 expected_filename = None
 
             try:
                 token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(col.name))
-                logger.info(f"[BulkExport] (Refresh) Token for '{col.name}': '{token}'")
+                logger.debug(f"[BulkExport] (Refresh) Token for '{col.name}': '{token}'")
             except Exception:
                 token = col.name
 
             filename = expected_filename or token or col.name
-            logger.info(f"[BulkExport] (Refresh) Final filename for '{col.name}': '{filename}'")
+            logger.debug(f"[BulkExport] (Refresh) Final filename for '{col.name}': '{filename}'")
             export_path, is_valid = path_utils.generate_export_path(
                 asset_type="SPACECRAFT",
                 faction=faction,
@@ -452,10 +452,10 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
                 unity_project_root=unity_root,
                 filename=filename,
             )
-            logger.info(f"[BulkExport] (Refresh) Path generation: name='{col.name}', filename='{filename}', path='{export_path}', valid={is_valid}")
+            logger.debug(f"[BulkExport] (Refresh) Path generation: name='{col.name}', filename='{filename}', path='{export_path}', valid={is_valid}")
             if is_valid:
                 item.export_path = export_path
-                logger.info(f"Regenerated export path for '{col.name}': {export_path}")
+                logger.debug(f"Regenerated export path for '{col.name}': {export_path}")
             else:
                 item.export_path = ""
                 logger.warning(
