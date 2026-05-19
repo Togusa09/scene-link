@@ -71,6 +71,7 @@ Implements the FBX export operator and metadata persistence.
 import bpy
 import os
 import re
+import math
 from pathlib import Path
 from . import constants
 from . import path_utils
@@ -526,6 +527,47 @@ def _find_top_level_export_objects(export_objects):
     return top_level
 
 
+def _to_deg_tuple(euler):
+    """Convert a Blender Euler (radians) to rounded degree tuple for logging."""
+    if euler is None:
+        return None
+    return tuple(round(math.degrees(v), 3) for v in euler)
+
+
+def _safe_world_euler_deg(obj):
+    """Best-effort world euler in degrees for diagnostics."""
+    try:
+        return _to_deg_tuple(obj.matrix_world.to_euler())
+    except Exception:
+        return None
+
+
+def _log_transform_snapshot(stage, objects, max_items=12):
+    """Log a bounded transform snapshot to trace rotation drift across export stages."""
+    if not objects:
+        logger.info(f"[TransformDiag][{stage}] no objects")
+        return
+
+    sorted_objects = sorted(
+        [obj for obj in objects if obj is not None],
+        key=lambda obj: getattr(obj, "name", ""),
+    )
+    sample = sorted_objects[:max_items]
+    logger.info(
+        f"[TransformDiag][{stage}] objects={len(sorted_objects)} sample={len(sample)} max_items={max_items}"
+    )
+    for obj in sample:
+        parent = getattr(obj, "parent", None)
+        logger.info(
+            f"[TransformDiag][{stage}] obj='{getattr(obj, 'name', '<unnamed>')}' "
+            f"parent='{getattr(parent, 'name', '<none>') if parent else '<none>'}' "
+            f"localEulerDeg={_to_deg_tuple(getattr(obj, 'rotation_euler', None))} "
+            f"worldEulerDeg={_safe_world_euler_deg(obj)} "
+            f"localPos={tuple(round(v, 4) for v in getattr(obj, 'location', (0.0, 0.0, 0.0)))} "
+            f"worldPos={tuple(round(v, 4) for v in getattr(getattr(obj, 'matrix_world', None), 'translation', (0.0, 0.0, 0.0)))}"
+        )
+
+
 def _create_temporary_export_root(export_collection, top_level_objects):
     """Create a temporary Empty root and parent top-level export objects to it.
 
@@ -541,13 +583,36 @@ def _create_temporary_export_root(export_collection, top_level_objects):
     base_name = _strip_blender_numeric_suffix(_sanitize_collection_token(export_collection.name))
     root_name = f"{base_name or 'Export'}_Root"
 
+    # If all top-level objects share the same external parent (outside export set),
+    # anchor the synthetic root to that parent's world transform. This preserves
+    # authored local rotations instead of baking the external parent transform
+    # into every child under the temporary *_Root.
+    shared_external_parent = None
+    external_parents = {
+        getattr(obj, "parent", None)
+        for obj in top_level_objects
+        if getattr(obj, "parent", None) is not None
+    }
+    if len(external_parents) == 1:
+        shared_external_parent = next(iter(external_parents))
+    logger.info(
+        f"[TransformDiag][TempRoot] external_parent_count={len(external_parents)} "
+        f"shared_external_parent='{getattr(shared_external_parent, 'name', '<none>') if shared_external_parent else '<none>'}'"
+    )
+
     try:
         root_empty = bpy.data.objects.new(root_name, None)
         root_empty.empty_display_type = "PLAIN_AXES"
-        root_empty.matrix_world = bpy.context.scene.cursor.matrix.copy()
-        root_empty.location = (0.0, 0.0, 0.0)
-        root_empty.rotation_euler = (0.0, 0.0, 0.0)
-        root_empty.scale = (1.0, 1.0, 1.0)
+        if shared_external_parent is not None:
+            root_empty.matrix_world = shared_external_parent.matrix_world.copy()
+            logger.debug(
+                f"Temporary export root '{root_name}' anchored to shared external parent "
+                f"'{getattr(shared_external_parent, 'name', '<unnamed>')}'."
+            )
+        else:
+            root_empty.location = (0.0, 0.0, 0.0)
+            root_empty.rotation_euler = (0.0, 0.0, 0.0)
+            root_empty.scale = (1.0, 1.0, 1.0)
         export_collection.objects.link(root_empty)
     except Exception as e:
         logger.warning(f"Could not create temporary export root for '{export_collection.name}': {e}")
@@ -1098,10 +1163,24 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             # Ensure grouped exports import with a shared Unity transform root when
             # multiple top-level objects exist in the export collection.
             top_level_export_objects = _find_top_level_export_objects(export_objects)
-            temporary_export_root, temporary_export_root_backup = _create_temporary_export_root(
-                export_collection,
-                top_level_export_objects,
-            )
+            _log_transform_snapshot("pre_temp_root_top_level", top_level_export_objects)
+            part_kind_upper = (ship_part_kind or "").strip().upper()
+            allow_temp_root = True
+            if part_kind_upper == "HULL" and not preferences.get_use_synthetic_root_for_hull_exports(context):
+                allow_temp_root = False
+                logger.info(
+                    "Synthetic root disabled by preferences for spacecraft HULL export; "
+                    "exporting top-level objects without temporary *_Root."
+                )
+
+            if allow_temp_root:
+                temporary_export_root, temporary_export_root_backup = _create_temporary_export_root(
+                    export_collection,
+                    top_level_export_objects,
+                )
+            if temporary_export_root is not None:
+                _log_transform_snapshot("post_temp_root_top_level", top_level_export_objects)
+                _log_transform_snapshot("post_temp_root_root_empty", [temporary_export_root], max_items=1)
 
             # --- InstanceOnElements marker synthesis: after export_collection and export_objects are valid ---
             logger.debug(f"[InstanceOnElements] Checking for marker synthesis: uses_collection_membership={uses_collection_membership}, export_collection defined={export_collection is not None}, export_objects defined={export_objects is not None}")
@@ -1272,7 +1351,7 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         # Generate path
         new_path, is_valid = path_utils.generate_export_path(
             asset_type=asset_type,
-            family=family,
+            faction=family,
             role=role,
             standard=standard,
             ship_name=ship_name,

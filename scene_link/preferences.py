@@ -60,7 +60,15 @@ def _refresh_schema_tree(prefs) -> None:
     items = prefs.schema_tree_items
     items.clear()
 
-    for schema_key, schema in constants.ASSET_SCHEMAS.items():
+    asset_schemas = getattr(constants, "ASSET_SCHEMAS", None)
+    if not isinstance(asset_schemas, dict):
+        # Some installations may not include ASSET_SCHEMAS; keep preferences UI functional.
+        logger.debug("ASSET_SCHEMAS not found in constants; schema tree will be empty.")
+        if prefs.schema_tree_index >= len(items):
+            prefs.schema_tree_index = max(0, len(items) - 1)
+        return
+
+    for schema_key, schema in asset_schemas.items():
         node_id = f"schema:{schema_key}"
         schema_label = schema.get("label", schema_key)
         field_schema = schema.get("field_schema", {})
@@ -186,6 +194,15 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         default='INFO'
     )
 
+    use_synthetic_root_for_hull_exports: bpy.props.BoolProperty(
+        name="Use Synthetic Root For Hull Exports",
+        description=(
+            "When enabled, spacecraft HULL exports with multiple top-level objects are parented "
+            "to a temporary *_Root Empty during FBX export"
+        ),
+        default=True,
+    )
+
     schema_tree_items: bpy.props.CollectionProperty(type=SPACE1_SchemaTreeItem)
     schema_tree_index: bpy.props.IntProperty(name="Schema Tree Index", default=0)
     schema_tree_expand_state: bpy.props.StringProperty(name="Schema Tree Expand State", default="")
@@ -234,6 +251,15 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         layout.label(text="Logging", icon="CONSOLE")
         layout.prop(self, "log_level", text="Log Level")
         layout.label(text="Set to 'Debug' for detailed logs when diagnosing issues.", icon="INFO")
+        layout.separator()
+
+        # Export behavior toggles
+        layout.label(text="Export Behavior", icon="SETTINGS")
+        layout.prop(self, "use_synthetic_root_for_hull_exports")
+        layout.label(
+            text="Disable for testing if Hull children import with unexpected rotations.",
+            icon="INFO",
+        )
         layout.separator()
 
         # Asset Type Configuration section
@@ -402,6 +428,14 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
     addon_dir = os.path.dirname(__file__)
     detected = path_utils.find_unity_project_root(addon_dir)
     return detected or ""
+
+
+def get_use_synthetic_root_for_hull_exports(context: bpy.types.Context) -> bool:
+    """Return preference toggle for synthetic root creation on spacecraft hull exports."""
+    prefs = _get_addon_preferences(context)
+    if prefs is None:
+        return True
+    return bool(getattr(prefs, "use_synthetic_root_for_hull_exports", True))
 
 
 def register():

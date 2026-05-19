@@ -1,0 +1,114 @@
+[Space1] INFO: ==================================================
+[Space1] INFO: Registering SceneLink Publisher v(3, 0, 0)
+[Space1] INFO: ==================================================
+[Space1] INFO: Plugin registered successfully ✓
+[Space1] INFO: ==================================================
+00:06.531  blend            | Read blend: "C:\Source\Unity\Space1\Art-Source\Models-Source\Ships\Legacy_SmallCargoShuttle\Source\SmallCargoShuttle.blend"
+00:06.547  blend.readfile   | Read library: 'C:\Source\Unity\Space1\Art-Source\Models-Source\Ships\_Shared\Source\Module_DockingPort_Library.blend', '//..\..\_Shared\Source\Module_DockingPort_Library.blend', parent '<direct>'
+00:06.609  operator         | Read library: 'C:\Source\Unity\Space1\Art-Source\Models-Source\Ships\_Shared\Source\Module_DockingPort_Library.blend', '//..\..\_Shared\Source\Module_DockingPort_Library.blend', parent '<direct>'
+[Space1] INFO: === Export Started ===
+[Space1] DEBUG: Asset Type: SPACECRAFT, Family: LEGACY, Standard: , Role:
+[Space1] DEBUG: Export Path: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Hull.fbx
+[Space1] DEBUG: Limit to visible objects: True
+[Space1] DEBUG: Ensured export directory exists: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models
+[Space1] WARN: File already exists and will be overwritten: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Hull.fbx
+[Space1] INFO: Resolved export collection: EXP_Ship_Hull | Objects in collection tree: 9 | Export mode: ACTIVE_COLLECTION | Visibility filter enabled: True
+[Space1] INFO: Collection instance substitution: 2 instance(s) found — synthesizing Prefab_* markers
+[Space1] INFO: [MarkerNaming] Synthesizing prefab marker empties: export_collection=EXP_Ship_Hull, ship_part_kind=HULL
+[Space1] DEBUG: get_prefab_marker_name: collection=DockingPort_Standard, part_kind=MODULE, kind_upper=MODULE, prefix=Module_, token=DockingPort_Standard, base=Prefab_Module_DockingPort_Standard, index=1, total=2
+[Space1] DEBUG:   Synthesized marker 'Prefab_Module_DockingPort_Standard_1' from instance 'DockingPort_Standard' (collection: DockingPort_Standard, part_kind: MODULE)
+[Space1] DEBUG: get_prefab_marker_name: collection=DockingPort_Standard, part_kind=MODULE, kind_upper=MODULE, prefix=Module_, token=DockingPort_Standard, base=Prefab_Module_DockingPort_Standard, index=2, total=2
+[Space1] DEBUG:   Synthesized marker 'Prefab_Module_DockingPort_Standard_2' from instance 'DockingPort_Standard.001' (collection: DockingPort_Standard, part_kind: MODULE)
+[Space1] INFO: Collection instance substitution complete: 2 marker(s) created, 2 instance(s) suppressed
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] objects=9 sample=9 max_items=12
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Cube' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Cube.001' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='DockingPort_Standard' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(9.0809, -13.188, 0.0075) worldPos=(9.0809, -13.188, 0.0075)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='DockingPort_Standard.001' parent='<none>' localEulerDeg=(-0.0, -180.0, -0.0) worldEulerDeg=(-0.0, -180.0, -0.0) localPos=(-9.0809, -13.181, 0.0411) worldPos=(-9.0809, -13.181, 0.0411)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Hull' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Hull.001' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Tank_Low' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Tank_Mid' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Tank_Top' parent='<none>' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][TempRoot] external_parent_count=0 shared_external_parent='<none>'
+[Space1] INFO: Temporary export root created: EXP_Ship_Hull_Root | Top-level objects reparented: 9
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] objects=9 sample=9 max_items=12
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Cube' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Cube.001' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='DockingPort_Standard' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(9.0809, -13.188, 0.0075) worldPos=(9.0809, -13.188, 0.0075)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='DockingPort_Standard.001' parent='EXP_Ship_Hull_Root' localEulerDeg=(-0.0, -180.0, -0.0) worldEulerDeg=(-0.0, -180.0, -0.0) localPos=(-9.0809, -13.181, 0.0411) worldPos=(-9.0809, -13.181, 0.0411)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Hull' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Hull.001' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Tank_Low' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Tank_Mid' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_top_level] obj='Tank_Top' parent='EXP_Ship_Hull_Root' localEulerDeg=(0.0, -0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] INFO: [TransformDiag][post_temp_root_root_empty] objects=1 sample=1 max_items=1
+[Space1] INFO: [TransformDiag][post_temp_root_root_empty] obj='EXP_Ship_Hull_Root' parent='<none>' localEulerDeg=(0.0, 0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] DEBUG: [InstanceOnElements] Checking for marker synthesis: uses_collection_membership=True, export_collection defined=True, export_objects defined=True
+[Space1] DEBUG: [Diagnostics] Starting marker synthesis for 9 export objects.
+[Space1] DEBUG: [Diagnostics] Checking object: Hull (type: MESH)
+[Space1] DEBUG: [Diagnostics]  Modifier: Boolean (type: BOOLEAN)
+[Space1] DEBUG: [Diagnostics] Checking object: Tank_Mid (type: MESH)
+[Space1] DEBUG: [Diagnostics]  Modifier: Mirror (type: MIRROR)
+[Space1] DEBUG: [Diagnostics] Checking object: Tank_Low (type: MESH)
+[Space1] DEBUG: [Diagnostics]  Modifier: Mirror (type: MIRROR)
+[Space1] DEBUG: [Diagnostics] Checking object: Tank_Top (type: MESH)
+[Space1] DEBUG: [Diagnostics]  Modifier: Mirror (type: MIRROR)
+[Space1] DEBUG: [Diagnostics] Checking object: Hull.001 (type: MESH)
+[Space1] DEBUG: [Diagnostics] Checking object: Cube (type: MESH)
+[Space1] DEBUG: [Diagnostics] Checking object: Cube.001 (type: MESH)
+[Space1] DEBUG: [Diagnostics]  Modifier: Boolean (type: BOOLEAN)
+[Space1] DEBUG: [Diagnostics]  Modifier: Mirror (type: MIRROR)
+[Space1] DEBUG: [Diagnostics] Checking object: DockingPort_Standard (type: EMPTY)
+[Space1] DEBUG: [Diagnostics] Checking object: DockingPort_Standard.001 (type: EMPTY)
+[Space1] DEBUG: [Diagnostics] Marker synthesis complete. 0 marker(s) created.
+[Space1] DEBUG: [InstanceOnElements] Synthesis result: 0 marker(s) created.
+[Space1] DEBUG: Ignoring unsupported FBX settings for this Blender version: anim_optimize_precision, apply_scalings, deformed_bones_action_invert, forward_axis, include_leaf_bones, there_can_be_only_one, up_axis, use_anim, use_anim_action_all, use_anim_optimize, use_animation, use_armature, use_bake_animation, use_batch_mode, use_constinv, use_custom_properties, use_default_deform, use_edge_split, use_envelop, use_material, use_mesh, use_rotated_shape_key_export, use_smooth_groups, use_smoothing
+[Space1] INFO: Beginning FBX export to: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Hull.fbx
+
+FBX export starting... 'C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Hull.fbx'
+export finished in 0.0608 sec.
+Warning: Mesh 'Cube.003' has polygons with more than 4 vertices, cannot compute/export tangent space for it
+Warning: Mesh 'Cylinder.002' has polygons with more than 4 vertices, cannot compute/export tangent space for it
+Warning: Mesh 'Cylinder.003' has polygons with more than 4 vertices, cannot compute/export tangent space for it
+Warning: Mesh 'Cylinder.008' has polygons with more than 4 vertices, cannot compute/export tangent space for it
+Warning: Mesh 'Cylinder.009' has polygons with more than 4 vertices, cannot compute/export tangent space for it
+[Space1] INFO: ✓ Export completed successfully
+[Space1] INFO: File size: 217.2 KB
+[Space1] DEBUG: Metadata persisted successfully
+[Space1] DEBUG: Metadata persisted to scene
+[Space1] INFO: === Export Complete ===
+Warning: File already exists and will be overwritten
+Info: Exported to: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Hull.fbx
+[Space1] INFO: === Export Started ===
+[Space1] DEBUG: Asset Type: SPACECRAFT, Family: LEGACY, Standard: , Role:
+[Space1] DEBUG: Export Path: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Deck_02_Hab.fbx
+[Space1] DEBUG: Limit to visible objects: True
+[Space1] WARN: filename: Filename 'Model_SmallCargoShuttle_Deck_02_Hab' does not match SPACECRAFT naming standard. Expected pattern similar to: Model_SmallCargoShuttle_Deck_Section
+[Space1] DEBUG: Ensured export directory exists: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models
+[Space1] WARN: File already exists and will be overwritten: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Deck_02_Hab.fbx
+[Space1] INFO: Resolved export collection: EXP_02_Hab | Objects in collection tree: 1 | Export mode: ACTIVE_COLLECTION | Visibility filter enabled: True
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] objects=1 sample=1 max_items=12
+[Space1] INFO: [TransformDiag][pre_temp_root_top_level] obj='Cube.002' parent='<none>' localEulerDeg=(0.0, 0.0, 0.0) worldEulerDeg=(0.0, -0.0, 0.0) localPos=(0.0, 0.0, 0.0) worldPos=(0.0, 0.0, 0.0)
+[Space1] DEBUG: [InstanceOnElements] Checking for marker synthesis: uses_collection_membership=True, export_collection defined=True, export_objects defined=True
+[Space1] DEBUG: [Diagnostics] Starting marker synthesis for 1 export objects.
+[Space1] DEBUG: [Diagnostics] Checking object: Cube.002 (type: MESH)
+[Space1] DEBUG: [Diagnostics]  Modifier: Solidify (type: SOLIDIFY)
+[Space1] DEBUG: [Diagnostics]  Modifier: Boolean (type: BOOLEAN)
+[Space1] DEBUG: [Diagnostics] Marker synthesis complete. 0 marker(s) created.
+[Space1] DEBUG: [InstanceOnElements] Synthesis result: 0 marker(s) created.
+[Space1] DEBUG: Ignoring unsupported FBX settings for this Blender version: anim_optimize_precision, apply_scalings, deformed_bones_action_invert, forward_axis, include_leaf_bones, there_can_be_only_one, up_axis, use_anim, use_anim_action_all, use_anim_optimize, use_animation, use_armature, use_bake_animation, use_batch_mode, use_constinv, use_custom_properties, use_default_deform, use_edge_split, use_envelop, use_material, use_mesh, use_rotated_shape_key_export, use_smooth_groups, use_smoothing
+[Space1] INFO: Beginning FBX export to: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Deck_02_Hab.fbx
+
+FBX export starting... 'C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Deck_02_Hab.fbx'
+export finished in 0.0373 sec.
+Warning: Mesh 'Cube.003' has polygons with more than 4 vertices, cannot compute/export tangent space for it
+[Space1] INFO: ✓ Export completed successfully
+[Space1] INFO: File size: 16.5 KB
+[Space1] DEBUG: Metadata persisted successfully
+[Space1] DEBUG: Metadata persisted to scene
+[Space1] INFO: === Export Complete ===
+Warning: filename: Filename 'Model_SmallCargoShuttle_Deck_02_Hab' does not match SPACECRAFT naming standard. Expected pattern similar to: Model_SmallCargoShuttle_Deck_Section
+Warning: File already exists and will be overwritten
+Info: Exported to: C:/Source/Unity/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Legacy/SmallCargoShuttle/Models/Model_SmallCargoShuttle_Deck_02_Hab.fbx
+00:12.750  operator         | Bulk export complete: 2 succeeded, 0 failed.
