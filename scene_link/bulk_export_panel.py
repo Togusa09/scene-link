@@ -3,6 +3,7 @@ Bulk Export Panel for SceneLink Publisher
 Provides a table-based UI for exporting multiple components at once.
 """
 
+import re
 import bpy
 from bpy.props import BoolProperty, StringProperty, CollectionProperty, PointerProperty, IntProperty, EnumProperty
 from bpy.types import PropertyGroup, Operator, Panel, UIList
@@ -27,6 +28,63 @@ def _resolve_scene_faction(scene):
         or scene.get(constants.CUSTOM_PROPS.get("family"), "")
         or ""
     )
+
+
+def _resolve_spacecraft_faction(scene, fallback_paths=None):
+    """Resolve faction for spacecraft exports with robust fallback behavior.
+
+    Resolution order:
+    1) Scene canonical/legacy faction metadata
+    2) Parse existing export paths for /Spacecraft/<Faction>/...
+    3) Default to LEGACY (keeps preview/path generation usable in older scenes)
+    """
+    faction = (_resolve_scene_faction(scene) or "").strip()
+    if faction:
+        return faction
+
+    paths = []
+    if fallback_paths:
+        paths.extend([p for p in fallback_paths if p])
+
+    scene_export_path = (scene.get(constants.CUSTOM_PROPS.get("export_path"), "") or "").strip()
+    if scene_export_path:
+        paths.append(scene_export_path)
+
+    pattern = re.compile(r"/Assets/_Game/Spacecraft/(?P<faction>[^/]+)/[^/]+/", re.IGNORECASE)
+    for raw_path in paths:
+        normalized = str(raw_path).replace("\\", "/")
+        match = pattern.search(normalized)
+        if match and match.group("faction"):
+            return match.group("faction")
+
+    logger.info("[BulkExport] No faction metadata found; defaulting faction to 'LEGACY' for spacecraft path preview.")
+    return "LEGACY"
+
+
+def _derive_ship_section(item_name, export_part_kind):
+    """Derive spacecraft section token for DECK/MODULE exports from collection name."""
+    ship_section = None
+    part_kind_upper = (export_part_kind or "").upper()
+    if part_kind_upper not in {"DECK", "MODULE"}:
+        return None
+
+    try:
+        from .operators import _extract_section_from_export_collection_name
+        ship_section = _extract_section_from_export_collection_name(item_name, part_kind_upper)
+    except Exception:
+        ship_section = None
+
+    # Fallback: handle generic EXP_* names (e.g., EXP_01_Cabin, EXP_Airlock_Main)
+    if not ship_section and (item_name or "").upper().startswith("EXP_"):
+        section_candidate = item_name[4:]
+        try:
+            from . import operators
+            token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(section_candidate))
+        except Exception:
+            token = section_candidate
+        ship_section = token or None
+
+    return ship_section
 
 # Data model for a single exportable item
 class SPACE1_BulkExportItem(PropertyGroup):
@@ -59,7 +117,8 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     # Resolve unity root using preferences helper
                     unity_root = preferences.get_unity_project_path(context)
                     asset_name = _resolve_scene_name(scene)
-                    faction = _resolve_scene_faction(scene)
+                    faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
+                    ship_section = _derive_ship_section(item.name, item.export_part_kind)
                     # Prefer expected filename for spacecraft
                     try:
                         expected_filename = validation.get_expected_filename(
@@ -67,6 +126,7 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                             faction=faction,
                             name=asset_name,
                             ship_part_kind=item.export_part_kind,
+                            ship_section=ship_section,
                         )
                     except Exception:
                         expected_filename = None
@@ -82,6 +142,7 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     faction=faction,
                     name=asset_name,
                     ship_part_kind=item.export_part_kind,
+                    ship_section=ship_section,
                     unity_project_root=unity_root,
                     filename=filename,
                 )
@@ -129,6 +190,13 @@ class SPACE1_PT_bulk_export_panel(Panel):
         try:
             row = layout.row(align=True)
             row.prop(scene, "space1_name", text="Name")
+
+            row = layout.row(align=True)
+            row.label(text="Faction")
+            row.menu(
+                "SPACE1_MT_faction",
+                text=constants.FACTIONS.get(_resolve_scene_faction(scene), "Select Faction..."),
+            )
         except Exception:
             # If the main UI hasn't registered the prop, ignore silently
             pass
@@ -211,33 +279,15 @@ class SPACE1_UL_bulk_export_items(UIList):
                     unity_root = preferences.get_unity_project_path(context) or ""
 
                     # Enhanced logging for section extraction and path generation
-                    ship_section = None
                     part_kind_upper = (item.export_part_kind or "").upper()
                     logger.debug(f"[BulkExport] Begin section extraction for item: name='{item.name}', part_kind='{part_kind_upper}'")
-                    if part_kind_upper in {"DECK", "MODULE"}:
-                        try:
-                            from .operators import _extract_section_from_export_collection_name
-                            ship_section = _extract_section_from_export_collection_name(item.name, part_kind_upper)
-                            logger.info(f"[BulkExport] Extracted section from collection name: '{item.name}' -> '{ship_section}'")
-                        except Exception as exc:
-                            logger.debug(f"[BulkExport] Section extraction error for '{item.name}': {exc}")
-                            ship_section = None
-                        # Fallback: handle generic EXP_* names (e.g., EXP_01_Cabin, EXP_Airlock_Main)
-                        if not ship_section and item.name.upper().startswith("EXP_"):
-                            section_candidate = item.name[4:]
-                            try:
-                                token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(section_candidate))
-                                logger.info(f"[BulkExport] Fallback section extraction: '{item.name}' -> '{token}'")
-                            except Exception as exc:
-                                logger.debug(f"[BulkExport] Fallback token extraction failed for '{item.name}': {exc}")
-                                token = section_candidate
-                            ship_section = token or None
+                    ship_section = _derive_ship_section(item.name, item.export_part_kind)
                     logger.debug(f"[BulkExport] Final ship_section for '{item.name}': '{ship_section}'")
 
                     try:
                         expected_filename = validation.get_expected_filename(
                             asset_type="SPACECRAFT",
-                            faction=_resolve_scene_faction(scene),
+                            faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
                             name=_resolve_scene_name(scene),
                             ship_part_kind=item.export_part_kind,
                             ship_section=ship_section,
@@ -258,7 +308,7 @@ class SPACE1_UL_bulk_export_items(UIList):
                     logger.info(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
                     preview, is_valid = path_utils.generate_export_path(
                         asset_type="SPACECRAFT",
-                        faction=_resolve_scene_faction(scene),
+                        faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
                         name=_resolve_scene_name(scene),
                         ship_part_kind=item.export_part_kind,
                         ship_section=ship_section,
@@ -356,32 +406,14 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
             item.export_part_kind = part or "OTHER"
 
             # --- Extract section name for DECK/MODULE, matching UI/preview logic ---
-            ship_section = None
             part_kind_upper = (item.export_part_kind or "").upper()
             logger.debug(f"[BulkExport] (Refresh) Begin section extraction for item: name='{item.name}', part_kind='{part_kind_upper}'")
-            if part_kind_upper in {"DECK", "MODULE"}:
-                try:
-                    from .operators import _extract_section_from_export_collection_name
-                    ship_section = _extract_section_from_export_collection_name(item.name, part_kind_upper)
-                    logger.info(f"[BulkExport] (Refresh) Extracted section from collection name: '{item.name}' -> '{ship_section}'")
-                except Exception as exc:
-                    logger.debug(f"[BulkExport] (Refresh) Section extraction error for '{item.name}': {exc}")
-                    ship_section = None
-                # Fallback: handle generic EXP_* names (e.g., EXP_01_Cabin, EXP_Airlock_Main)
-                if not ship_section and item.name.upper().startswith("EXP_"):
-                    section_candidate = item.name[4:]
-                    try:
-                        token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(section_candidate))
-                        logger.info(f"[BulkExport] (Refresh) Fallback section extraction: '{item.name}' -> '{token}'")
-                    except Exception as exc:
-                        logger.debug(f"[BulkExport] (Refresh) Fallback token extraction failed for '{item.name}': {exc}")
-                        token = section_candidate
-                    ship_section = token or None
+            ship_section = _derive_ship_section(item.name, item.export_part_kind)
             logger.debug(f"[BulkExport] (Refresh) Final ship_section for '{item.name}': '{ship_section}'")
 
             # Always regenerate export path using path_utils (best-effort)
             asset_name = _resolve_scene_name(scene)
-            faction = _resolve_scene_faction(scene)
+            faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
             try:
                 from . import preferences
                 unity_root = preferences.get_unity_project_path(context)
@@ -495,7 +527,8 @@ class SPACE1_OT_perform_bulk_export(Operator):
             except Exception:
                 token = item.name
             if item.export_part_kind and item.export_part_kind.upper() in {"DECK", "MODULE"}:
-                scene[constants.CUSTOM_PROPS["ship_section"]] = token or ""
+                ship_section = _derive_ship_section(item.name, item.export_part_kind)
+                scene[constants.CUSTOM_PROPS["ship_section"]] = ship_section or ""
             else:
                 # Clear section for non-spacecraft or non-sectioned assets to avoid incorrect lookups
                 if constants.CUSTOM_PROPS["ship_section"] in scene:
@@ -515,11 +548,13 @@ class SPACE1_OT_perform_bulk_export(Operator):
                 # Prefer expected filename (matching single-export behavior)
                 try:
                     from . import validation
+                    ship_section = _derive_ship_section(item.name, item.export_part_kind)
                     expected_filename = validation.get_expected_filename(
                         asset_type="SPACECRAFT",
-                        faction=_resolve_scene_faction(scene),
+                        faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
                         name=_resolve_scene_name(scene),
                         ship_part_kind=item.export_part_kind,
+                        ship_section=ship_section,
                     )
                 except Exception:
                     expected_filename = None
@@ -532,9 +567,10 @@ class SPACE1_OT_perform_bulk_export(Operator):
 
                 export_path, is_valid = path_utils.generate_export_path(
                     asset_type="SPACECRAFT",
-                    faction=_resolve_scene_faction(scene),
+                    faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
                     name=_resolve_scene_name(scene),
                     ship_part_kind=item.export_part_kind,
+                    ship_section=ship_section,
                     unity_project_root=unity_root,
                     filename=filename,
                 )

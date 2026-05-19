@@ -147,7 +147,7 @@ def generate_export_path(
             return ("", False)
 
         faction_name = constants.FACTIONS.get(faction, faction)
-        folder = f"{unity_project_root}/Assets/_Game/Spacecraft/Factions/{faction_name}/{name}/Models"
+        folder = f"{unity_project_root}/Assets/_Game/Spacecraft/{faction_name}/{name}/Models"
     elif asset_type in constants.SPLICING_ASSET_TYPES:
         # Splicing asset: requires Faction and Role
         if not faction or not role:

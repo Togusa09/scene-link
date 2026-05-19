@@ -50,7 +50,7 @@ class TestPathGeneration(unittest.TestCase):
         self.assertTrue(is_valid)
         self.assertEqual(
             path,
-            "/home/user/Space1/Unity-Project/Assets/_Game/Spacecraft/Factions/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+            "/home/user/Space1/Unity-Project/Assets/_Game/Spacecraft/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
         )
 
     def test_spacecraft_missing_name_fails(self):
