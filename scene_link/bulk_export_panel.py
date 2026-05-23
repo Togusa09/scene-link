@@ -239,12 +239,20 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         # Bulk action buttons
         sel_row = layout.row(align=True)
-        sel_row.operator("space1.perform_bulk_export", text="Export All Included", icon="EXPORT")
+        sel_row.prop(bulk_export, "filter_by_visible", text="Filter Export Set by Visible")
+
+        action_row = layout.row(align=True)
+        action_row.operator("space1.perform_bulk_export", text="Export All Included", icon="EXPORT")
 
 # Property group to hold the collection of export items
 class SPACE1_BulkExportCollection(PropertyGroup):
     items: CollectionProperty(type=SPACE1_BulkExportItem)
     index: IntProperty(name="index", default=0)
+    filter_by_visible: BoolProperty(
+        name="Filter Export Set by Visible",
+        description="Only include objects visible in the viewport when exporting each component",
+        default=True,
+    )
 
 
 class SPACE1_UL_bulk_export_items(UIList):
@@ -585,7 +593,7 @@ class SPACE1_OT_perform_bulk_export(Operator):
 
             # Call the single-item export operator
             try:
-                result = bpy.ops.space1.export_to_unity(filepath=export_path, use_visible=True)
+                result = bpy.ops.space1.export_to_unity(filepath=export_path, use_visible=bulk_export.filter_by_visible)
                 if 'FINISHED' in result:
                     exported += 1
                 else:
