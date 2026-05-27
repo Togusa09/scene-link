@@ -198,6 +198,10 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row = layout.row()
             row.label(text="Role:")
             row.menu("SPACE1_MT_role", text=constants.ROLES.get(metadata.get("role"), "Select Role..."))
+
+            if current_asset_type == "SPLICING_CONNECTOR":
+                info_row = layout.row()
+                info_row.label(text="Splicing Connector export/scaffold workflows are handled in SceneLink Bulk Export.", icon="INFO")
         elif current_asset_type == "SPACECRAFT":
             layout.separator()
             layout.label(text="Spacecraft Export Routing", icon="INFO")
@@ -227,7 +231,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         
         layout.separator()
         
-        if current_asset_type != "SPACECRAFT":
+        if current_asset_type not in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
             # Export Options
             layout.label(text="Export Options:", icon="SETTINGS")
 
@@ -236,7 +240,10 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
         else:
             info_row = layout.row()
-            info_row.label(text="Spacecraft export set is driven by 90_Export collection membership in bulk export.", icon="INFO")
+            if current_asset_type == "SPACECRAFT":
+                info_row.label(text="Spacecraft export set is driven by 90_Export collection membership in bulk export.", icon="INFO")
+            else:
+                info_row.label(text="Splicing Connector bulk export creates separate plug/socket files per connector unit.", icon="INFO")
         
         layout.separator()
         
@@ -289,60 +296,19 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         else:
             box.label(text="✓ Path is valid", icon="CHECKMARK")
 
-        if current_asset_type == "SPACECRAFT":
-            layout.separator()
-            header = layout.row(align=True)
-            header.prop(
-                scene,
-                "space1_show_spacecraft_scaffold",
-                text="Scaffold New Shuttle",
-                icon="TRIA_DOWN" if scene.space1_show_spacecraft_scaffold else "TRIA_RIGHT",
-                emboss=False,
-            )
-
-            if scene.space1_show_spacecraft_scaffold:
-                scaffold_box = layout.box()
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_ship_name", text="Ship Name")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_deck_count", text="Deck Count")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_deck_names", text="Deck Names")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_include_splicing_markers", text="Include Splicing Markers")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_seed_exports", text="Seed Export Collections")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
-
-                op = scaffold_box.operator(
-                    "space1.create_spacecraft_template",
-                    text="Create Spacecraft Template",
-                    icon="OUTLINER_COLLECTION",
-                )
-                op.ship_name = scene.space1_template_ship_name
-                op.deck_count = scene.space1_template_deck_count
-                op.deck_names_csv = scene.space1_template_deck_names
-                op.include_splicing_markers = scene.space1_template_include_splicing_markers
-                op.seed_exports = scene.space1_template_seed_exports
-                op.create_blockout_example = scene.space1_template_create_blockout
-        
         layout.separator()
         
         # Export Button (prominent)
         row = layout.row(align=True)
         row.scale_y = 1.5
-        if current_asset_type == "SPACECRAFT":
+        if current_asset_type in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
             row.enabled = False
             row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
             note_row = layout.row()
-            note_row.label(text="Spacecraft export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
+            if current_asset_type == "SPACECRAFT":
+                note_row.label(text="Spacecraft export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
+            else:
+                note_row.label(text="Splicing Connector export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
         else:
             row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
 

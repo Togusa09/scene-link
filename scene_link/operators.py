@@ -1485,6 +1485,71 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+class SPACE1_OT_create_connector_template(bpy.types.Operator):
+    """Create split splicing connector scaffold units under 90_Export."""
+    bl_idname = "space1.create_connector_template"
+    bl_label = "Create Connector Template"
+    bl_options = {"REGISTER", "UNDO"}
+
+    base_name: bpy.props.StringProperty(
+        name="Unit Base Name",
+        description="Base collection name used for connector units",
+        default="Connector",
+    )
+    unit_count: bpy.props.IntProperty(
+        name="Unit Count",
+        description="Number of connector units to scaffold",
+        default=1,
+        min=1,
+        max=50,
+    )
+
+    def execute(self, context):
+        scene = context.scene
+        token = (self.base_name or "Connector").strip().replace(" ", "_")
+        if not token:
+            token = "Connector"
+
+        export_root = _find_collection_recursive(scene.collection, "90_Export")
+        if export_root is None:
+            export_root = bpy.data.collections.get("90_Export")
+            if export_root is None:
+                export_root = bpy.data.collections.new("90_Export")
+            if export_root not in scene.collection.children[:]:
+                scene.collection.children.link(export_root)
+
+        created = 0
+        for index in range(1, int(self.unit_count) + 1):
+            unit_name = f"{token}_{index:02d}" if self.unit_count > 1 else token
+            unit_collection = _find_collection_recursive(export_root, unit_name)
+            if unit_collection is None:
+                unit_collection = bpy.data.collections.new(unit_name)
+                export_root.children.link(unit_collection)
+                created += 1
+
+            plug_collection = _find_collection_recursive(unit_collection, "EXP_Plug")
+            if plug_collection is None:
+                plug_collection = bpy.data.collections.new("EXP_Plug")
+                unit_collection.children.link(plug_collection)
+
+            socket_collection = _find_collection_recursive(unit_collection, "EXP_Socket")
+            if socket_collection is None:
+                socket_collection = bpy.data.collections.new("EXP_Socket")
+                unit_collection.children.link(socket_collection)
+
+        scene[constants.CUSTOM_PROPS["asset_type"]] = "SPLICING_CONNECTOR"
+        scene[constants.CUSTOM_PROPS["template_connector_base_name"]] = token
+        scene[constants.CUSTOM_PROPS["template_connector_count"]] = int(self.unit_count)
+
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Export path refresh skipped after connector template creation: {exc}")
+
+        self.report({"INFO"}, f"Connector scaffold ready: {int(self.unit_count)} unit(s), {created} new parent collection(s)")
+        return {"FINISHED"}
+
+
 def persist_metadata(
     scene: bpy.types.Scene,
     asset_type: str,
@@ -1570,12 +1635,14 @@ def register():
     bpy.utils.register_class(SPACE1_OT_export_to_unity)
     bpy.utils.register_class(SPACE1_OT_update_export_path)
     bpy.utils.register_class(SPACE1_OT_create_spacecraft_template)
+    bpy.utils.register_class(SPACE1_OT_create_connector_template)
     logger.debug("Operators registered")
 
 
 def unregister():
     """Unregister operator classes"""
     logger.debug("Unregistering operators...")
+    bpy.utils.unregister_class(SPACE1_OT_create_connector_template)
     bpy.utils.unregister_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.unregister_class(SPACE1_OT_update_export_path)
     bpy.utils.unregister_class(SPACE1_OT_export_to_unity)

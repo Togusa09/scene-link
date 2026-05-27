@@ -7,6 +7,7 @@ Defines asset types, factions, roles, and FBX export settings.
 ASSET_TYPES = {
     "GENERAL": "General Model",
     "SPACECRAFT": "Spacecraft",
+    "SPLICING_CONNECTOR": "Splicing Connector",
     "PLUG": "Plug (Splicing)",
     "SOCKET": "Socket (Splicing)",
     "CONTROL": "Control (Splicing)",
@@ -49,7 +50,7 @@ CORP_STANDARDS = {
 }
 
 # Asset types that are splicing-aware (require Faction/Role selection)
-SPLICING_ASSET_TYPES = {"PLUG", "SOCKET", "CONTROL"}
+SPLICING_ASSET_TYPES = {"SPLICING_CONNECTOR", "PLUG", "SOCKET", "CONTROL"}
 
 # All typed exports that require Name + Faction metadata
 TYPED_ASSET_TYPES = SPLICING_ASSET_TYPES | {"SPACECRAFT"}
@@ -145,6 +146,8 @@ CUSTOM_PROPS = {
     "template_include_splicing_markers": "space1_template_include_splicing_markers",
     "template_seed_exports": "space1_template_seed_exports",
     "template_create_blockout": "space1_template_create_blockout",
+    "template_connector_base_name": "space1_template_connector_base_name",
+    "template_connector_count": "space1_template_connector_count",
     "export_path": "space1_export_path",
     "limit_visible": "space1_limit_visible",
     "plugin_version": "space1_plugin_version",

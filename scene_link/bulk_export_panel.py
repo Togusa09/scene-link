@@ -12,6 +12,9 @@ logger = logging_utils.get_logger("Space1")
 from . import constants
 
 
+SUPPORTED_BULK_ASSET_TYPES = {"SPACECRAFT", "SPLICING_CONNECTOR"}
+
+
 def _resolve_scene_name(scene):
     """Return canonical asset name with legacy fallback."""
     return (
@@ -28,6 +31,16 @@ def _resolve_scene_faction(scene):
         or scene.get(constants.CUSTOM_PROPS.get("family"), "")
         or ""
     )
+
+
+def _resolve_scene_role(scene):
+    """Return role metadata from scene custom properties."""
+    return (scene.get(constants.CUSTOM_PROPS.get("role"), "") or "").strip()
+
+
+def _resolve_scene_standard(scene):
+    """Return standard metadata from scene custom properties."""
+    return (scene.get(constants.CUSTOM_PROPS.get("standard"), "") or "").strip()
 
 
 def _resolve_spacecraft_faction(scene, fallback_paths=None):
@@ -86,6 +99,52 @@ def _derive_ship_section(item_name, export_part_kind):
 
     return ship_section
 
+
+def _export_collection_to_fbx(context, collection, filepath, use_visible=False):
+    """Export one collection subtree to FBX using temporary selected-object export."""
+    from . import operators
+
+    if collection is None:
+        return False, "Target collection not found"
+
+    export_objects = operators._collect_collection_objects(
+        context,
+        collection,
+        include_hidden=not bool(use_visible),
+    )
+    if not export_objects:
+        return False, f"No exportable objects in collection '{collection.name}'"
+
+    fbx_settings = constants.FBX_EXPORT_SETTINGS.copy()
+    fbx_settings["filepath"] = filepath
+
+    try:
+        valid_props = {prop.identifier for prop in bpy.ops.export_scene.fbx.get_rna_type().properties}
+    except Exception:
+        valid_props = set(fbx_settings.keys())
+
+    if "use_selected" in valid_props:
+        fbx_settings["use_selected"] = True
+    if "use_active_collection" in valid_props:
+        fbx_settings["use_active_collection"] = False
+    if "use_visible" in valid_props:
+        fbx_settings["use_visible"] = bool(use_visible)
+
+    fbx_settings = {k: v for k, v in fbx_settings.items() if k in valid_props}
+    fbx_settings["filepath"] = filepath
+
+    selection_state = operators._capture_selection_state(context)
+    try:
+        selected_count = operators._select_export_objects(context, export_objects)
+        if selected_count <= 0:
+            return False, "Could not select export objects"
+        bpy.ops.export_scene.fbx(**fbx_settings)
+        return True, ""
+    except RuntimeError as exc:
+        return False, str(exc)
+    finally:
+        operators._restore_selection_state(context, selection_state)
+
 # Data model for a single exportable item
 class SPACE1_BulkExportItem(PropertyGroup):
     include: BoolProperty(name="Include", default=True)
@@ -97,6 +156,8 @@ class SPACE1_BulkExportItem(PropertyGroup):
         default="OTHER",
     )
     export_path: StringProperty(name="Export Path")
+    plug_collection: StringProperty(name="Plug Collection", default="")
+    socket_collection: StringProperty(name="Socket Collection", default="")
     # Add more per-item settings as needed
 
 # Operator to edit per-item settings (placeholder)
@@ -187,6 +248,8 @@ class SPACE1_PT_bulk_export_panel(Panel):
         bulk_export = scene.space1_bulk_export
         current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
         is_spacecraft = current_asset_type == "SPACECRAFT"
+        is_connector = current_asset_type == "SPLICING_CONNECTOR"
+        is_supported_bulk_type = current_asset_type in SUPPORTED_BULK_ASSET_TYPES
 
         layout.label(text="Bulk Export Components", icon="EXPORT")
 
@@ -195,10 +258,10 @@ class SPACE1_PT_bulk_export_panel(Panel):
         row.label(text="Asset Type")
         row.menu("SPACE1_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
 
-        if not is_spacecraft:
+        if not is_supported_bulk_type:
             info = layout.box()
-            info.label(text="Bulk export currently supports Spacecraft only.", icon="INFO")
-            info.label(text="Set Asset Type to Spacecraft to enable list refresh/export actions.", icon="BLANK1")
+            info.label(text="Bulk export currently supports Spacecraft and Splicing Connector.", icon="INFO")
+            info.label(text="Set Asset Type to a supported value to enable list refresh/export actions.", icon="BLANK1")
 
         # Expose ship name here for bulk spacecraft exports
         try:
@@ -228,12 +291,65 @@ class SPACE1_PT_bulk_export_panel(Panel):
             diag_row.label(text="Unity Root: (not configured)")
         diag_row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
+        scaffold = layout.box()
+        scaffold.label(text="Scaffolding", icon="OUTLINER_COLLECTION")
+        if is_spacecraft:
+            row = scaffold.row()
+            row.prop(scene, "space1_template_ship_name", text="Ship Name")
+
+            row = scaffold.row()
+            row.prop(scene, "space1_template_deck_count", text="Deck Count")
+
+            row = scaffold.row()
+            row.prop(scene, "space1_template_deck_names", text="Deck Names")
+
+            row = scaffold.row()
+            row.prop(scene, "space1_template_include_splicing_markers", text="Include Splicing Markers")
+
+            row = scaffold.row()
+            row.prop(scene, "space1_template_seed_exports", text="Seed Export Collections")
+
+            row = scaffold.row()
+            row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
+
+            op = scaffold.operator(
+                "space1.create_spacecraft_template",
+                text="Create Spacecraft Template",
+                icon="OUTLINER_COLLECTION",
+            )
+            op.ship_name = scene.space1_template_ship_name
+            op.deck_count = scene.space1_template_deck_count
+            op.deck_names_csv = scene.space1_template_deck_names
+            op.include_splicing_markers = scene.space1_template_include_splicing_markers
+            op.seed_exports = scene.space1_template_seed_exports
+            op.create_blockout_example = scene.space1_template_create_blockout
+        elif is_connector:
+            row = scaffold.row()
+            row.prop(scene, "space1_connector_template_base_name", text="Unit Base Name")
+
+            row = scaffold.row()
+            row.prop(scene, "space1_connector_template_count", text="Unit Count")
+
+            scaffold.label(text="Creates ConnectorUnit/EXP_Plug + EXP_Socket structure under 90_Export.", icon="INFO")
+            scaffold.label(text="Each connector unit exports as two files (plug + socket).", icon="BLANK1")
+
+            op = scaffold.operator(
+                "space1.create_connector_template",
+                text="Create Connector Template",
+                icon="OUTLINER_COLLECTION",
+            )
+            op.base_name = scene.space1_connector_template_base_name
+            op.unit_count = scene.space1_connector_template_count
+        else:
+            scaffold.enabled = False
+            scaffold.label(text="Scaffolding is available for Spacecraft and Splicing Connector.", icon="INFO")
+
         row = layout.row()
-        row.enabled = is_spacecraft
+        row.enabled = is_supported_bulk_type
         row.operator("space1.refresh_bulk_export_list", text="Refresh List", icon="FILE_REFRESH")
 
         box = layout.box()
-        box.enabled = is_spacecraft
+        box.enabled = is_supported_bulk_type
         # Header to match columns drawn by the UIList
         header = box.row(align=True)
         header.label(text="Include")
@@ -255,11 +371,11 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         # Bulk action buttons
         sel_row = layout.row(align=True)
-        sel_row.enabled = is_spacecraft
+        sel_row.enabled = is_supported_bulk_type
         sel_row.prop(bulk_export, "filter_by_visible", text="Filter Export Set by Visible")
 
         action_row = layout.row(align=True)
-        action_row.enabled = is_spacecraft
+        action_row.enabled = is_supported_bulk_type
         action_row.operator("space1.perform_bulk_export", text="Export All Included", icon="EXPORT")
 
 # Property group to hold the collection of export items
@@ -363,12 +479,12 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
     bl_label = "Refresh Bulk Export List"
     def execute(self, context):
         import bpy
-        from . import operators, constants, path_utils
+        from . import operators, constants, path_utils, validation, preferences
 
         scene = context.scene
         current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
-        if current_asset_type != "SPACECRAFT":
-            self.report({'WARNING'}, "Bulk list refresh is available only when Asset Type is Spacecraft.")
+        if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
+            self.report({'WARNING'}, "Bulk list refresh is available only for Spacecraft or Splicing Connector.")
             return {'CANCELLED'}
 
         bulk_export = scene.space1_bulk_export
@@ -381,6 +497,70 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
         if not export_root:
             self.report({'WARNING'}, "No 90_Export collection found in scene.")
             return {'CANCELLED'}
+
+        if current_asset_type == "SPLICING_CONNECTOR":
+            unity_root = preferences.get_unity_project_path(context)
+            faction = (_resolve_scene_faction(scene) or "").strip()
+            role = _resolve_scene_role(scene)
+            standard = _resolve_scene_standard(scene)
+            name = _resolve_scene_name(scene)
+
+            count = 0
+            missing_targets = 0
+            for unit in export_root.children:
+                plug_collection = None
+                socket_collection = None
+                for child in unit.children:
+                    child_name = (child.name or "").strip().upper()
+                    if child_name == "EXP_PLUG":
+                        plug_collection = child
+                    elif child_name == "EXP_SOCKET":
+                        socket_collection = child
+
+                if plug_collection is None and socket_collection is None:
+                    continue
+
+                item = bulk_export.items.add()
+                item.name = unit.name
+                item.export_part_kind = "OTHER"
+                item.plug_collection = plug_collection.name if plug_collection else ""
+                item.socket_collection = socket_collection.name if socket_collection else ""
+
+                if plug_collection is None or socket_collection is None:
+                    missing_targets += 1
+
+                try:
+                    expected_filename = validation.get_expected_filename(
+                        asset_type="PLUG",
+                        faction=faction,
+                        role=role,
+                        standard=standard,
+                        name=name,
+                    )
+                    preview_path, is_valid = path_utils.generate_export_path(
+                        asset_type="PLUG",
+                        faction=faction,
+                        role=role,
+                        standard=standard,
+                        name=name,
+                        unity_project_root=unity_root,
+                        filename=expected_filename,
+                    )
+                    item.export_path = preview_path if is_valid else ""
+                except Exception:
+                    item.export_path = ""
+
+                count += 1
+
+            if count == 0:
+                self.report({'WARNING'}, "No connector units found under 90_Export. Expected unit collections containing EXP_Plug/EXP_Socket.")
+                return {'CANCELLED'}
+
+            if missing_targets:
+                self.report({'WARNING'}, f"Bulk connector list refreshed: {count} units ({missing_targets} missing plug/socket branch).")
+            else:
+                self.report({'INFO'}, f"Bulk connector list refreshed: {count} units found.")
+            return {'FINISHED'}
 
 
 
@@ -520,12 +700,12 @@ class SPACE1_OT_perform_bulk_export(Operator):
     bl_label = "Perform Bulk Export"
     def execute(self, context):
         import bpy
-        from . import operators, constants, path_utils
+        from . import operators, constants, path_utils, validation, preferences
 
         scene = context.scene
         current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
-        if current_asset_type != "SPACECRAFT":
-            self.report({'WARNING'}, "Bulk export is available only when Asset Type is Spacecraft.")
+        if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
+            self.report({'WARNING'}, "Bulk export is available only for Spacecraft or Splicing Connector.")
             return {'CANCELLED'}
 
         bulk_export = scene.space1_bulk_export
@@ -534,6 +714,95 @@ class SPACE1_OT_perform_bulk_export(Operator):
         if not included:
             self.report({'WARNING'}, "No items selected for export.")
             return {'CANCELLED'}
+
+        if current_asset_type == "SPLICING_CONNECTOR":
+            export_root = operators._find_collection_recursive(scene.collection, "90_Export")
+            if export_root is None:
+                self.report({'ERROR'}, "Collection 90_Export not found in scene.")
+                return {'CANCELLED'}
+
+            unity_root = preferences.get_unity_project_path(context)
+            faction = (_resolve_scene_faction(scene) or "").strip()
+            role = _resolve_scene_role(scene)
+            standard = _resolve_scene_standard(scene)
+            name = _resolve_scene_name(scene)
+
+            if not faction or not role:
+                self.report({'ERROR'}, "Connector export requires Faction and Role metadata.")
+                return {'CANCELLED'}
+
+            original_asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "")
+            original_export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
+
+            exported = 0
+            failed = 0
+            warnings = 0
+
+            try:
+                for item in included:
+                    unit_collection = operators._find_collection_recursive(export_root, item.name)
+                    if unit_collection is None:
+                        self.report({'WARNING'}, f"Skipping '{item.name}': connector unit collection not found")
+                        failed += 1
+                        continue
+
+                    targets = (
+                        ("PLUG", item.plug_collection),
+                        ("SOCKET", item.socket_collection),
+                    )
+
+                    for pass_asset_type, target_name in targets:
+                        if not target_name:
+                            self.report({'WARNING'}, f"Skipping '{item.name}' {pass_asset_type}: missing branch")
+                            warnings += 1
+                            continue
+
+                        target_collection = operators._find_collection_recursive(unit_collection, target_name)
+                        if target_collection is None:
+                            self.report({'WARNING'}, f"Skipping '{item.name}' {pass_asset_type}: branch '{target_name}' missing")
+                            warnings += 1
+                            continue
+
+                        expected_filename = validation.get_expected_filename(
+                            asset_type=pass_asset_type,
+                            faction=faction,
+                            role=role,
+                            standard=standard,
+                            name=name,
+                        )
+                        export_path, is_valid = path_utils.generate_export_path(
+                            asset_type=pass_asset_type,
+                            faction=faction,
+                            role=role,
+                            standard=standard,
+                            name=name,
+                            unity_project_root=unity_root,
+                            filename=expected_filename,
+                        )
+                        if not is_valid:
+                            self.report({'WARNING'}, f"Skipping '{item.name}' {pass_asset_type}: could not generate export path")
+                            failed += 1
+                            continue
+
+                        scene[constants.CUSTOM_PROPS["asset_type"]] = pass_asset_type
+                        scene[constants.CUSTOM_PROPS["export_path"]] = export_path
+                        ok, err = _export_collection_to_fbx(
+                            context,
+                            target_collection,
+                            export_path,
+                            use_visible=bulk_export.filter_by_visible,
+                        )
+                        if ok:
+                            exported += 1
+                        else:
+                            self.report({'WARNING'}, f"Failed '{item.name}' {pass_asset_type}: {err}")
+                            failed += 1
+            finally:
+                scene[constants.CUSTOM_PROPS["asset_type"]] = original_asset_type
+                scene[constants.CUSTOM_PROPS["export_path"]] = original_export_path
+
+            self.report({'INFO'}, f"Connector bulk export complete: {exported} pass(es) succeeded, {failed} failed, {warnings} skipped.")
+            return {'FINISHED'}
 
         orig_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
         orig_export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
@@ -653,6 +922,18 @@ def register():
     bpy.utils.register_class(SPACE1_OT_perform_bulk_export)
     bpy.utils.register_class(SPACE1_PT_bulk_export_panel)
     bpy.types.Scene.space1_bulk_export = PointerProperty(type=SPACE1_BulkExportCollection)
+    bpy.types.Scene.space1_connector_template_base_name = StringProperty(
+        name="Connector Unit Base Name",
+        description="Base name used when scaffolding connector unit collections",
+        default="Connector",
+    )
+    bpy.types.Scene.space1_connector_template_count = IntProperty(
+        name="Connector Unit Count",
+        description="Number of connector units to scaffold",
+        default=1,
+        min=1,
+        max=50,
+    )
 
 def unregister():
     bpy.utils.unregister_class(SPACE1_BulkExportItem)
@@ -662,4 +943,8 @@ def unregister():
     bpy.utils.unregister_class(SPACE1_OT_refresh_bulk_export_list)
     bpy.utils.unregister_class(SPACE1_OT_perform_bulk_export)
     bpy.utils.unregister_class(SPACE1_PT_bulk_export_panel)
+    if hasattr(bpy.types.Scene, "space1_connector_template_base_name"):
+        del bpy.types.Scene.space1_connector_template_base_name
+    if hasattr(bpy.types.Scene, "space1_connector_template_count"):
+        del bpy.types.Scene.space1_connector_template_count
     del bpy.types.Scene.space1_bulk_export
