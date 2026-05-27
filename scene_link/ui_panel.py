@@ -166,13 +166,20 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         if current_asset_type in constants.TYPED_ASSET_TYPES:
             layout.separator()
             layout.label(text="Asset Metadata:", icon="PROPERTIES")
+            is_spacecraft = current_asset_type == "SPACECRAFT"
 
             row = layout.row()
+            row.enabled = not is_spacecraft
             row.prop(scene, "space1_name", text="Name")
 
             row = layout.row()
+            row.enabled = not is_spacecraft
             row.label(text="Faction:")
             row.menu("SPACE1_MT_faction", text=constants.FACTIONS.get(metadata.get("faction"), "Select Faction..."))
+
+            if is_spacecraft:
+                info_row = layout.row()
+                info_row.label(text="Spacecraft metadata is shown read-only here. Use SceneLink Bulk Export to edit/export.", icon="INFO")
 
         # Type-specific configuration
         if current_asset_type in constants.SPLICING_ASSET_TYPES:
@@ -193,46 +200,9 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row.menu("SPACE1_MT_role", text=constants.ROLES.get(metadata.get("role"), "Select Role..."))
         elif current_asset_type == "SPACECRAFT":
             layout.separator()
-            layout.label(text="Spacecraft Configuration:", icon="OUTLINER_COLLECTION")
-
+            layout.label(text="Spacecraft Export Routing", icon="INFO")
             row = layout.row()
-            row.label(text="Export Part Kind:")
-            row.menu(
-                "SPACE1_MT_ship_part_kind",
-                text=constants.SPACECRAFT_PART_KINDS.get(metadata.get("ship_part_kind"), "Select Export Part Kind..."),
-            )
-
-            ship_part_kind = metadata.get("ship_part_kind")
-            section_info = operators.discover_ship_sections(scene, ship_part_kind)
-            section_candidates = section_info.get("sections", [])
-            section_source = section_info.get("source")
-
-            if section_candidates:
-                row = layout.row()
-                row.label(text="Suggested Section:")
-                row.menu(
-                    "SPACE1_MT_ship_section",
-                    text=metadata.get("ship_section") or "Select Suggested Section...",
-                )
-
-                row = layout.row()
-                row.prop(scene, "space1_ship_section", text="Manual Override")
-
-                source_label = ""
-                if section_source == "EXP":
-                    source_label = "Suggestions sourced from 90_Export grouped EXP collections (preferred: EXP_<Type>/EXP_<Section>)."
-                elif section_source == "TEMPLATE":
-                    source_label = "Suggestions sourced from top-level deck/module authoring collections."
-                if source_label:
-                    info_row = layout.row()
-                    info_row.label(text=source_label, icon="INFO")
-            else:
-                row = layout.row()
-                row.prop(scene, "space1_ship_section", text="Section")
-
-                if ship_part_kind in {"DECK", "MODULE"}:
-                    info_row = layout.row()
-                    info_row.label(text="No section suggestions found. Enter section manually.", icon="INFO")
+            row.label(text="Use SceneLink Bulk Export for Spacecraft refresh/export actions.", icon="BLANK1")
         
         layout.separator()
         
@@ -257,16 +227,16 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         
         layout.separator()
         
-        # Export Options
-        layout.label(text="Export Options:", icon="SETTINGS")
-        
-        limit_visible = metadata.get("limit_visible", True)
-        row = layout.row()
-        row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
+        if current_asset_type != "SPACECRAFT":
+            # Export Options
+            layout.label(text="Export Options:", icon="SETTINGS")
 
-        if current_asset_type == "SPACECRAFT":
+            limit_visible = metadata.get("limit_visible", True)
+            row = layout.row()
+            row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
+        else:
             info_row = layout.row()
-            info_row.label(text="SPACECRAFT export set is driven by 90_Export grouped EXP collection membership.", icon="INFO")
+            info_row.label(text="Spacecraft export set is driven by 90_Export collection membership in bulk export.", icon="INFO")
         
         layout.separator()
         
@@ -368,7 +338,13 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         # Export Button (prominent)
         row = layout.row(align=True)
         row.scale_y = 1.5
-        row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
+        if current_asset_type == "SPACECRAFT":
+            row.enabled = False
+            row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
+            note_row = layout.row()
+            note_row.label(text="Spacecraft export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
+        else:
+            row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
 
 
 class SPACE1_MT_asset_type(bpy.types.Menu):

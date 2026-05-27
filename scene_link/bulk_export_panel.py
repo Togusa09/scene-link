@@ -185,7 +185,21 @@ class SPACE1_PT_bulk_export_panel(Panel):
         layout = self.layout
         scene = context.scene
         bulk_export = scene.space1_bulk_export
+        current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
+        is_spacecraft = current_asset_type == "SPACECRAFT"
+
         layout.label(text="Bulk Export Components", icon="EXPORT")
+
+        # Asset type selector is shared with the single export panel metadata.
+        row = layout.row()
+        row.label(text="Asset Type")
+        row.menu("SPACE1_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
+
+        if not is_spacecraft:
+            info = layout.box()
+            info.label(text="Bulk export currently supports Spacecraft only.", icon="INFO")
+            info.label(text="Set Asset Type to Spacecraft to enable list refresh/export actions.", icon="BLANK1")
+
         # Expose ship name here for bulk spacecraft exports
         try:
             row = layout.row(align=True)
@@ -215,9 +229,11 @@ class SPACE1_PT_bulk_export_panel(Panel):
         diag_row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
         row = layout.row()
+        row.enabled = is_spacecraft
         row.operator("space1.refresh_bulk_export_list", text="Refresh List", icon="FILE_REFRESH")
 
         box = layout.box()
+        box.enabled = is_spacecraft
         # Header to match columns drawn by the UIList
         header = box.row(align=True)
         header.label(text="Include")
@@ -239,9 +255,11 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         # Bulk action buttons
         sel_row = layout.row(align=True)
+        sel_row.enabled = is_spacecraft
         sel_row.prop(bulk_export, "filter_by_visible", text="Filter Export Set by Visible")
 
         action_row = layout.row(align=True)
+        action_row.enabled = is_spacecraft
         action_row.operator("space1.perform_bulk_export", text="Export All Included", icon="EXPORT")
 
 # Property group to hold the collection of export items
@@ -251,7 +269,7 @@ class SPACE1_BulkExportCollection(PropertyGroup):
     filter_by_visible: BoolProperty(
         name="Filter Export Set by Visible",
         description="Only include objects visible in the viewport when exporting each component",
-        default=True,
+        default=False,
     )
 
 
@@ -346,13 +364,13 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
     def execute(self, context):
         import bpy
         from . import operators, constants, path_utils
-        # Ensure bulk export operates as SPACECRAFT asset type
-        try:
-            context.scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
-        except Exception:
-            pass
 
         scene = context.scene
+        current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
+        if current_asset_type != "SPACECRAFT":
+            self.report({'WARNING'}, "Bulk list refresh is available only when Asset Type is Spacecraft.")
+            return {'CANCELLED'}
+
         bulk_export = scene.space1_bulk_export
         bulk_export.items.clear()
 
@@ -505,11 +523,11 @@ class SPACE1_OT_perform_bulk_export(Operator):
         from . import operators, constants, path_utils
 
         scene = context.scene
-        # Ensure refresh operates as spacecraft exports
-        try:
-            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
-        except Exception:
-            pass
+        current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
+        if current_asset_type != "SPACECRAFT":
+            self.report({'WARNING'}, "Bulk export is available only when Asset Type is Spacecraft.")
+            return {'CANCELLED'}
+
         bulk_export = scene.space1_bulk_export
         included = [item for item in bulk_export.items if item.include]
 
@@ -525,7 +543,6 @@ class SPACE1_OT_perform_bulk_export(Operator):
 
         for item in included:
             # Prepare scene metadata expected by the single-item exporter
-            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
             # Preserve scene ship_name (per-scene) and set part kind per-item
             scene[constants.CUSTOM_PROPS["ship_part_kind"]] = item.export_part_kind or ""
             # Ensure ship_section matches the item being exported so _resolve_export_collection
