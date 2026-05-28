@@ -12,26 +12,53 @@ This document defines the expected structure of `BULK_ASSET_SCHEMAS` in [constan
 
 ## Top-Level Shape
 
-`BULK_ASSET_SCHEMAS` is a dictionary keyed by asset type.
+`BULK_ASSET_SCHEMAS` is a dictionary with two top-level sections:
+- `metadata_definitions`
+- `asset_types`
 
 ```python
 BULK_ASSET_SCHEMAS = {
+  "metadata_definitions": {
+    "<metadata_key>": {
+      "name": "Display Name",
+      "description": "Human-readable description",
+      "values": {"<VALUE_KEY>": "Display Label"},
+    }
+  },
+  "asset_types": {
     "<ASSET_TYPE>": {
-        "required_metadata": ["..."],
-        "conditional_metadata": {"<field>": "<expression>"},    # optional
-        "role_values": {"<ROLE_KEY>": "<Role Label>"},          # optional
-        "part_kinds": {
-            "<PART_KIND>": {
-                "collection_path": "A/B/C",
-                "path_template": "Assets/.../{placeholder}/...",
-                "path_template_corp": "Assets/.../{placeholder}/...",  # optional
-                "requires_section": True | False,                        # optional
-                "export_children": True | False,                         # optional
+      "required_metadata": ["..."],
+      "conditional_metadata": {"<field>": "<expression>"},    # optional
+      "part_kinds": {
+        "<PART_KIND>": {
+          "label": "Display Label",                           # optional
+          "collection_path": "A/B/C",
+          "path_template": "Assets/.../{placeholder}/...",
+          "path_template_corp": "Assets/.../{placeholder}/...",  # optional
+          "requires_section": True | False,                        # optional
+          "export_children": True | False,                         # optional
+        }
             }
         }
     }
 }
 ```
+
+## Shared Metadata Definitions
+
+- `name: str`
+  - Human-readable label for the metadata field.
+
+- `description: str`
+  - Short explanation of what the metadata controls.
+
+- `values: dict[str, str]`
+  - Key-to-label mapping used for path generation and UI labels.
+
+Current shared metadata definitions include:
+- `faction`
+- `role`
+- `standard`
 
 ## Asset Type Entry Fields
 
@@ -43,14 +70,13 @@ BULK_ASSET_SCHEMAS = {
   - Conditional metadata requirements (for example `{"standard": "faction == CORP"}`).
   - Treated as config metadata today; not interpreted as an executable rule engine.
 
-- `role_values: dict[str, str]` (optional)
-  - Role key-to-label mapping for role-driven asset types.
-  - If omitted, consumers currently fall back to `constants.ROLES`.
-
 - `part_kinds: dict[str, PartKindEntry]`
   - Per-part export behavior and path templates.
 
 ## Part Kind Entry Fields
+
+- `label: str` (optional)
+  - Human-readable part-kind label used in bulk UI and filename generation.
 
 - `collection_path: str`
   - Slash-separated collection path (for example `90_Export/EXP_Plug`).
@@ -73,9 +99,9 @@ BULK_ASSET_SCHEMAS = {
 ## Placeholder Semantics
 
 The path generator resolves placeholders with:
-- `faction`: display value from `constants.FACTIONS` mapping,
-- `role`: display value from schema `role_values` if present, else fallback role mapping,
-- `standard`: display value from `constants.CORP_STANDARDS`,
+- `faction`: display value from shared metadata definition `faction.values`,
+- `role`: display value from shared metadata definition `role.values`,
+- `standard`: display value from shared metadata definition `standard.values`,
 - `name`, `section`: direct metadata values.
 
 A generated path is invalid when required placeholders in the selected template are empty.
@@ -88,7 +114,7 @@ A generated path is invalid when required placeholders in the selected template 
 - [path_utils.py](path_utils.py)
   - Schema lookups and path generation (`part_kinds`, templates, `role_values`)
 - [ui_panel.py](ui_panel.py)
-  - Role menu label/value display (`role_values` fallback)
+  - Role menu label/value display (shared metadata definitions)
 - [validation.py](validation.py)
   - Part-kind section requirement lookup for spacecraft (`requires_section`)
 - [asset_type_config_io.py](asset_type_config_io.py)
@@ -99,7 +125,7 @@ A generated path is invalid when required placeholders in the selected template 
 When adding a new bulk asset type:
 - Add `<ASSET_TYPE>` entry with `required_metadata` and `part_kinds`.
 - Add each part kind with `collection_path` and at least `path_template`.
-- Add `role_values` if `{role}` is used by templates and role labels differ from defaults.
+- Add or reuse shared metadata definitions if templates depend on additional placeholders.
 - Ensure bulk refresh can resolve `collection_path` in scene hierarchy.
 - Add path generation tests for valid/invalid metadata combinations.
 
@@ -112,4 +138,4 @@ When adding a new part kind to an existing type:
 
 - This schema is currently stringly typed (plain dictionaries).
 - Rule fields like `required_metadata` and `conditional_metadata` are not fully centralized in one validator.
-- Some validation flows still use global constants rather than schema-provided values.
+- Some validation flows still use global constants rather than shared metadata definitions.

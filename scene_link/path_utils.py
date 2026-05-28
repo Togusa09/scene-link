@@ -244,27 +244,157 @@ def get_filename_from_blend(blender_path: str) -> str:
 # Schema-driven bulk path generation
 # ---------------------------------------------------------------------------
 
+def get_bulk_schema_registry() -> dict:
+    """Return the raw bulk schema registry, or an empty dict."""
+    registry = getattr(constants, "BULK_ASSET_SCHEMAS", None)
+    return registry if isinstance(registry, dict) else {}
+
+
+def get_bulk_asset_type_registry() -> dict:
+    """Return bulk asset-type schemas, supporting both nested and legacy layouts."""
+    registry = get_bulk_schema_registry()
+    asset_types = registry.get("asset_types")
+    if isinstance(asset_types, dict) and asset_types:
+        return asset_types
+
+    # Backward compatibility for legacy flat layouts.
+    return {
+        key: value
+        for key, value in registry.items()
+        if key != "metadata_definitions" and isinstance(value, dict)
+    }
+
+
+def get_bulk_metadata_definitions() -> dict:
+    """Return shared metadata definitions, with legacy fallback synthesis."""
+    registry = get_bulk_schema_registry()
+    metadata_definitions = registry.get("metadata_definitions")
+    if isinstance(metadata_definitions, dict) and metadata_definitions:
+        return metadata_definitions
+
+    return {
+        "faction": {
+            "name": "Faction",
+            "description": "Grouping faction used for bulk export paths and filenames.",
+            "values": dict(constants.FACTIONS),
+        },
+        "role": {
+            "name": "Role",
+            "description": "Connector role used for bulk export paths and filenames.",
+            "values": dict(constants.ROLES),
+        },
+        "standard": {
+            "name": "Standard",
+            "description": "Optional Corp connector standard used in bulk export paths and filenames.",
+            "values": dict(constants.CORP_STANDARDS),
+        },
+    }
+
+
+def get_bulk_metadata_definition(metadata_key: str) -> Optional[dict]:
+    """Return one shared metadata definition from the bulk schema."""
+    return get_bulk_metadata_definitions().get(metadata_key)
+
 def get_part_kind_schema(asset_type: str, part_kind: str) -> Optional[dict]:
     """Return the schema entry for a specific asset-type/part-kind pair, or None."""
-    schema = constants.BULK_ASSET_SCHEMAS.get(asset_type, {})
+    schema = get_bulk_asset_type_registry().get(asset_type, {})
     return schema.get("part_kinds", {}).get(part_kind)
 
 
 def get_asset_type_schema(asset_type: str) -> Optional[dict]:
     """Return the top-level schema entry for an asset type, or None."""
-    return constants.BULK_ASSET_SCHEMAS.get(asset_type)
+    return get_bulk_asset_type_registry().get(asset_type)
+
+
+def _default_display_value(key: Optional[str]) -> str:
+    if not key:
+        return ""
+    return str(key).replace("_", " ").title().replace(" ", "")
+
+
+def _get_schema_value_map(asset_type: Optional[str], map_key: str, fallback: Optional[dict] = None) -> dict:
+    if asset_type:
+        schema = get_asset_type_schema(asset_type) or {}
+        values = schema.get(map_key)
+        if isinstance(values, dict) and values:
+            return values
+
+    shared_key = None
+    if map_key == "faction_values":
+        shared_key = "faction"
+    elif map_key == "role_values":
+        shared_key = "role"
+    elif map_key == "standard_values":
+        shared_key = "standard"
+
+    if shared_key:
+        metadata_definition = get_bulk_metadata_definition(shared_key) or {}
+        values = metadata_definition.get("values")
+        if isinstance(values, dict) and values:
+            return values
+
+    return fallback or {}
+
+
+def get_faction_values_for_asset_type(asset_type: Optional[str]) -> dict:
+    """Return faction key->label mapping for a bulk asset type."""
+    return _get_schema_value_map(asset_type, "faction_values", constants.FACTIONS)
+
+
+def get_standard_values_for_asset_type(asset_type: Optional[str]) -> dict:
+    """Return standard key->label mapping for a bulk asset type."""
+    return _get_schema_value_map(asset_type, "standard_values", constants.CORP_STANDARDS)
 
 
 def get_role_values_for_asset_type(asset_type: Optional[str]) -> dict:
     """Return role key->label mapping from bulk schema config, with legacy fallback."""
-    if not asset_type:
-        return constants.ROLES
+    if not asset_type and "SPLICING_CONNECTOR" in get_bulk_asset_type_registry():
+        asset_type = "SPLICING_CONNECTOR"
+    return _get_schema_value_map(asset_type, "role_values", constants.ROLES)
 
-    schema = get_asset_type_schema(asset_type) or {}
-    role_values = schema.get("role_values")
-    if isinstance(role_values, dict) and role_values:
-        return role_values
-    return constants.ROLES
+
+def get_part_kind_label(asset_type: Optional[str], part_kind: Optional[str]) -> str:
+    """Return bulk schema label for a part kind, or a readable fallback."""
+    entry = get_part_kind_schema(asset_type or "", part_kind or "")
+    if entry and entry.get("label"):
+        return str(entry.get("label"))
+    return _default_display_value(part_kind)
+
+
+def generate_bulk_expected_filename(
+    asset_type: str,
+    part_kind: str,
+    *,
+    faction: Optional[str] = None,
+    name: Optional[str] = None,
+    role: Optional[str] = None,
+    standard: Optional[str] = None,
+    section: Optional[str] = None,
+) -> str:
+    """Return schema-driven bulk filename suggestion without extension."""
+    faction_values = get_faction_values_for_asset_type(asset_type)
+    role_values = get_role_values_for_asset_type(asset_type)
+    standard_values = get_standard_values_for_asset_type(asset_type)
+    part_kind_entry = get_part_kind_schema(asset_type, part_kind) or {}
+
+    faction_token = str(faction_values.get(faction, faction) or "Faction").replace(" ", "").strip()
+    role_token = str(role_values.get(role, role) or "Role").replace(" ", "").strip()
+    standard_token = str(standard_values.get(standard, standard) or "Standard").replace(" ", "").strip()
+    name_token = str(name or "Name").replace(" ", "").strip()
+    part_token = str(part_kind_entry.get("label") or get_part_kind_label(asset_type, part_kind) or "Part").replace(" ", "").strip()
+    section_token = str(section or "").replace(" ", "").strip()
+
+    if asset_type == "SPACECRAFT":
+        if part_kind_entry.get("requires_section"):
+            return f"Model_{name_token}_{part_token}_{section_token or 'Section'}"
+        return f"Model_{name_token}_{part_token}"
+
+    if asset_type == "SPLICING_CONNECTOR":
+        if faction == "CORP" and standard:
+            return f"Model_{part_token}_{faction_token}_{standard_token}_{role_token}"
+        return f"Model_{part_token}_{faction_token}_{role_token}"
+
+    return "Model_Name"
 
 
 def resolve_bulk_collection_segments(asset_type: str, part_kind: str) -> list:
@@ -327,10 +457,12 @@ def generate_bulk_export_path(
     unity_project_root = str(unity_project_root).replace("\\", "/").rstrip("/")
 
     # Resolve display names
-    faction_display = constants.FACTIONS.get(faction, faction) if faction else None
+    faction_values = get_faction_values_for_asset_type(asset_type)
+    faction_display = faction_values.get(faction, faction) if faction else None
     role_values = get_role_values_for_asset_type(asset_type)
     role_display = role_values.get(role, role) if role else None
-    standard_display = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+    standard_values = get_standard_values_for_asset_type(asset_type)
+    standard_display = standard_values.get(standard, standard) if standard else None
 
     # Choose template
     use_corp_template = (

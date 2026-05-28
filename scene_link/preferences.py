@@ -66,7 +66,7 @@ def _refresh_schema_tree(prefs) -> None:
         # Backward/forward compatibility: newer builds may only define BULK_ASSET_SCHEMAS.
         bulk_asset_schemas = getattr(constants, "BULK_ASSET_SCHEMAS", None)
         if isinstance(bulk_asset_schemas, dict) and bulk_asset_schemas:
-            asset_schemas = bulk_asset_schemas
+            asset_schemas = bulk_asset_schemas.get("asset_types", bulk_asset_schemas)
             schema_source = "BULK_ASSET_SCHEMAS"
             logger.debug("Schema tree using BULK_ASSET_SCHEMAS fallback.")
 

@@ -413,6 +413,17 @@ class TestBulkExportPath(unittest.TestCase):
         self.assertIn("collection_path", entry)
         self.assertIn("path_template", entry)
 
+    def test_get_bulk_asset_type_registry_uses_asset_types_parent(self):
+        registry = path_utils.get_bulk_asset_type_registry()
+        self.assertIn("SPACECRAFT", registry)
+        self.assertIn("SPLICING_CONNECTOR", registry)
+
+    def test_get_bulk_metadata_definition_returns_shared_values(self):
+        definition = path_utils.get_bulk_metadata_definition("faction")
+        self.assertIsNotNone(definition)
+        self.assertEqual(definition.get("name"), "Faction")
+        self.assertIn("LEGACY", definition.get("values", {}))
+
     def test_get_part_kind_schema_unknown_returns_none(self):
         self.assertIsNone(path_utils.get_part_kind_schema("SPACECRAFT", "NONEXISTENT"))
         self.assertIsNone(path_utils.get_part_kind_schema("UNKNOWN_TYPE", "HULL"))

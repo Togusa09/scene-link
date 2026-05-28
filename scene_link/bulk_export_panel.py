@@ -55,7 +55,7 @@ def _resolve_effective_role(scene, asset_type: str = None, log_missing: bool = F
         from . import path_utils
         role_values = path_utils.get_role_values_for_asset_type(resolved_asset_type)
     except Exception:
-        role_values = constants.ROLES
+        role_values = {}
 
     fallback_role = "CORE" if "CORE" in role_values else next(iter(role_values.keys()), "")
     if fallback_role and log_missing:
@@ -268,7 +268,7 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
             if 0 <= self.index < len(bulk.items):
                 item = bulk.items[self.index]
                 if not item.export_path:
-                    from . import path_utils, operators, validation, preferences, constants
+                    from . import path_utils, operators, preferences
                     # Resolve unity root using preferences helper
                     unity_root = preferences.get_unity_project_path(context)
                     asset_name = _resolve_scene_name(scene)
@@ -277,14 +277,14 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     standard = _resolve_scene_standard(scene)
                     ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
                     try:
-                        expected_filename = validation.get_expected_filename(
-                            asset_type=current_asset_type,
+                        expected_filename = path_utils.generate_bulk_expected_filename(
+                            current_asset_type,
+                            item.export_part_kind,
                             faction=faction,
                             name=asset_name,
                             role=role,
                             standard=standard,
-                            ship_part_kind=item.export_part_kind,
-                            ship_section=ship_section,
+                            section=ship_section,
                         )
                     except Exception:
                         expected_filename = None
@@ -364,14 +364,16 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         # Expose ship name here for bulk spacecraft exports
         try:
+            from . import path_utils
             row = layout.row(align=True)
             row.prop(scene, "space1_name", text="Name")
 
             row = layout.row(align=True)
             row.label(text="Faction")
+            faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
             row.menu(
                 "SPACE1_MT_faction",
-                text=constants.FACTIONS.get(_resolve_scene_faction(scene), "Select Faction..."),
+                text=faction_values.get(_resolve_scene_faction(scene), "Select Faction..."),
             )
 
             if is_connector:
@@ -523,7 +525,9 @@ class SPACE1_UL_bulk_export_items(UIList):
 
             split3 = split2.split(factor=0.14)
             col_kind = split3.column()
-            col_kind.label(text=item.export_part_kind)
+            from . import path_utils
+            current_asset_type = (metadata_props.get(context.scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+            col_kind.label(text=path_utils.get_part_kind_label(current_asset_type, item.export_part_kind))
 
             split4 = split3.split(factor=0.55)
             col_path = split4.column()
@@ -531,7 +535,7 @@ class SPACE1_UL_bulk_export_items(UIList):
             display_path = item.export_path or ""
             if not display_path:
                 try:
-                    from . import path_utils, operators, constants, preferences, validation
+                    from . import path_utils, operators, preferences
                     scene = context.scene
                     current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
                     unity_root = preferences.get_unity_project_path(context) or ""
@@ -542,14 +546,14 @@ class SPACE1_UL_bulk_export_items(UIList):
 
                     faction = _resolve_scene_faction(scene) or _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
                     try:
-                        expected_filename = validation.get_expected_filename(
-                            asset_type=current_asset_type,
+                        expected_filename = path_utils.generate_bulk_expected_filename(
+                            current_asset_type,
+                            item.export_part_kind,
                             faction=faction,
                             name=_resolve_scene_name(scene),
                             role=effective_role,
                             standard=_resolve_scene_standard(scene),
-                            ship_part_kind=item.export_part_kind,
-                            ship_section=ship_section,
+                            section=ship_section,
                         )
                     except Exception as exc:
                         logger.debug(f"[BulkExport] Preview expected_filename failed for '{item.name}': {exc}")
@@ -594,7 +598,7 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
     bl_label = "Refresh Bulk Export List"
     def execute(self, context):
         import bpy
-        from . import operators, constants, path_utils, validation, preferences
+        from . import operators, constants, path_utils, preferences
 
         scene = context.scene
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
@@ -645,12 +649,14 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
             self.report({'WARNING'}, "Schema registry missing from constants; cannot refresh bulk list.")
             return {'CANCELLED'}
 
+        asset_type_registry = path_utils.get_bulk_asset_type_registry() if schema_source == "BULK_ASSET_SCHEMAS" else bulk_schema_registry
+
         logger.debug(
             f"[BulkExport] Schema registry source: {schema_source}; "
-            f"available_asset_types={list(bulk_schema_registry.keys())}"
+            f"available_asset_types={list(asset_type_registry.keys())}"
         )
 
-        asset_schema = bulk_schema_registry.get(current_asset_type)
+        asset_schema = asset_type_registry.get(current_asset_type)
         if asset_schema:
             unity_root = preferences.get_unity_project_path(context)
             faction = (_resolve_scene_faction(scene) or "").strip()
@@ -742,14 +748,14 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
                         )
 
                     try:
-                        expected_filename = validation.get_expected_filename(
-                            asset_type=current_asset_type,
+                        expected_filename = path_utils.generate_bulk_expected_filename(
+                            current_asset_type,
+                            part_kind_key,
                             faction=faction,
                             name=asset_name,
                             role=role,
                             standard=standard,
-                            ship_part_kind=part_kind_key,
-                            ship_section=ship_section,
+                            section=ship_section,
                         )
                     except Exception as exc:
                         logger.debug(f"[BulkExport] (Refresh) get_expected_filename failed for '{part_kind_key}/{export_col.name}': {exc}")
@@ -820,7 +826,7 @@ class SPACE1_OT_perform_bulk_export(Operator):
     bl_label = "Perform Bulk Export"
     def execute(self, context):
         import bpy
-        from . import operators, constants, path_utils, validation, preferences
+        from . import operators, constants, path_utils, preferences
 
         scene = context.scene
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
@@ -876,8 +882,9 @@ class SPACE1_OT_perform_bulk_export(Operator):
             def _export_connector_pass(*, target_collection, export_asset_type, connector_id, pin_source_collection, mirror_pin_x):
                 nonlocal exported, failed
 
-                expected_head_name = validation.get_expected_filename(
-                    asset_type=export_asset_type,
+                expected_head_name = path_utils.generate_bulk_expected_filename(
+                    "SPLICING_CONNECTOR",
+                    export_asset_type,
                     faction=faction,
                     role=role,
                     standard=standard,
@@ -1022,15 +1029,14 @@ class SPACE1_OT_perform_bulk_export(Operator):
                     unity_root = None
                 # Prefer expected filename (matching single-export behavior)
                 try:
-                    from . import validation
                     faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
                     ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
-                    expected_filename = validation.get_expected_filename(
-                        asset_type=current_asset_type,
+                    expected_filename = path_utils.generate_bulk_expected_filename(
+                        current_asset_type,
+                        item.export_part_kind,
                         faction=faction,
                         name=_resolve_scene_name(scene),
-                        ship_part_kind=item.export_part_kind,
-                        ship_section=ship_section,
+                        section=ship_section,
                     )
                 except Exception:
                     expected_filename = None

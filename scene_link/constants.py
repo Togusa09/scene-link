@@ -56,8 +56,8 @@ CORP_STANDARDS = {
 # ---------------------------------------------------------------------------
 # Bulk export schema registry
 # ---------------------------------------------------------------------------
-# Declares, per asset type, the required/conditional metadata fields and the
-# set of supported bulk export part kinds.  Each part kind entry contains:
+# Declares shared metadata definitions plus, per asset type, the
+# set of supported bulk export part kinds. Each part kind entry contains:
 #   collection_path : slash-separated Blender collection names used to locate
 #                     the collection for list-refresh inference and for
 #                     targeting during export.  Always explicit; never
@@ -76,55 +76,87 @@ CORP_STANDARDS = {
 #                     located collection itself is the single export item
 #                     (connector pattern: EXP_Plug is the export target).
 BULK_ASSET_SCHEMAS: dict = {
-    "SPACECRAFT": {
-        "required_metadata": ["faction", "name"],
-        "part_kinds": {
-            "HULL": {
-                "collection_path": "90_Export/EXP_Hull",
-                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
-                    "requires_section": False,
-                    "export_children": True,
+    "metadata_definitions": {
+        "faction": {
+            "name": "Faction",
+            "description": "Grouping faction used for bulk export paths and filenames.",
+            "values": {
+                "LEGACY": "Legacy",
+                "ARES": "Ares",
+                "CORP": "Corp",
             },
-            "DECK": {
-                "collection_path": "90_Export/EXP_Deck",
-                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
-                    "requires_section": True,
-                    "export_children": True,
+        },
+        "role": {
+            "name": "Role",
+            "description": "Connector role used for bulk export paths and filenames.",
+            "values": {
+                "CORE": "Core",
+                "POWERHV": "PowerHV",
+                "DATADIGITAL": "DataDigital",
+                "CONTROLANALOG": "ControlAnalog",
+                "SUITUMBILICAL": "SuitUmbilical",
             },
-            "MODULE": {
-                "collection_path": "90_Export/EXP_Module",
-                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
-                    "requires_section": True,
-                    "export_children": True,
-            },
-            "BLOCKOUT": {
-                "collection_path": "90_Export/EXP_Blockout",
-                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
-                    "requires_section": False,
-                    "export_children": True,
+        },
+        "standard": {
+            "name": "Standard",
+            "description": "Optional Corp connector standard used in CORP bulk export paths and filenames.",
+            "values": {
+                "SECURLINK": "SecureLink",
+                "MANIFOLD": "Manifold",
+                "HVDEADBOLT": "HVDeadbolt",
             },
         },
     },
-    "SPLICING_CONNECTOR": {
-        "required_metadata": ["faction", "role"],
-        "conditional_metadata": {"standard": "faction == CORP"},
-        "role_values": {
-            "CORE": "Core",
-            "POWERHV": "PowerHV",
-            "DATADIGITAL": "DataDigital",
-            "CONTROLANALOG": "ControlAnalog",
-            "SUITUMBILICAL": "SuitUmbilical",
-        },
-        "part_kinds": {
-            "PLUG": {
-                "collection_path": "90_Export/EXP_Plug",
-                "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
-                "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models",
+    "asset_types": {
+        "SPACECRAFT": {
+            "required_metadata": ["faction", "name"],
+            "part_kinds": {
+                "HULL": {
+                    "label": "Hull",
+                    "collection_path": "90_Export/EXP_Hull",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": False,
+                        "export_children": True,
+                },
+                "DECK": {
+                    "label": "Deck",
+                    "collection_path": "90_Export/EXP_Deck",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": True,
+                        "export_children": True,
+                },
+                "MODULE": {
+                    "label": "Module",
+                    "collection_path": "90_Export/EXP_Module",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": True,
+                        "export_children": True,
+                },
+                "BLOCKOUT": {
+                    "label": "Blockout",
+                    "collection_path": "90_Export/EXP_Blockout",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": False,
+                        "export_children": True,
+                },
             },
-            "SOCKET": {
-                "collection_path": "90_Export/EXP_Socket",
-                "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
-                "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models",
+        },
+        "SPLICING_CONNECTOR": {
+            "required_metadata": ["faction", "role"],
+            "conditional_metadata": {"standard": "faction == CORP"},
+            "part_kinds": {
+                "PLUG": {
+                    "label": "Plug",
+                    "collection_path": "90_Export/EXP_Plug",
+                    "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+                    "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models",
+                },
+                "SOCKET": {
+                    "label": "Socket",
+                    "collection_path": "90_Export/EXP_Socket",
+                    "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+                    "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models",
+                },
             },
         },
     },
