@@ -628,31 +628,19 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
         # find the declared collection, and register one bulk item per kind.
         # ----------------------------------------------------------------
         bulk_schema_registry = getattr(constants, "BULK_ASSET_SCHEMAS", None)
-        schema_source = "BULK_ASSET_SCHEMAS"
-        if isinstance(bulk_schema_registry, dict) and not bulk_schema_registry:
-            logger.warning("[BulkExport] BULK_ASSET_SCHEMAS is present but empty; trying ASSET_SCHEMAS fallback.")
-
-        if not isinstance(bulk_schema_registry, dict) or not bulk_schema_registry:
-            fallback_registry = getattr(constants, "ASSET_SCHEMAS", None)
-            if isinstance(fallback_registry, dict) and fallback_registry:
-                bulk_schema_registry = fallback_registry
-                schema_source = "ASSET_SCHEMAS"
-            elif not isinstance(bulk_schema_registry, dict):
-                bulk_schema_registry = fallback_registry
-                schema_source = "ASSET_SCHEMAS"
 
         if not isinstance(bulk_schema_registry, dict) or not bulk_schema_registry:
             logger.warning(
                 "[BulkExport] No schema registry found in constants "
-                "(expected BULK_ASSET_SCHEMAS or ASSET_SCHEMAS)."
+                "(expected BULK_ASSET_SCHEMAS)."
             )
-            self.report({'WARNING'}, "Schema registry missing from constants; cannot refresh bulk list.")
+            self.report({'WARNING'}, "BULK_ASSET_SCHEMAS missing from constants; cannot refresh bulk list.")
             return {'CANCELLED'}
 
-        asset_type_registry = path_utils.get_bulk_asset_type_registry() if schema_source == "BULK_ASSET_SCHEMAS" else bulk_schema_registry
+        asset_type_registry = path_utils.get_bulk_asset_type_registry()
 
         logger.debug(
-            f"[BulkExport] Schema registry source: {schema_source}; "
+            "[BulkExport] Schema registry source: BULK_ASSET_SCHEMAS; "
             f"available_asset_types={list(asset_type_registry.keys())}"
         )
 
