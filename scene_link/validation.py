@@ -19,13 +19,55 @@ def normalize_token(value: str) -> str:
 def add_error(errors, field, message, severity="error"):
     errors.append(ValidationError(field, message, severity))
 
+
+def _schema_asset_type_for_validation(asset_type: str) -> str:
+    """Map runtime asset types to schema asset types used by BULK_ASSET_SCHEMAS."""
+    upper = (asset_type or "").strip().upper()
+    if upper == "SPACECRAFT":
+        return "SPACECRAFT"
+    if upper in constants.SPLICING_ASSET_TYPES:
+        return "SPLICING_CONNECTOR"
+    return ""
+
+
+def _schema_values_for_metadata(asset_type: str, metadata_key: str, fallback: dict) -> dict:
+    """Return schema-backed values for metadata with legacy fallback."""
+    schema_asset_type = _schema_asset_type_for_validation(asset_type)
+    return path_utils.get_metadata_values_for_asset_type(schema_asset_type or asset_type, metadata_key, fallback)
+
+
+def _evaluate_conditional_metadata_rule(rule: str, context: dict) -> bool:
+    """Evaluate simple conditional metadata expressions like 'faction == CORP'."""
+    if not isinstance(rule, str) or not rule.strip():
+        return False
+
+    match = re.match(r"^\s*([A-Za-z_]\w*)\s*(==|!=)\s*['\"]?([A-Za-z0-9_]+)['\"]?\s*$", rule)
+    if not match:
+        return False
+
+    field, operator, expected = match.groups()
+    actual = str(context.get(field, "") or "")
+    if operator == "==":
+        return actual == expected
+    return actual != expected
+
 # --- Helper: Metadata extraction ---
-def resolve_faction_role_standard(faction, role, standard):
+def resolve_faction_role_standard(faction, role, standard, asset_type: str = None):
     if faction in constants.FACTION_ALIASES:
         faction = constants.FACTION_ALIASES[faction]
-    faction_name = constants.FACTIONS.get(faction, faction) if faction else None
-    role_name = constants.ROLES.get(role, role) if role else None
-    standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+
+    if asset_type:
+        faction_values = _schema_values_for_metadata(asset_type, "faction", constants.FACTIONS)
+        role_values = _schema_values_for_metadata(asset_type, "role", constants.ROLES)
+        standard_values = _schema_values_for_metadata(asset_type, "standard", constants.CORP_STANDARDS)
+    else:
+        faction_values = constants.FACTIONS
+        role_values = constants.ROLES
+        standard_values = constants.CORP_STANDARDS
+
+    faction_name = faction_values.get(faction, faction) if faction else None
+    role_name = role_values.get(role, role) if role else None
+    standard_name = standard_values.get(standard, standard) if standard else None
     return faction_name, role_name, standard_name
 
 # Legacy alias kept for backward compatibility
@@ -33,7 +75,7 @@ resolve_family_role_standard = resolve_faction_role_standard
 
 # --- Helper: Regex pattern for asset types ---
 def get_asset_regex_and_name(asset_type, faction, role, standard, name=None, ship_part_kind=None, ship_section=None):
-    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard)
+    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard, asset_type=asset_type)
     family_token = re.escape(normalize_token(faction_name)) if faction_name else "Faction"
     role_token = re.escape(normalize_token(role_name)) if role_name else "Role"
     if asset_type == "PLUG":
@@ -184,6 +226,10 @@ def validate_metadata(
 
     if faction in constants.FACTION_ALIASES:
         faction = constants.FACTION_ALIASES[faction]
+
+    faction_values = _schema_values_for_metadata(asset_type, "faction", constants.FACTIONS)
+    role_values = _schema_values_for_metadata(asset_type, "role", constants.ROLES)
+    standard_values = _schema_values_for_metadata(asset_type, "standard", constants.CORP_STANDARDS)
     
     # Check asset type is valid
     if not asset_type or asset_type not in constants.ASSET_TYPES:
@@ -200,20 +246,24 @@ def validate_metadata(
                 "name",
                 f"Name is required for {asset_type} assets."
             ))
-        if not faction or faction not in constants.FACTIONS:
+        if not faction or faction not in faction_values:
             errors.append(ValidationError(
                 "faction",
-                f"Faction required for {asset_type} assets. Must be one of: {', '.join(constants.FACTIONS.keys())}"
+                f"Faction required for {asset_type} assets. Must be one of: {', '.join(faction_values.keys())}"
             ))
 
     # Spacecraft-specific supplemental fields
     if asset_type == "SPACECRAFT":
-        if not ship_part_kind or ship_part_kind not in constants.SPACECRAFT_PART_KINDS:
+        spacecraft_part_kinds = path_utils.get_part_kind_values_for_asset_type("SPACECRAFT", include_other=True)
+        if not spacecraft_part_kinds:
+            spacecraft_part_kinds = dict(constants.SPACECRAFT_PART_KINDS)
+
+        if not ship_part_kind or ship_part_kind not in spacecraft_part_kinds:
             errors.append(ValidationError(
                 "ship_part_kind",
                 (
                     "Export Part Kind Filter required for SPACECRAFT assets. Must be one of: "
-                    + ", ".join(constants.SPACECRAFT_PART_KINDS.keys())
+                    + ", ".join(spacecraft_part_kinds.keys())
                 )
             ))
 
@@ -234,18 +284,29 @@ def validate_metadata(
 
     # Splicing: also require role
     elif asset_type in constants.SPLICING_ASSET_TYPES:
-        if not role or role not in constants.ROLES:
+        if not role or role not in role_values:
             errors.append(ValidationError(
                 "role",
-                f"Role required for {asset_type} assets. Must be one of: {', '.join(constants.ROLES.keys())}"
+                f"Role required for {asset_type} assets. Must be one of: {', '.join(role_values.keys())}"
             ))
 
-        if faction == "CORP":
-            if standard and standard not in constants.CORP_STANDARDS:
-                errors.append(ValidationError(
-                    "standard",
-                    f"Invalid CORP standard: {standard}. Must be one of: {', '.join(constants.CORP_STANDARDS.keys())}",
-                ))
+        conditional_rules = path_utils.get_conditional_metadata_for_asset_type("SPLICING_CONNECTOR")
+        standard_rule = conditional_rules.get("standard")
+        standard_required = _evaluate_conditional_metadata_rule(
+            standard_rule,
+            {"faction": faction or ""},
+        )
+        if standard_required and not standard:
+            errors.append(ValidationError(
+                "standard",
+                f"Standard is required for {asset_type} assets when condition '{standard_rule}' is true.",
+            ))
+
+        if standard and standard not in standard_values:
+            errors.append(ValidationError(
+                "standard",
+                f"Invalid standard: {standard}. Must be one of: {', '.join(standard_values.keys())}",
+            ))
     
     is_valid = len([e for e in errors if e.severity == "error"]) == 0
     return ValidationResult(is_valid, errors)
@@ -270,13 +331,16 @@ def get_expected_filename(
     warnings are detected.
     """
 
-    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard)
+    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard, asset_type=asset_type)
     family_token = normalize_token(faction_name) if faction_name else "Faction"
     role_token = normalize_token(role_name) if role_name else "Role"
 
     if asset_type == "SPACECRAFT":
         name_token = normalize_token(name) if name else "Name"
-        part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
+        part_kind_values = path_utils.get_part_kind_values_for_asset_type("SPACECRAFT", include_other=True)
+        if not part_kind_values:
+            part_kind_values = dict(constants.SPACECRAFT_PART_KINDS)
+        part_name = part_kind_values.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
         part_token = normalize_token(part_name) if part_name else "Part"
         clean_section = strip_exp_token(ship_section)
         if ship_part_kind in {"DECK", "MODULE"}:
@@ -339,7 +403,10 @@ def validate_filename_for_asset_type(
     prefix = kind_to_prefix.get(asset_type)
     if asset_type == "SPACECRAFT":
         name_token = re.escape(normalize_token(name) if name else "Name")
-        part_name = constants.SPACECRAFT_PART_KINDS.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
+        part_kind_values = path_utils.get_part_kind_values_for_asset_type("SPACECRAFT", include_other=True)
+        if not part_kind_values:
+            part_kind_values = dict(constants.SPACECRAFT_PART_KINDS)
+        part_name = part_kind_values.get(ship_part_kind, ship_part_kind) if ship_part_kind else None
         part_token = re.escape(normalize_token(part_name) if part_name else "Part")
         clean_section = strip_exp_token(ship_section)
         if ship_part_kind in {"DECK", "MODULE"}:

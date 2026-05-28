@@ -41,6 +41,28 @@ class TestAssetTypeConfigIO(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(imported, constants.BULK_ASSET_SCHEMAS)
 
+    def test_import_config_rejects_missing_part_kind_collection_path(self):
+        invalid = json.loads(json.dumps(constants.BULK_ASSET_SCHEMAS))
+        del invalid["asset_types"]["SPACECRAFT"]["part_kinds"]["HULL"]["collection_path"]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            filepath = Path(tmpdir) / "bulk_asset_schemas.json"
+            filepath.write_text(json.dumps(invalid), encoding="utf-8")
+            _, errors = asset_type_config_io.import_config(str(filepath))
+
+        self.assertTrue(any("collection_path must be a non-empty string" in err for err in errors))
+
+    def test_import_config_rejects_missing_metadata_definition_values(self):
+        invalid = json.loads(json.dumps(constants.BULK_ASSET_SCHEMAS))
+        invalid["metadata_definitions"]["role"].pop("values", None)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            filepath = Path(tmpdir) / "bulk_asset_schemas.json"
+            filepath.write_text(json.dumps(invalid), encoding="utf-8")
+            _, errors = asset_type_config_io.import_config(str(filepath))
+
+        self.assertTrue(any("metadata_definitions.role.values must be an object" == err for err in errors))
+
 
 if __name__ == "__main__":
     unittest.main()
