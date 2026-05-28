@@ -10,113 +10,114 @@ from . import operators
 from . import preferences
 from . import logging_utils
 from . import validation
+from . import metadata_props
 
 logger = logging_utils.get_logger("Space1")
 
 
 def _get_export_path(self):
     """Read export path from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["export_path"], "")
+    return metadata_props.get(self, "export_path", "")
 
 
 def _set_export_path(self, value):
     """Write export path to scene custom properties."""
-    self[constants.CUSTOM_PROPS["export_path"]] = value or ""
+    metadata_props.set(self, "export_path", value or "")
 
 
 def _get_name(self):
     """Read canonical asset name from scene custom properties (falls back to legacy ship_name)."""
     return (
-        self.get(constants.CUSTOM_PROPS["name"], "")
-        or self.get(constants.CUSTOM_PROPS["ship_name"], "")
+        metadata_props.get(self, "name", "")
+        or metadata_props.get(self, "ship_name", "")
     )
 
 
 def _set_name(self, value):
     """Write canonical asset name to scene custom properties, mirroring to legacy ship_name."""
     stripped = (value or "").strip()
-    self[constants.CUSTOM_PROPS["name"]] = stripped
-    self[constants.CUSTOM_PROPS["ship_name"]] = stripped  # mirror to legacy key
+    metadata_props.set(self, "name", stripped, mirror_legacy=True)
+    metadata_props.set(self, "ship_name", stripped, mirror_legacy=True)
 
 
 def _get_ship_name(self):
     """Read ship name from scene custom properties (legacy accessor)."""
-    return self.get(constants.CUSTOM_PROPS["ship_name"], "")
+    return metadata_props.get(self, "ship_name", "")
 
 
 def _set_ship_name(self, value):
     """Write ship name to legacy scene custom property."""
-    self[constants.CUSTOM_PROPS["ship_name"]] = (value or "").strip()
+    metadata_props.set(self, "ship_name", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_ship_section(self):
     """Read ship section from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["ship_section"], "")
+    return metadata_props.get(self, "ship_section", "")
 
 
 def _set_ship_section(self, value):
     """Write ship section to scene custom properties."""
-    self[constants.CUSTOM_PROPS["ship_section"]] = (value or "").strip()
+    metadata_props.set(self, "ship_section", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_template_ship_name(self):
     """Read template ship name from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["template_ship_name"], "")
+    return metadata_props.get(self, "template_ship_name", "")
 
 
 def _set_template_ship_name(self, value):
     """Write template ship name to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_ship_name"]] = (value or "").strip()
+    metadata_props.set(self, "template_ship_name", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_template_deck_count(self):
     """Read template deck count from scene custom properties."""
-    return int(self.get(constants.CUSTOM_PROPS["template_deck_count"], 3))
+    return int(metadata_props.get(self, "template_deck_count", 3))
 
 
 def _set_template_deck_count(self, value):
     """Write template deck count to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_deck_count"]] = max(1, min(10, int(value)))
+    metadata_props.set(self, "template_deck_count", max(1, min(10, int(value))), mirror_legacy=True)
 
 
 def _get_template_deck_names(self):
     """Read template deck names from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["template_deck_names"], "Bridge, Hab, Engineering")
+    return metadata_props.get(self, "template_deck_names", "Bridge, Hab, Engineering")
 
 
 def _set_template_deck_names(self, value):
     """Write template deck names to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_deck_names"]] = (value or "").strip()
+    metadata_props.set(self, "template_deck_names", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_template_include_splicing_markers(self):
     """Read template marker toggle from scene custom properties."""
-    return bool(self.get(constants.CUSTOM_PROPS["template_include_splicing_markers"], False))
+    return bool(metadata_props.get(self, "template_include_splicing_markers", False))
 
 
 def _set_template_include_splicing_markers(self, value):
     """Write template marker toggle to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_include_splicing_markers"]] = bool(value)
+    metadata_props.set(self, "template_include_splicing_markers", bool(value), mirror_legacy=True)
 
 
 def _get_template_seed_exports(self):
     """Read template export-seeding toggle from scene custom properties."""
-    return bool(self.get(constants.CUSTOM_PROPS["template_seed_exports"], True))
+    return bool(metadata_props.get(self, "template_seed_exports", True))
 
 
 def _set_template_seed_exports(self, value):
     """Write template export-seeding toggle to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_seed_exports"]] = bool(value)
+    metadata_props.set(self, "template_seed_exports", bool(value), mirror_legacy=True)
 
 
 def _get_template_create_blockout(self):
     """Read template blockout toggle from scene custom properties."""
-    return bool(self.get(constants.CUSTOM_PROPS["template_create_blockout"], False))
+    return bool(metadata_props.get(self, "template_create_blockout", False))
 
 
 def _set_template_create_blockout(self, value):
     """Write template blockout toggle to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_create_blockout"]] = bool(value)
+    metadata_props.set(self, "template_create_blockout", bool(value), mirror_legacy=True)
 
 
 def _get_show_spacecraft_scaffold(self):
@@ -131,7 +132,7 @@ def _set_show_spacecraft_scaffold(self, value):
 
 def _on_limit_visible_changed(self, _context):
     """Persist the UI checkbox value to scene custom properties."""
-    self[constants.CUSTOM_PROPS["limit_visible"]] = bool(self.space1_limit_visible)
+    metadata_props.set(self, "limit_visible", bool(self.space1_limit_visible), mirror_legacy=True)
 
 
 class SPACE1_PT_export_panel(bpy.types.Panel):
@@ -326,7 +327,7 @@ class SPACE1_MT_asset_type(bpy.types.Menu):
             op = layout.operator(
                 "space1.set_asset_type",
                 text=label,
-                icon="CHECKMARK" if scene.get(constants.CUSTOM_PROPS["asset_type"]) == key else "BLANK1",
+                icon="CHECKMARK" if metadata_props.get(scene, "asset_type") == key else "BLANK1",
             )
             op.asset_type = key
 
@@ -340,8 +341,8 @@ class SPACE1_MT_faction(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = (
-            scene.get(constants.CUSTOM_PROPS["faction"])
-            or scene.get(constants.CUSTOM_PROPS["family"])
+            metadata_props.get(scene, "faction")
+            or metadata_props.get(scene, "family")
         )
         
         for key, label in constants.FACTIONS.items():
@@ -365,7 +366,7 @@ class SPACE1_MT_role(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["role"])
+        current = metadata_props.get(scene, "role")
         
         for key, label in constants.ROLES.items():
             op = layout.operator(
@@ -384,7 +385,7 @@ class SPACE1_MT_standard(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["standard"])
+        current = metadata_props.get(scene, "standard")
 
         none_op = layout.operator(
             "space1.set_standard",
@@ -410,7 +411,7 @@ class SPACE1_MT_ship_part_kind(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["ship_part_kind"])
+        current = metadata_props.get(scene, "ship_part_kind")
 
         for key, label in constants.SPACECRAFT_PART_KINDS.items():
             op = layout.operator(
@@ -429,8 +430,8 @@ class SPACE1_MT_ship_section(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"])
-        current = scene.get(constants.CUSTOM_PROPS["ship_section"])
+        part_kind = metadata_props.get(scene, "ship_part_kind")
+        current = metadata_props.get(scene, "ship_section")
 
         section_info = operators.discover_ship_sections(scene, part_kind)
         section_candidates = section_info.get("sections", [])
@@ -472,23 +473,23 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["asset_type"]] = self.asset_type
+        metadata_props.set(context.scene, "asset_type", self.asset_type, mirror_legacy=True)
         
         # When switching TO quick-export types, clear name/faction so the fields aren't stale
         if self.asset_type in constants.QUICK_EXPORT_TYPES:
             for key in ("name", "faction", "family", "ship_name"):
-                if constants.CUSTOM_PROPS.get(key) in context.scene:
-                    context.scene[constants.CUSTOM_PROPS[key]] = ""
+                if metadata_props.has(context.scene, key):
+                    metadata_props.set(context.scene, key, "", mirror_legacy=True)
         
         # Clear splicing-specific fields when switching away from splicing types
         if self.asset_type not in constants.SPLICING_ASSET_TYPES:
-            context.scene[constants.CUSTOM_PROPS["standard"]] = ""
-            context.scene[constants.CUSTOM_PROPS["role"]] = ""
+            metadata_props.set(context.scene, "standard", "", mirror_legacy=True)
+            metadata_props.set(context.scene, "role", "", mirror_legacy=True)
         
         # Clear spacecraft-specific fields when switching away from spacecraft
         if self.asset_type != "SPACECRAFT":
-            context.scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ""
-            context.scene[constants.CUSTOM_PROPS["ship_section"]] = ""
+            metadata_props.set(context.scene, "ship_part_kind", "", mirror_legacy=True)
+            metadata_props.set(context.scene, "ship_section", "", mirror_legacy=True)
         # Trigger path update
         self._safe_refresh_path()
         return {"FINISHED"}
@@ -510,8 +511,8 @@ class SPACE1_OT_set_faction(bpy.types.Operator):
 
     def execute(self, context):
         # Write canonical key and mirror to legacy key
-        context.scene[constants.CUSTOM_PROPS["faction"]] = self.faction
-        context.scene[constants.CUSTOM_PROPS["family"]] = self.faction
+        metadata_props.set(context.scene, "faction", self.faction, mirror_legacy=True)
+        metadata_props.set(context.scene, "family", self.faction, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -535,7 +536,7 @@ class SPACE1_OT_set_role(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["role"]] = self.role
+        metadata_props.set(context.scene, "role", self.role, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -555,7 +556,7 @@ class SPACE1_OT_set_standard(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["standard"]] = self.standard
+        metadata_props.set(context.scene, "standard", self.standard, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -575,7 +576,7 @@ class SPACE1_OT_set_ship_part_kind(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["ship_part_kind"]] = self.ship_part_kind
+        metadata_props.set(context.scene, "ship_part_kind", self.ship_part_kind, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -595,7 +596,7 @@ class SPACE1_OT_set_ship_section(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["ship_section"]] = (self.ship_section or "").strip()
+        metadata_props.set(context.scene, "ship_section", (self.ship_section or "").strip(), mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 

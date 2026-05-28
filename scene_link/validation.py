@@ -21,6 +21,8 @@ def add_error(errors, field, message, severity="error"):
 
 # --- Helper: Metadata extraction ---
 def resolve_faction_role_standard(faction, role, standard):
+    if faction in constants.FACTION_ALIASES:
+        faction = constants.FACTION_ALIASES[faction]
     faction_name = constants.FACTIONS.get(faction, faction) if faction else None
     role_name = constants.ROLES.get(role, role) if role else None
     standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
@@ -179,6 +181,9 @@ def validate_metadata(
         ValidationResult with any validation errors
     """
     errors = []
+
+    if faction in constants.FACTION_ALIASES:
+        faction = constants.FACTION_ALIASES[faction]
     
     # Check asset type is valid
     if not asset_type or asset_type not in constants.ASSET_TYPES:

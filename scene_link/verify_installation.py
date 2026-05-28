@@ -205,7 +205,7 @@ def check_constants():
         assert "CORP" in constants.FAMILIES
         assert "LEGACY" in constants.FAMILIES
         assert "ARES" in constants.FAMILIES
-        assert "NASA" in constants.FAMILIES
+        assert "LEGACY" in constants.FAMILIES
         print(f"  ✓ Families defined ({len(constants.FAMILIES)} families)")
         
         # Check ROLES

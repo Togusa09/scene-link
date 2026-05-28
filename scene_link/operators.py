@@ -72,6 +72,7 @@ import bpy
 import os
 import re
 import math
+import mathutils
 from pathlib import Path
 from . import constants
 from . import path_utils
@@ -80,10 +81,27 @@ from . import template_input
 from . import logging_utils
 from . import validation
 from . import preferences
+from . import metadata_props
 
 
 # Get logger instance
 logger = logging_utils.get_logger("Space1")
+
+
+def _meta_get(scene, key, default=None):
+    return metadata_props.get(scene, key, default)
+
+
+def _meta_set(scene, key, value, mirror_legacy=True):
+    metadata_props.set(scene, key, value, mirror_legacy=mirror_legacy)
+
+
+def _meta_has(scene, key):
+    return metadata_props.has(scene, key)
+
+
+def _meta_delete(scene, key):
+    metadata_props.delete(scene, key)
 
 
 def _find_collection_recursive(root_collection, collection_name, visited=None):
@@ -932,15 +950,15 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         scene = context.scene
 
         # --- Always initialize these variables at the top to avoid UnboundLocalError ---
-        asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
-        family = scene.get(constants.CUSTOM_PROPS["family"], None)
-        standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
-        role = scene.get(constants.CUSTOM_PROPS["role"], None)
-        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-        ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
-        ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
-        export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
-        limit_visible = scene.get(constants.CUSTOM_PROPS["limit_visible"], True)
+        asset_type = _meta_get(scene, "asset_type", "GENERAL")
+        family = _meta_get(scene, "family", None)
+        standard = _meta_get(scene, "standard", None)
+        role = _meta_get(scene, "role", None)
+        ship_name = _meta_get(scene, "ship_name", None)
+        ship_part_kind = _meta_get(scene, "ship_part_kind", None)
+        ship_section = _meta_get(scene, "ship_section", None)
+        export_path = _meta_get(scene, "export_path", "")
+        limit_visible = _meta_get(scene, "limit_visible", True)
         export_mode = "DEFAULT"
         uses_collection_membership = asset_type == "SPACECRAFT"
         synthesized_marker_empties = []
@@ -1302,13 +1320,13 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         """Update the export path in scene"""
         scene = context.scene
         
-        asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
-        family = scene.get(constants.CUSTOM_PROPS["family"], None)
-        standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
-        role = scene.get(constants.CUSTOM_PROPS["role"], None)
-        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-        ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
-        ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
+        asset_type = _meta_get(scene, "asset_type", "GENERAL")
+        family = _meta_get(scene, "family", None)
+        standard = _meta_get(scene, "standard", None)
+        role = _meta_get(scene, "role", None)
+        ship_name = _meta_get(scene, "ship_name", None)
+        ship_part_kind = _meta_get(scene, "ship_part_kind", None)
+        ship_section = _meta_get(scene, "ship_section", None)
         
         logger.debug(f"Updating export path for Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         
@@ -1324,7 +1342,7 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         
         logger.debug(f"Detected Unity project root: {unity_root}")
 
-        current_export_path = str(scene.get(constants.CUSTOM_PROPS["export_path"], "") or "").strip()
+        current_export_path = str(_meta_get(scene, "export_path", "") or "").strip()
         expected_filename = validation.get_expected_filename(
             asset_type,
             family,
@@ -1362,7 +1380,7 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         )
         
         if is_valid:
-            scene[constants.CUSTOM_PROPS["export_path"]] = new_path
+            _meta_set(scene, "export_path", new_path)
             logger.info(f"Export path updated: {new_path}")
             self.report({"INFO"}, "Export path updated")
         else:
@@ -1418,7 +1436,8 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
     def execute(self, context):
         scene = context.scene
 
-        ship_name, ship_name_error = template_input.sanitize_ship_name(self.ship_name)
+        requested_ship_name = self.ship_name or _meta_get(scene, "name", "") or _meta_get(scene, "ship_name", "")
+        ship_name, ship_name_error = template_input.sanitize_ship_name(requested_ship_name)
         if ship_name_error:
             self.report({"ERROR"}, ship_name_error)
             return {"CANCELLED"}
@@ -1453,19 +1472,19 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
                 )
 
             # Keep spacecraft export metadata aligned after scaffold creation.
-            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
-            scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name
+            _meta_set(scene, "asset_type", "SPACECRAFT")
+            _meta_set(scene, "ship_name", ship_name)
             if self.create_blockout_example:
-                scene[constants.CUSTOM_PROPS["ship_part_kind"]] = "BLOCKOUT"
-                scene[constants.CUSTOM_PROPS["ship_section"]] = "Example"
+                _meta_set(scene, "ship_part_kind", "BLOCKOUT")
+                _meta_set(scene, "ship_section", "Example")
 
             # Persist template UI settings for convenience.
-            scene[constants.CUSTOM_PROPS["template_ship_name"]] = ship_name
-            scene[constants.CUSTOM_PROPS["template_deck_count"]] = deck_count
-            scene[constants.CUSTOM_PROPS["template_deck_names"]] = ", ".join(deck_names)
-            scene[constants.CUSTOM_PROPS["template_include_splicing_markers"]] = bool(self.include_splicing_markers)
-            scene[constants.CUSTOM_PROPS["template_seed_exports"]] = bool(self.seed_exports)
-            scene[constants.CUSTOM_PROPS["template_create_blockout"]] = bool(self.create_blockout_example)
+            _meta_set(scene, "template_ship_name", ship_name)
+            _meta_set(scene, "template_deck_count", deck_count)
+            _meta_set(scene, "template_deck_names", ", ".join(deck_names))
+            _meta_set(scene, "template_include_splicing_markers", bool(self.include_splicing_markers))
+            _meta_set(scene, "template_seed_exports", bool(self.seed_exports))
+            _meta_set(scene, "template_create_blockout", bool(self.create_blockout_example))
 
             try:
                 bpy.ops.space1.update_export_path()
@@ -1490,63 +1509,178 @@ class SPACE1_OT_create_connector_template(bpy.types.Operator):
     bl_idname = "space1.create_connector_template"
     bl_label = "Create Connector Template"
     bl_options = {"REGISTER", "UNDO"}
-
-    base_name: bpy.props.StringProperty(
-        name="Unit Base Name",
-        description="Base collection name used for connector units",
-        default="Connector",
-    )
-    unit_count: bpy.props.IntProperty(
-        name="Unit Count",
-        description="Number of connector units to scaffold",
-        default=1,
+    pin_count: bpy.props.IntProperty(
+        name="Pins Per Side",
+        description="Number of Pin marker empties to seed in the connector scaffold",
+        default=4,
         min=1,
-        max=50,
+        max=64,
     )
 
     def execute(self, context):
         scene = context.scene
-        token = (self.base_name or "Connector").strip().replace(" ", "_")
+        token = (_meta_get(scene, "name", "") or _meta_get(scene, "ship_name", "") or "Connector").strip().replace(" ", "_")
         if not token:
             token = "Connector"
 
-        export_root = _find_collection_recursive(scene.collection, "90_Export")
-        if export_root is None:
-            export_root = bpy.data.collections.get("90_Export")
-            if export_root is None:
-                export_root = bpy.data.collections.new("90_Export")
-            if export_root not in scene.collection.children[:]:
-                scene.collection.children.link(export_root)
+        target_pin_count = int(self.pin_count)
 
-        created = 0
-        for index in range(1, int(self.unit_count) + 1):
-            unit_name = f"{token}_{index:02d}" if self.unit_count > 1 else token
-            unit_collection = _find_collection_recursive(export_root, unit_name)
-            if unit_collection is None:
-                unit_collection = bpy.data.collections.new(unit_name)
-                export_root.children.link(unit_collection)
-                created += 1
+        def _ensure_collection(parent_collection, name):
+            collection = _find_collection_recursive(parent_collection, name)
+            if collection is None:
+                collection = bpy.data.collections.new(name)
+                parent_collection.children.link(collection)
+            return collection
 
-            plug_collection = _find_collection_recursive(unit_collection, "EXP_Plug")
-            if plug_collection is None:
-                plug_collection = bpy.data.collections.new("EXP_Plug")
-                unit_collection.children.link(plug_collection)
+        def _find_pin_by_order(collection, order):
+            for obj in collection.objects:
+                if str(getattr(obj, "type", "") or "").upper() != "EMPTY":
+                    continue
 
-            socket_collection = _find_collection_recursive(unit_collection, "EXP_Socket")
-            if socket_collection is None:
-                socket_collection = bpy.data.collections.new("EXP_Socket")
-                unit_collection.children.link(socket_collection)
+                custom_order = obj.get("scenelink_pin_order") if hasattr(obj, "get") else None
+                if custom_order is None and hasattr(obj, "get"):
+                    custom_order = obj.get("space1_pin_order")
+                try:
+                    if custom_order is not None and int(custom_order) == order:
+                        return obj
+                except (TypeError, ValueError):
+                    pass
 
-        scene[constants.CUSTOM_PROPS["asset_type"]] = "SPLICING_CONNECTOR"
-        scene[constants.CUSTOM_PROPS["template_connector_base_name"]] = token
-        scene[constants.CUSTOM_PROPS["template_connector_count"]] = int(self.unit_count)
+            return None
+
+        def _upsert_pin(collection, pin_name, location, pin_index):
+            pin_obj = _find_pin_by_order(collection, pin_index)
+            if pin_obj is None:
+                pin_obj = bpy.data.objects.new(pin_name, None)
+                pin_obj.empty_display_type = "PLAIN_AXES"
+                collection.objects.link(pin_obj)
+
+            pin_obj.name = pin_name
+            pin_obj.location = location
+            pin_obj["scenelink_pin_name"] = f"P{pin_index:02d}"
+            pin_obj["scenelink_pin_type"] = "Power_Low"
+            pin_obj["scenelink_pin_order"] = pin_index
+            return pin_obj
+
+        def _seed_pin_sets(reference_collection, plug_collection, socket_collection):
+            created_pins = 0
+            radius = 0.12
+
+            plug_origin_obj = bpy.data.objects.get("PlugOriginMarker")
+            socket_origin_obj = bpy.data.objects.get("SocketOriginMarker")
+            if plug_origin_obj is not None and socket_origin_obj is not None:
+                origin_axis = (plug_origin_obj.location - socket_origin_obj.location)
+                if origin_axis.length > 1e-6:
+                    axis = origin_axis.normalized()
+                else:
+                    axis = mathutils.Vector((1.0, 0.0, 0.0))
+            else:
+                axis = mathutils.Vector((1.0, 0.0, 0.0))
+
+            up_hint = mathutils.Vector((0.0, 0.0, 1.0))
+            if abs(axis.dot(up_hint)) > 0.95:
+                up_hint = mathutils.Vector((0.0, 1.0, 0.0))
+
+            plane_u = axis.cross(up_hint)
+            if plane_u.length <= 1e-6:
+                plane_u = mathutils.Vector((0.0, 1.0, 0.0))
+            plane_u.normalize()
+
+            plane_v = axis.cross(plane_u)
+            if plane_v.length <= 1e-6:
+                plane_v = mathutils.Vector((0.0, 0.0, 1.0))
+            plane_v.normalize()
+
+            for pin_index in range(1, target_pin_count + 1):
+                if target_pin_count == 1:
+                    displacement = mathutils.Vector((0.0, 0.0, 0.0))
+                else:
+                    angle = (2.0 * math.pi * float(pin_index - 1)) / float(target_pin_count)
+                    displacement = (plane_u * (radius * math.cos(angle))) + (plane_v * (radius * math.sin(angle)))
+
+                reference_location = (float(displacement.x), float(displacement.y), float(displacement.z))
+
+                plug_name = f"Pin_{token}_Plug_{pin_index:02d}__Power_Low"
+                socket_name = f"Pin_{token}_Socket_{pin_index:02d}__Power_Low"
+                reference_name = f"Pin_{token}_Reference_{pin_index:02d}__Power_Low"
+
+                reference_pin = _upsert_pin(reference_collection, reference_name, reference_location, pin_index)
+                _upsert_pin(plug_collection, plug_name, reference_pin.location, pin_index)
+                _upsert_pin(socket_collection, socket_name, (reference_pin.location[0], -reference_pin.location[1], reference_pin.location[2]), pin_index)
+                created_pins += 3
+
+            return created_pins
+
+        # Connector scaffold mirrors spacecraft intent with dedicated authoring roots.
+        top_level_names = (
+            "00_Reference",
+            "01_Plug",
+            "02_Socket",
+            "03_Markers",
+            "04_Collision",
+            "05_LOD",
+            "90_Export",
+        )
+
+        top_level = {}
+        for name in top_level_names:
+            collection = bpy.data.collections.get(name)
+            if collection is None:
+                collection = bpy.data.collections.new(name)
+            if collection not in scene.collection.children[:]:
+                scene.collection.children.link(collection)
+            top_level[name] = collection
+
+        markers_collection = top_level["03_Markers"]
+        for marker_name, location in (
+            ("ConnectorRoot", (0.0, 0.0, 0.0)),
+            ("PlugOriginMarker", (0.4, 0.0, 0.0)),
+            ("SocketOriginMarker", (-0.4, 0.0, 0.0)),
+            ("CableConnectMarker", (0.0, 0.0, 0.0)),
+        ):
+            marker_obj = bpy.data.objects.get(marker_name)
+            if marker_obj is None:
+                marker_obj = bpy.data.objects.new(marker_name, None)
+                marker_obj.empty_display_type = "PLAIN_AXES"
+                marker_obj.location = location
+            if marker_obj not in markers_collection.objects[:]:
+                markers_collection.objects.link(marker_obj)
+
+        export_root = top_level["90_Export"]
+
+        top_reference_root = top_level["00_Reference"]
+        reference_root = _ensure_collection(top_reference_root, token)
+        reference_pins = _ensure_collection(reference_root, "Pin_Definitions")
+
+        # Authoring/modeling collections retained for manual connector work.
+        plug_model_root = _ensure_collection(top_level["01_Plug"], "Plug_01")
+        socket_model_root = _ensure_collection(top_level["02_Socket"], "Socket_01")
+        _ensure_collection(plug_model_root, "Exterior")
+        _ensure_collection(plug_model_root, "Interior")
+        _ensure_collection(socket_model_root, "Exterior")
+        _ensure_collection(socket_model_root, "Interior")
+
+        plug_root = _ensure_collection(export_root, "EXP_Plug")
+        socket_root = _ensure_collection(export_root, "EXP_Socket")
+        plug_exterior = _ensure_collection(plug_root, "Exterior")
+        plug_interior = _ensure_collection(plug_root, "Interior")
+        socket_exterior = _ensure_collection(socket_root, "Exterior")
+        socket_interior = _ensure_collection(socket_root, "Interior")
+
+        created_pins_total = _seed_pin_sets(reference_pins, plug_exterior, socket_exterior)
+
+        _meta_set(scene, "asset_type", "SPLICING_CONNECTOR")
+        _meta_set(scene, "template_connector_pin_count", target_pin_count)
 
         try:
             bpy.ops.space1.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Export path refresh skipped after connector template creation: {exc}")
 
-        self.report({"INFO"}, f"Connector scaffold ready: {int(self.unit_count)} unit(s), {created} new parent collection(s)")
+        self.report(
+            {"INFO"},
+            f"Connector scaffold ready: 1 connector root, {created_pins_total} pin marker(s) seeded",
+        )
         return {"FINISHED"}
 
 
@@ -1575,16 +1709,16 @@ def persist_metadata(
         limit_visible: Boolean for visible objects limitation
     """
     try:
-        scene[constants.CUSTOM_PROPS["asset_type"]] = asset_type
-        scene[constants.CUSTOM_PROPS["family"]] = family or ""
-        scene[constants.CUSTOM_PROPS["standard"]] = standard or ""
-        scene[constants.CUSTOM_PROPS["role"]] = role or ""
-        scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name or ""
-        scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ship_part_kind or ""
-        scene[constants.CUSTOM_PROPS["ship_section"]] = ship_section or ""
-        scene[constants.CUSTOM_PROPS["export_path"]] = export_path
-        scene[constants.CUSTOM_PROPS["limit_visible"]] = limit_visible
-        scene[constants.CUSTOM_PROPS["plugin_version"]] = constants.BL_INFO["version"]
+        _meta_set(scene, "asset_type", asset_type)
+        _meta_set(scene, "family", family or "")
+        _meta_set(scene, "standard", standard or "")
+        _meta_set(scene, "role", role or "")
+        _meta_set(scene, "ship_name", ship_name or "")
+        _meta_set(scene, "ship_part_kind", ship_part_kind or "")
+        _meta_set(scene, "ship_section", ship_section or "")
+        _meta_set(scene, "export_path", export_path)
+        _meta_set(scene, "limit_visible", limit_visible)
+        _meta_set(scene, "plugin_version", constants.BL_INFO["version"])
         
         logger.debug("Metadata persisted successfully")
     except Exception as e:
@@ -1601,15 +1735,15 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
     """
     try:
         metadata = {
-            "asset_type": scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL"),
-            "family": scene.get(constants.CUSTOM_PROPS["family"], None) or None,
-            "standard": scene.get(constants.CUSTOM_PROPS["standard"], None) or None,
-            "role": scene.get(constants.CUSTOM_PROPS["role"], None) or None,
-            "ship_name": scene.get(constants.CUSTOM_PROPS["ship_name"], None) or None,
-            "ship_part_kind": scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None) or None,
-            "ship_section": scene.get(constants.CUSTOM_PROPS["ship_section"], None) or None,
-            "export_path": scene.get(constants.CUSTOM_PROPS["export_path"], ""),
-            "limit_visible": scene.get(constants.CUSTOM_PROPS["limit_visible"], True),
+            "asset_type": _meta_get(scene, "asset_type", "GENERAL"),
+            "family": _meta_get(scene, "family", None) or None,
+            "standard": _meta_get(scene, "standard", None) or None,
+            "role": _meta_get(scene, "role", None) or None,
+            "ship_name": _meta_get(scene, "ship_name", None) or None,
+            "ship_part_kind": _meta_get(scene, "ship_part_kind", None) or None,
+            "ship_section": _meta_get(scene, "ship_section", None) or None,
+            "export_path": _meta_get(scene, "export_path", ""),
+            "limit_visible": _meta_get(scene, "limit_visible", True),
         }
         logger.debug("Metadata loaded from scene")
         return metadata

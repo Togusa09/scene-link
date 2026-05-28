@@ -28,7 +28,11 @@ FACTIONS = {
     "LEGACY": "Legacy",
     "ARES": "Ares",
     "CORP": "Corp",
-    "NASA": "NASA",
+}
+
+# Legacy faction aliases migrated to canonical faction keys.
+FACTION_ALIASES = {
+    "NASA": "LEGACY",
 }
 # Legacy alias - kept for backward compatibility with existing code
 FAMILIES = FACTIONS
@@ -131,13 +135,39 @@ __version__ = "3.0.0"
 
 # Custom property keys for metadata persistence
 CUSTOM_PROPS = {
+    "asset_type": "scenelink_asset_type",
+    "name": "scenelink_name",              # canonical - shared asset name (replaces ship_name)
+    "faction": "scenelink_faction",        # canonical - grouping faction (replaces family)
+    "family": "scenelink_family",          # legacy alias - fallback on load
+    "standard": "scenelink_standard",
+    "role": "scenelink_role",
+    "ship_name": "scenelink_ship_name",    # legacy alias - fallback on load
+    "ship_part_kind": "scenelink_ship_part_kind",
+    "ship_section": "scenelink_ship_section",
+    "template_ship_name": "scenelink_template_ship_name",
+    "template_deck_count": "scenelink_template_deck_count",
+    "template_deck_names": "scenelink_template_deck_names",
+    "template_include_splicing_markers": "scenelink_template_include_splicing_markers",
+    "template_seed_exports": "scenelink_template_seed_exports",
+    "template_create_blockout": "scenelink_template_create_blockout",
+    "template_connector_base_name": "scenelink_template_connector_base_name",
+    "template_connector_count": "scenelink_template_connector_count",
+    "template_connector_pin_count": "scenelink_template_connector_pin_count",
+    "show_bulk_scaffolding": "scenelink_show_bulk_scaffolding",
+    "export_path": "scenelink_export_path",
+    "limit_visible": "scenelink_limit_visible",
+    "plugin_version": "scenelink_plugin_version",
+}
+
+# Legacy key map kept for backwards-compatible reads from older .blend files.
+LEGACY_CUSTOM_PROPS = {
     "asset_type": "space1_asset_type",
-    "name": "space1_name",              # canonical - shared asset name (replaces ship_name)
-    "faction": "space1_faction",        # canonical - grouping faction (replaces family)
-    "family": "space1_family",          # legacy alias - fallback on load
+    "name": "space1_name",
+    "faction": "space1_faction",
+    "family": "space1_family",
     "standard": "space1_standard",
     "role": "space1_role",
-    "ship_name": "space1_ship_name",    # legacy alias - fallback on load
+    "ship_name": "space1_ship_name",
     "ship_part_kind": "space1_ship_part_kind",
     "ship_section": "space1_ship_section",
     "template_ship_name": "space1_template_ship_name",
@@ -148,6 +178,7 @@ CUSTOM_PROPS = {
     "template_create_blockout": "space1_template_create_blockout",
     "template_connector_base_name": "space1_template_connector_base_name",
     "template_connector_count": "space1_template_connector_count",
+    "template_connector_pin_count": "space1_template_connector_pin_count",
     "export_path": "space1_export_path",
     "limit_visible": "space1_limit_visible",
     "plugin_version": "space1_plugin_version",

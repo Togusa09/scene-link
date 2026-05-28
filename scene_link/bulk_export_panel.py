@@ -10,6 +10,8 @@ from bpy.types import PropertyGroup, Operator, Panel, UIList
 from . import logging_utils
 logger = logging_utils.get_logger("Space1")
 from . import constants
+from . import connector_manifest_io
+from . import metadata_props
 
 
 SUPPORTED_BULK_ASSET_TYPES = {"SPACECRAFT", "SPLICING_CONNECTOR"}
@@ -18,8 +20,8 @@ SUPPORTED_BULK_ASSET_TYPES = {"SPACECRAFT", "SPLICING_CONNECTOR"}
 def _resolve_scene_name(scene):
     """Return canonical asset name with legacy fallback."""
     return (
-        scene.get(constants.CUSTOM_PROPS.get("name"), "")
-        or scene.get(constants.CUSTOM_PROPS.get("ship_name"), "")
+        metadata_props.get(scene, "name", "")
+        or metadata_props.get(scene, "ship_name", "")
         or ""
     )
 
@@ -27,20 +29,28 @@ def _resolve_scene_name(scene):
 def _resolve_scene_faction(scene):
     """Return canonical faction with legacy fallback."""
     return (
-        scene.get(constants.CUSTOM_PROPS.get("faction"), "")
-        or scene.get(constants.CUSTOM_PROPS.get("family"), "")
+        metadata_props.get(scene, "faction", "")
+        or metadata_props.get(scene, "family", "")
         or ""
     )
 
 
 def _resolve_scene_role(scene):
     """Return role metadata from scene custom properties."""
-    return (scene.get(constants.CUSTOM_PROPS.get("role"), "") or "").strip()
+    return (metadata_props.get(scene, "role", "") or "").strip()
 
 
 def _resolve_scene_standard(scene):
     """Return standard metadata from scene custom properties."""
-    return (scene.get(constants.CUSTOM_PROPS.get("standard"), "") or "").strip()
+    return (metadata_props.get(scene, "standard", "") or "").strip()
+
+
+def _get_scaffold_visible(scene):
+    return bool(metadata_props.get(scene, "show_bulk_scaffolding", True))
+
+
+def _set_scaffold_visible(scene, value):
+    metadata_props.set(scene, "show_bulk_scaffolding", bool(value))
 
 
 def _resolve_spacecraft_faction(scene, fallback_paths=None):
@@ -59,7 +69,7 @@ def _resolve_spacecraft_faction(scene, fallback_paths=None):
     if fallback_paths:
         paths.extend([p for p in fallback_paths if p])
 
-    scene_export_path = (scene.get(constants.CUSTOM_PROPS.get("export_path"), "") or "").strip()
+    scene_export_path = (metadata_props.get(scene, "export_path", "") or "").strip()
     if scene_export_path:
         paths.append(scene_export_path)
 
@@ -100,7 +110,20 @@ def _derive_ship_section(item_name, export_part_kind):
     return ship_section
 
 
-def _export_collection_to_fbx(context, collection, filepath, use_visible=False):
+def _export_collection_to_fbx(
+    context,
+    collection,
+    filepath,
+    use_visible=False,
+    asset_type=None,
+    faction=None,
+    role=None,
+    standard=None,
+    connector_id=None,
+    head_name=None,
+    pin_source_collection=None,
+    mirror_pin_x=False,
+):
     """Export one collection subtree to FBX using temporary selected-object export."""
     from . import operators
 
@@ -139,6 +162,29 @@ def _export_collection_to_fbx(context, collection, filepath, use_visible=False):
         if selected_count <= 0:
             return False, "Could not select export objects"
         bpy.ops.export_scene.fbx(**fbx_settings)
+
+        if asset_type in {"PLUG", "SOCKET", "SPLICING_CONNECTOR"}:
+            try:
+                manifest_source_collection = pin_source_collection or collection
+                manifest_source_objects = None if pin_source_collection is not None else export_objects
+                manifest_info = connector_manifest_io.write_connector_sidecars(
+                    asset_type=asset_type,
+                    export_path=filepath,
+                    faction=faction or "",
+                    role=role or "",
+                    standard=standard or "",
+                    connector_id=connector_id or collection.name,
+                    head_name=head_name or connector_id or collection.name,
+                    source_collection=manifest_source_collection,
+                    source_objects=manifest_source_objects,
+                    mirror_pin_x=bool(mirror_pin_x),
+                )
+                logger.info(
+                    f"[BulkExport] Wrote connector sidecars: {manifest_info['manifest_path']} and {manifest_info['svg_path']}"
+                )
+            except Exception as exc:
+                logger.warning(f"[BulkExport] Connector sidecar generation failed for '{collection.name}': {exc}")
+
         return True, ""
     except RuntimeError as exc:
         return False, str(exc)
@@ -171,6 +217,7 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
         try:
             scene = context.scene
             bulk = scene.space1_bulk_export
+            current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
             if 0 <= self.index < len(bulk.items):
                 item = bulk.items[self.index]
                 if not item.export_path:
@@ -180,10 +227,11 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     asset_name = _resolve_scene_name(scene)
                     faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
                     ship_section = _derive_ship_section(item.name, item.export_part_kind)
-                    # Prefer expected filename for spacecraft
+                    # Prefer expected filename for the current export type.
                     try:
+                        preview_asset_type = "PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"
                         expected_filename = validation.get_expected_filename(
-                            asset_type="SPACECRAFT",
+                            asset_type=preview_asset_type,
                             faction=faction,
                             name=asset_name,
                             ship_part_kind=item.export_part_kind,
@@ -199,7 +247,7 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                 filename = expected_filename or token or item.name
 
                 export_path, is_valid = path_utils.generate_export_path(
-                    asset_type="SPACECRAFT",
+                    asset_type=("PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"),
                     faction=faction,
                     name=asset_name,
                     ship_part_kind=item.export_part_kind,
@@ -246,7 +294,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
         layout = self.layout
         scene = context.scene
         bulk_export = scene.space1_bulk_export
-        current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         is_spacecraft = current_asset_type == "SPACECRAFT"
         is_connector = current_asset_type == "SPLICING_CONNECTOR"
         is_supported_bulk_type = current_asset_type in SUPPORTED_BULK_ASSET_TYPES
@@ -292,57 +340,64 @@ class SPACE1_PT_bulk_export_panel(Panel):
         diag_row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
         scaffold = layout.box()
-        scaffold.label(text="Scaffolding", icon="OUTLINER_COLLECTION")
-        if is_spacecraft:
-            row = scaffold.row()
-            row.prop(scene, "space1_template_ship_name", text="Ship Name")
+        scaffold_header = scaffold.row(align=True)
+        scaffold_header.prop(
+            scene,
+            "scenelink_show_bulk_scaffolding",
+            text="",
+            icon="DISCLOSURE_TRI_DOWN" if _get_scaffold_visible(scene) else "DISCLOSURE_TRI_RIGHT",
+            emboss=False,
+        )
+        scaffold_header.label(text="Scaffolding", icon="OUTLINER_COLLECTION")
 
-            row = scaffold.row()
-            row.prop(scene, "space1_template_deck_count", text="Deck Count")
+        if _get_scaffold_visible(scene):
+            if is_spacecraft:
+                row = scaffold.row()
+                row.label(text=f"Uses Name: { _resolve_scene_name(scene) or 'Unnamed' }", icon="INFO")
 
-            row = scaffold.row()
-            row.prop(scene, "space1_template_deck_names", text="Deck Names")
+                row = scaffold.row()
+                row.prop(scene, "space1_template_deck_count", text="Deck Count")
 
-            row = scaffold.row()
-            row.prop(scene, "space1_template_include_splicing_markers", text="Include Splicing Markers")
+                row = scaffold.row()
+                row.prop(scene, "space1_template_deck_names", text="Deck Names")
 
-            row = scaffold.row()
-            row.prop(scene, "space1_template_seed_exports", text="Seed Export Collections")
+                row = scaffold.row()
+                row.prop(scene, "space1_template_include_splicing_markers", text="Include Splicing Markers")
 
-            row = scaffold.row()
-            row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
+                row = scaffold.row()
+                row.prop(scene, "space1_template_seed_exports", text="Seed Export Collections")
 
-            op = scaffold.operator(
-                "space1.create_spacecraft_template",
-                text="Create Spacecraft Template",
-                icon="OUTLINER_COLLECTION",
-            )
-            op.ship_name = scene.space1_template_ship_name
-            op.deck_count = scene.space1_template_deck_count
-            op.deck_names_csv = scene.space1_template_deck_names
-            op.include_splicing_markers = scene.space1_template_include_splicing_markers
-            op.seed_exports = scene.space1_template_seed_exports
-            op.create_blockout_example = scene.space1_template_create_blockout
-        elif is_connector:
-            row = scaffold.row()
-            row.prop(scene, "space1_connector_template_base_name", text="Unit Base Name")
+                row = scaffold.row()
+                row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
 
-            row = scaffold.row()
-            row.prop(scene, "space1_connector_template_count", text="Unit Count")
+                op = scaffold.operator(
+                    "space1.create_spacecraft_template",
+                    text="Create Spacecraft Template",
+                    icon="OUTLINER_COLLECTION",
+                )
+                op.ship_name = _resolve_scene_name(scene)
+                op.deck_count = scene.space1_template_deck_count
+                op.deck_names_csv = scene.space1_template_deck_names
+                op.include_splicing_markers = scene.space1_template_include_splicing_markers
+                op.seed_exports = scene.space1_template_seed_exports
+                op.create_blockout_example = scene.space1_template_create_blockout
+            elif is_connector:
+                row = scaffold.row()
+                row.prop(scene, "scenelink_connector_template_pin_count", text="Pins Per Side")
 
-            scaffold.label(text="Creates ConnectorUnit/EXP_Plug + EXP_Socket structure under 90_Export.", icon="INFO")
-            scaffold.label(text="Each connector unit exports as two files (plug + socket).", icon="BLANK1")
+                scaffold.label(text="Creates 00_Reference plus Plug/Socket with Interior and Exterior collections.", icon="INFO")
+                scaffold.label(text="Pins are defined in 00_Reference and mirrored into Plug/Socket exterior collections.", icon="BLANK1")
+                scaffold.label(text="Each connector scaffold exports one plug FBX and one socket FBX.", icon="BLANK1")
 
-            op = scaffold.operator(
-                "space1.create_connector_template",
-                text="Create Connector Template",
-                icon="OUTLINER_COLLECTION",
-            )
-            op.base_name = scene.space1_connector_template_base_name
-            op.unit_count = scene.space1_connector_template_count
-        else:
-            scaffold.enabled = False
-            scaffold.label(text="Scaffolding is available for Spacecraft and Splicing Connector.", icon="INFO")
+                op = scaffold.operator(
+                    "space1.create_connector_template",
+                    text="Create Connector Template",
+                    icon="OUTLINER_COLLECTION",
+                )
+                op.pin_count = scene.scenelink_connector_template_pin_count
+            else:
+                scaffold.enabled = False
+                scaffold.label(text="Scaffolding is available for Spacecraft and Splicing Connector.", icon="INFO")
 
         row = layout.row()
         row.enabled = is_supported_bulk_type
@@ -418,6 +473,7 @@ class SPACE1_UL_bulk_export_items(UIList):
                 try:
                     from . import path_utils, operators, constants, preferences, validation
                     scene = context.scene
+                    current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
                     unity_root = preferences.get_unity_project_path(context) or ""
 
                     # Enhanced logging for section extraction and path generation
@@ -427,8 +483,9 @@ class SPACE1_UL_bulk_export_items(UIList):
                     logger.debug(f"[BulkExport] Final ship_section for '{item.name}': '{ship_section}'")
 
                     try:
+                        preview_asset_type = "PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"
                         expected_filename = validation.get_expected_filename(
-                            asset_type="SPACECRAFT",
+                            asset_type=preview_asset_type,
                             faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
                             name=_resolve_scene_name(scene),
                             ship_part_kind=item.export_part_kind,
@@ -449,7 +506,7 @@ class SPACE1_UL_bulk_export_items(UIList):
                     filename = expected_filename or token or item.name
                     logger.debug(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
                     preview, is_valid = path_utils.generate_export_path(
-                        asset_type="SPACECRAFT",
+                        asset_type=("PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"),
                         faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
                         name=_resolve_scene_name(scene),
                         ship_part_kind=item.export_part_kind,
@@ -482,7 +539,7 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
         from . import operators, constants, path_utils, validation, preferences
 
         scene = context.scene
-        current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
             self.report({'WARNING'}, "Bulk list refresh is available only for Spacecraft or Splicing Connector.")
             return {'CANCELLED'}
@@ -506,28 +563,13 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
             name = _resolve_scene_name(scene)
 
             count = 0
-            missing_targets = 0
             for unit in export_root.children:
-                plug_collection = None
-                socket_collection = None
-                for child in unit.children:
-                    child_name = (child.name or "").strip().upper()
-                    if child_name == "EXP_PLUG":
-                        plug_collection = child
-                    elif child_name == "EXP_SOCKET":
-                        socket_collection = child
-
-                if plug_collection is None and socket_collection is None:
+                if unit is None:
                     continue
 
                 item = bulk_export.items.add()
                 item.name = unit.name
                 item.export_part_kind = "OTHER"
-                item.plug_collection = plug_collection.name if plug_collection else ""
-                item.socket_collection = socket_collection.name if socket_collection else ""
-
-                if plug_collection is None or socket_collection is None:
-                    missing_targets += 1
 
                 try:
                     expected_filename = validation.get_expected_filename(
@@ -553,13 +595,10 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
                 count += 1
 
             if count == 0:
-                self.report({'WARNING'}, "No connector units found under 90_Export. Expected unit collections containing EXP_Plug/EXP_Socket.")
+                self.report({'WARNING'}, "No connector units found under 90_Export.")
                 return {'CANCELLED'}
 
-            if missing_targets:
-                self.report({'WARNING'}, f"Bulk connector list refreshed: {count} units ({missing_targets} missing plug/socket branch).")
-            else:
-                self.report({'INFO'}, f"Bulk connector list refreshed: {count} units found.")
+            self.report({'INFO'}, f"Bulk connector list refreshed: {count} connector unit(s) found.")
             return {'FINISHED'}
 
 
@@ -703,7 +742,7 @@ class SPACE1_OT_perform_bulk_export(Operator):
         from . import operators, constants, path_utils, validation, preferences
 
         scene = context.scene
-        current_asset_type = (scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL") or "GENERAL").strip().upper()
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
             self.report({'WARNING'}, "Bulk export is available only for Spacecraft or Splicing Connector.")
             return {'CANCELLED'}
@@ -731,89 +770,152 @@ class SPACE1_OT_perform_bulk_export(Operator):
                 self.report({'ERROR'}, "Connector export requires Faction and Role metadata.")
                 return {'CANCELLED'}
 
-            original_asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "")
-            original_export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
+            original_asset_type = metadata_props.get(scene, "asset_type", "")
+            original_export_path = metadata_props.get(scene, "export_path", "")
 
             exported = 0
             failed = 0
             warnings = 0
 
+            top_reference = operators._find_collection_recursive(scene.collection, "00_Reference")
+
+            def _resolve_pin_definition_collection(connector_key: str | None):
+                if top_reference is None:
+                    return None
+                if connector_key:
+                    connector_reference = operators._find_collection_recursive(top_reference, connector_key)
+                    if connector_reference is not None:
+                        pin_defs = operators._find_collection_recursive(connector_reference, "Pin_Definitions")
+                        if pin_defs is not None:
+                            return pin_defs
+                return operators._find_collection_recursive(top_reference, "Pin_Definitions")
+
+            connector_key = (name or "").strip() or None
+
+            def _export_connector_pass(*, target_collection, export_asset_type, connector_id, pin_source_collection, mirror_pin_x):
+                nonlocal exported, failed
+
+                expected_head_name = validation.get_expected_filename(
+                    asset_type=export_asset_type,
+                    faction=faction,
+                    role=role,
+                    standard=standard,
+                    name=name,
+                )
+
+                part_export_path, is_valid = path_utils.generate_export_path(
+                    asset_type=export_asset_type,
+                    faction=faction,
+                    role=role,
+                    standard=standard,
+                    name=name,
+                    unity_project_root=unity_root,
+                    filename=expected_head_name,
+                )
+                if not is_valid:
+                    self.report({'WARNING'}, f"Skipping '{connector_id}' {export_asset_type}: could not generate export path")
+                    failed += 1
+                    return
+
+                metadata_props.set(scene, "asset_type", export_asset_type, mirror_legacy=True)
+                metadata_props.set(scene, "export_path", part_export_path, mirror_legacy=True)
+                ok, err = _export_collection_to_fbx(
+                    context,
+                    target_collection,
+                    part_export_path,
+                    use_visible=bulk_export.filter_by_visible,
+                    asset_type=export_asset_type,
+                    faction=faction,
+                    role=role,
+                    standard=standard,
+                    connector_id=connector_id,
+                    head_name=expected_head_name,
+                    pin_source_collection=pin_source_collection,
+                    mirror_pin_x=mirror_pin_x,
+                )
+                if ok:
+                    exported += 1
+                else:
+                    self.report({'WARNING'}, f"Failed '{connector_id}' {export_asset_type}: {err}")
+                    failed += 1
+
             try:
                 for item in included:
+                    item_name_upper = (item.name or "").strip().upper()
+
+                    if item_name_upper == "EXP_PLUG":
+                        plug_collection = operators._find_collection_recursive(export_root, "EXP_Plug")
+                        if plug_collection is None:
+                            self.report({'WARNING'}, "Skipping 'EXP_Plug': collection not found")
+                            failed += 1
+                            continue
+                        _export_connector_pass(
+                            target_collection=plug_collection,
+                            export_asset_type="PLUG",
+                            connector_id=connector_key or item.name,
+                            pin_source_collection=_resolve_pin_definition_collection(connector_key),
+                            mirror_pin_x=False,
+                        )
+                        continue
+
+                    if item_name_upper == "EXP_SOCKET":
+                        socket_collection = operators._find_collection_recursive(export_root, "EXP_Socket")
+                        if socket_collection is None:
+                            self.report({'WARNING'}, "Skipping 'EXP_Socket': collection not found")
+                            failed += 1
+                            continue
+                        _export_connector_pass(
+                            target_collection=socket_collection,
+                            export_asset_type="SOCKET",
+                            connector_id=connector_key or item.name,
+                            pin_source_collection=_resolve_pin_definition_collection(connector_key),
+                            mirror_pin_x=True,
+                        )
+                        continue
+
+                    # Backward compatibility: legacy per-connector unit containing EXP_Plug and EXP_Socket.
                     unit_collection = operators._find_collection_recursive(export_root, item.name)
                     if unit_collection is None:
                         self.report({'WARNING'}, f"Skipping '{item.name}': connector unit collection not found")
                         failed += 1
                         continue
 
-                    targets = (
-                        ("PLUG", item.plug_collection),
-                        ("SOCKET", item.socket_collection),
+                    pin_definition_collection = _resolve_pin_definition_collection(item.name)
+
+                    plug_collection = operators._find_collection_recursive(unit_collection, "EXP_Plug") or unit_collection
+                    _export_connector_pass(
+                        target_collection=plug_collection,
+                        export_asset_type="PLUG",
+                        connector_id=item.name,
+                        pin_source_collection=pin_definition_collection,
+                        mirror_pin_x=False,
                     )
 
-                    for pass_asset_type, target_name in targets:
-                        if not target_name:
-                            self.report({'WARNING'}, f"Skipping '{item.name}' {pass_asset_type}: missing branch")
-                            warnings += 1
-                            continue
-
-                        target_collection = operators._find_collection_recursive(unit_collection, target_name)
-                        if target_collection is None:
-                            self.report({'WARNING'}, f"Skipping '{item.name}' {pass_asset_type}: branch '{target_name}' missing")
-                            warnings += 1
-                            continue
-
-                        expected_filename = validation.get_expected_filename(
-                            asset_type=pass_asset_type,
-                            faction=faction,
-                            role=role,
-                            standard=standard,
-                            name=name,
-                        )
-                        export_path, is_valid = path_utils.generate_export_path(
-                            asset_type=pass_asset_type,
-                            faction=faction,
-                            role=role,
-                            standard=standard,
-                            name=name,
-                            unity_project_root=unity_root,
-                            filename=expected_filename,
-                        )
-                        if not is_valid:
-                            self.report({'WARNING'}, f"Skipping '{item.name}' {pass_asset_type}: could not generate export path")
-                            failed += 1
-                            continue
-
-                        scene[constants.CUSTOM_PROPS["asset_type"]] = pass_asset_type
-                        scene[constants.CUSTOM_PROPS["export_path"]] = export_path
-                        ok, err = _export_collection_to_fbx(
-                            context,
-                            target_collection,
-                            export_path,
-                            use_visible=bulk_export.filter_by_visible,
-                        )
-                        if ok:
-                            exported += 1
-                        else:
-                            self.report({'WARNING'}, f"Failed '{item.name}' {pass_asset_type}: {err}")
-                            failed += 1
+                    socket_collection = operators._find_collection_recursive(unit_collection, "EXP_Socket") or unit_collection
+                    _export_connector_pass(
+                        target_collection=socket_collection,
+                        export_asset_type="SOCKET",
+                        connector_id=item.name,
+                        pin_source_collection=pin_definition_collection,
+                        mirror_pin_x=True,
+                    )
             finally:
-                scene[constants.CUSTOM_PROPS["asset_type"]] = original_asset_type
-                scene[constants.CUSTOM_PROPS["export_path"]] = original_export_path
+                metadata_props.set(scene, "asset_type", original_asset_type, mirror_legacy=True)
+                metadata_props.set(scene, "export_path", original_export_path, mirror_legacy=True)
 
-            self.report({'INFO'}, f"Connector bulk export complete: {exported} pass(es) succeeded, {failed} failed, {warnings} skipped.")
+            self.report({'INFO'}, f"Connector bulk export complete: {exported} pass(es) succeeded, {failed} failed, {warnings} warnings.")
             return {'FINISHED'}
 
-        orig_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
-        orig_export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
-        orig_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
+        orig_part_kind = metadata_props.get(scene, "ship_part_kind", None)
+        orig_export_path = metadata_props.get(scene, "export_path", "")
+        orig_section = metadata_props.get(scene, "ship_section", None)
         exported = 0
         failed = 0
 
         for item in included:
             # Prepare scene metadata expected by the single-item exporter
             # Preserve scene ship_name (per-scene) and set part kind per-item
-            scene[constants.CUSTOM_PROPS["ship_part_kind"]] = item.export_part_kind or ""
+            metadata_props.set(scene, "ship_part_kind", item.export_part_kind or "", mirror_legacy=True)
             # Ensure ship_section matches the item being exported so _resolve_export_collection
             # looks for the correct EXP_*/<section> when part kind is DECK or MODULE.
             try:
@@ -822,14 +924,11 @@ class SPACE1_OT_perform_bulk_export(Operator):
                 token = item.name
             if item.export_part_kind and item.export_part_kind.upper() in {"DECK", "MODULE"}:
                 ship_section = _derive_ship_section(item.name, item.export_part_kind)
-                scene[constants.CUSTOM_PROPS["ship_section"]] = ship_section or ""
+                metadata_props.set(scene, "ship_section", ship_section or "", mirror_legacy=True)
             else:
                 # Clear section for non-spacecraft or non-sectioned assets to avoid incorrect lookups
-                if constants.CUSTOM_PROPS["ship_section"] in scene:
-                    try:
-                        del scene[constants.CUSTOM_PROPS["ship_section"]]
-                    except Exception:
-                        scene[constants.CUSTOM_PROPS["ship_section"]] = ""
+                if metadata_props.has(scene, "ship_section"):
+                    metadata_props.delete(scene, "ship_section")
 
             # Determine export_path to hand off to the exporter
             export_path = item.export_path or ""
@@ -875,7 +974,7 @@ class SPACE1_OT_perform_bulk_export(Operator):
                     continue
 
             # Store the export path into scene so exporter sees it if it reads scene props
-            scene[constants.CUSTOM_PROPS["export_path"]] = export_path
+            metadata_props.set(scene, "export_path", export_path, mirror_legacy=True)
 
             # Call the single-item export operator
             try:
@@ -890,25 +989,19 @@ class SPACE1_OT_perform_bulk_export(Operator):
 
         # Restore original scene metadata
         if orig_part_kind is None:
-            if constants.CUSTOM_PROPS["ship_part_kind"] in scene:
-                try:
-                    del scene[constants.CUSTOM_PROPS["ship_part_kind"]]
-                except Exception:
-                    scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ""
+            if metadata_props.has(scene, "ship_part_kind"):
+                metadata_props.delete(scene, "ship_part_kind")
         else:
-            scene[constants.CUSTOM_PROPS["ship_part_kind"]] = orig_part_kind
+            metadata_props.set(scene, "ship_part_kind", orig_part_kind, mirror_legacy=True)
 
         # Restore original ship_section as well
         if orig_section is None:
-            if constants.CUSTOM_PROPS["ship_section"] in scene:
-                try:
-                    del scene[constants.CUSTOM_PROPS["ship_section"]]
-                except Exception:
-                    scene[constants.CUSTOM_PROPS["ship_section"]] = ""
+            if metadata_props.has(scene, "ship_section"):
+                metadata_props.delete(scene, "ship_section")
         else:
-            scene[constants.CUSTOM_PROPS["ship_section"]] = orig_section
+            metadata_props.set(scene, "ship_section", orig_section, mirror_legacy=True)
 
-        scene[constants.CUSTOM_PROPS["export_path"]] = orig_export_path or ""
+        metadata_props.set(scene, "export_path", orig_export_path or "", mirror_legacy=True)
 
         self.report({'INFO'}, f"Bulk export complete: {exported} succeeded, {failed} failed.")
         return {'FINISHED'}
@@ -922,17 +1015,19 @@ def register():
     bpy.utils.register_class(SPACE1_OT_perform_bulk_export)
     bpy.utils.register_class(SPACE1_PT_bulk_export_panel)
     bpy.types.Scene.space1_bulk_export = PointerProperty(type=SPACE1_BulkExportCollection)
-    bpy.types.Scene.space1_connector_template_base_name = StringProperty(
-        name="Connector Unit Base Name",
-        description="Base name used when scaffolding connector unit collections",
-        default="Connector",
-    )
-    bpy.types.Scene.space1_connector_template_count = IntProperty(
-        name="Connector Unit Count",
-        description="Number of connector units to scaffold",
-        default=1,
+    bpy.types.Scene.scenelink_connector_template_pin_count = IntProperty(
+        name="Pins Per Side",
+        description="Number of Pin marker empties to seed in both EXP_Plug and EXP_Socket",
+        default=4,
         min=1,
-        max=50,
+        max=64,
+    )
+    bpy.types.Scene.scenelink_show_bulk_scaffolding = BoolProperty(
+        name="Show Bulk Scaffolding",
+        description="Expand or collapse the bulk export scaffolding section",
+        default=True,
+        get=_get_scaffold_visible,
+        set=_set_scaffold_visible,
     )
 
 def unregister():
@@ -943,8 +1038,8 @@ def unregister():
     bpy.utils.unregister_class(SPACE1_OT_refresh_bulk_export_list)
     bpy.utils.unregister_class(SPACE1_OT_perform_bulk_export)
     bpy.utils.unregister_class(SPACE1_PT_bulk_export_panel)
-    if hasattr(bpy.types.Scene, "space1_connector_template_base_name"):
-        del bpy.types.Scene.space1_connector_template_base_name
-    if hasattr(bpy.types.Scene, "space1_connector_template_count"):
-        del bpy.types.Scene.space1_connector_template_count
+    if hasattr(bpy.types.Scene, "scenelink_connector_template_pin_count"):
+        del bpy.types.Scene.scenelink_connector_template_pin_count
+    if hasattr(bpy.types.Scene, "scenelink_show_bulk_scaffolding"):
+        del bpy.types.Scene.scenelink_show_bulk_scaffolding
     del bpy.types.Scene.space1_bulk_export
