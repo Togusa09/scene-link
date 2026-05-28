@@ -255,6 +255,18 @@ def get_asset_type_schema(asset_type: str) -> Optional[dict]:
     return constants.BULK_ASSET_SCHEMAS.get(asset_type)
 
 
+def get_role_values_for_asset_type(asset_type: Optional[str]) -> dict:
+    """Return role key->label mapping from bulk schema config, with legacy fallback."""
+    if not asset_type:
+        return constants.ROLES
+
+    schema = get_asset_type_schema(asset_type) or {}
+    role_values = schema.get("role_values")
+    if isinstance(role_values, dict) and role_values:
+        return role_values
+    return constants.ROLES
+
+
 def resolve_bulk_collection_segments(asset_type: str, part_kind: str) -> list:
     """
     Return the collection hierarchy as a list of name segments for tree traversal.
@@ -316,7 +328,8 @@ def generate_bulk_export_path(
 
     # Resolve display names
     faction_display = constants.FACTIONS.get(faction, faction) if faction else None
-    role_display = constants.ROLES.get(role, role) if role else None
+    role_values = get_role_values_for_asset_type(asset_type)
+    role_display = role_values.get(role, role) if role else None
     standard_display = constants.CORP_STANDARDS.get(standard, standard) if standard else None
 
     # Choose template

@@ -108,6 +108,13 @@ BULK_ASSET_SCHEMAS: dict = {
     "SPLICING_CONNECTOR": {
         "required_metadata": ["faction", "role"],
         "conditional_metadata": {"standard": "faction == CORP"},
+        "role_values": {
+            "CORE": "Core",
+            "POWERHV": "PowerHV",
+            "DATADIGITAL": "DataDigital",
+            "CONTROLANALOG": "ControlAnalog",
+            "SUITUMBILICAL": "SuitUmbilical",
+        },
         "part_kinds": {
             "PLUG": {
                 "collection_path": "90_Export/EXP_Plug",

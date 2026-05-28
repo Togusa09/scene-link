@@ -50,7 +50,14 @@ def _resolve_effective_role(scene, asset_type: str = None, log_missing: bool = F
     if resolved_asset_type != "SPLICING_CONNECTOR":
         return ""
 
-    fallback_role = "CORE" if "CORE" in constants.ROLES else next(iter(constants.ROLES.keys()), "")
+    role_values = {}
+    try:
+        from . import path_utils
+        role_values = path_utils.get_role_values_for_asset_type(resolved_asset_type)
+    except Exception:
+        role_values = constants.ROLES
+
+    fallback_role = "CORE" if "CORE" in role_values else next(iter(role_values.keys()), "")
     if fallback_role and log_missing:
         logger.warning(
             "[BulkExport] Role metadata is empty for SPLICING_CONNECTOR; "
@@ -368,11 +375,12 @@ class SPACE1_PT_bulk_export_panel(Panel):
             )
 
             if is_connector:
+                role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
                 row = layout.row(align=True)
                 row.label(text="Role")
                 row.menu(
                     "SPACE1_MT_role",
-                    text=constants.ROLES.get(_resolve_scene_role(scene), "Select Role..."),
+                    text=role_values.get(_resolve_scene_role(scene), "Select Role..."),
                 )
         except Exception:
             # If the main UI hasn't registered the prop, ignore silently

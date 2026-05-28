@@ -198,7 +198,8 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             # Role selection
             row = layout.row()
             row.label(text="Role:")
-            row.menu("SPACE1_MT_role", text=constants.ROLES.get(metadata.get("role"), "Select Role..."))
+            role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
+            row.menu("SPACE1_MT_role", text=role_values.get(metadata.get("role"), "Select Role..."))
 
             if current_asset_type == "SPLICING_CONNECTOR":
                 info_row = layout.row()
@@ -367,8 +368,10 @@ class SPACE1_MT_role(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = metadata_props.get(scene, "role")
-        
-        for key, label in constants.ROLES.items():
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
+
+        for key, label in role_values.items():
             op = layout.operator(
                 "space1.set_role",
                 text=label,
