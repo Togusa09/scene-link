@@ -61,12 +61,23 @@ def _refresh_schema_tree(prefs) -> None:
     items.clear()
 
     asset_schemas = getattr(constants, "ASSET_SCHEMAS", None)
-    if not isinstance(asset_schemas, dict):
-        # Some installations may not include ASSET_SCHEMAS; keep preferences UI functional.
-        logger.debug("ASSET_SCHEMAS not found in constants; schema tree will be empty.")
+    schema_source = "ASSET_SCHEMAS"
+    if not isinstance(asset_schemas, dict) or not asset_schemas:
+        # Backward/forward compatibility: newer builds may only define BULK_ASSET_SCHEMAS.
+        bulk_asset_schemas = getattr(constants, "BULK_ASSET_SCHEMAS", None)
+        if isinstance(bulk_asset_schemas, dict) and bulk_asset_schemas:
+            asset_schemas = bulk_asset_schemas
+            schema_source = "BULK_ASSET_SCHEMAS"
+            logger.debug("Schema tree using BULK_ASSET_SCHEMAS fallback.")
+
+    if not isinstance(asset_schemas, dict) or not asset_schemas:
+        # Keep preferences UI functional even if no schema registry is present.
+        logger.debug("No schema registry found (ASSET_SCHEMAS/BULK_ASSET_SCHEMAS); schema tree will be empty.")
         if prefs.schema_tree_index >= len(items):
             prefs.schema_tree_index = max(0, len(items) - 1)
         return
+
+    logger.debug(f"Schema tree source: {schema_source} ({len(asset_schemas)} schema entries).")
 
     for schema_key, schema in asset_schemas.items():
         node_id = f"schema:{schema_key}"

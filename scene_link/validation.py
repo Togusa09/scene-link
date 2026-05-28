@@ -217,7 +217,16 @@ def validate_metadata(
                 )
             ))
 
-        if ship_part_kind in {"DECK", "MODULE"} and not (ship_section or "").strip():
+        _section_required = False
+        try:
+            from . import path_utils as _pu
+            _entry = _pu.get_part_kind_schema("SPACECRAFT", ship_part_kind or "")
+            _section_required = bool(_entry and _entry.get("requires_section", False))
+        except Exception:
+            # Fallback to hard-coded set if schema is unavailable
+            _section_required = ship_part_kind in {"DECK", "MODULE"}
+
+        if _section_required and not (ship_section or "").strip():
             errors.append(ValidationError(
                 "ship_section",
                 f"Ship section is required for SPACECRAFT {ship_part_kind} assets."

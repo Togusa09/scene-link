@@ -238,3 +238,119 @@ def get_filename_from_blend(blender_path: str) -> str:
     """
     filename = Path(blender_path).stem
     return filename
+
+
+# ---------------------------------------------------------------------------
+# Schema-driven bulk path generation
+# ---------------------------------------------------------------------------
+
+def get_part_kind_schema(asset_type: str, part_kind: str) -> Optional[dict]:
+    """Return the schema entry for a specific asset-type/part-kind pair, or None."""
+    schema = constants.BULK_ASSET_SCHEMAS.get(asset_type, {})
+    return schema.get("part_kinds", {}).get(part_kind)
+
+
+def get_asset_type_schema(asset_type: str) -> Optional[dict]:
+    """Return the top-level schema entry for an asset type, or None."""
+    return constants.BULK_ASSET_SCHEMAS.get(asset_type)
+
+
+def resolve_bulk_collection_segments(asset_type: str, part_kind: str) -> list:
+    """
+    Return the collection hierarchy as a list of name segments for tree traversal.
+
+    e.g. "90_Export/EXP_Plug"  ->  ["90_Export", "EXP_Plug"]
+
+    Returns an empty list when no schema entry exists.
+    """
+    entry = get_part_kind_schema(asset_type, part_kind)
+    if not entry or not entry.get("collection_path"):
+        return []
+    return [seg for seg in entry["collection_path"].split("/") if seg]
+
+
+def generate_bulk_export_path(
+    asset_type: str,
+    part_kind: str,
+    *,
+    faction: Optional[str] = None,
+    name: Optional[str] = None,
+    role: Optional[str] = None,
+    standard: Optional[str] = None,
+    section: Optional[str] = None,
+    unity_project_root: Optional[str] = None,
+    filename: Optional[str] = None,
+) -> Tuple[str, bool]:
+    """
+    Generate the bulk export file path using the BULK_ASSET_SCHEMAS registry.
+
+    Selects path_template_corp when faction is CORP and standard is provided;
+    otherwise uses path_template.  Placeholder values are resolved to display
+    names via the FACTIONS/ROLES/CORP_STANDARDS dicts before substitution.
+
+    Args:
+        asset_type  : Top-level schema key, e.g. "SPACECRAFT".
+        part_kind   : Part kind key within that schema, e.g. "HULL" or "PLUG".
+        faction     : Faction key (e.g. "CORP").
+        name        : Asset/ship name string.
+        role        : Role key (e.g. "POWERHV").
+        standard    : Corp standard key (e.g. "SECURLINK"), optional.
+        section     : Named section for DECK/MODULE kinds, optional.
+        unity_project_root : Path to the Unity project root; auto-detected if None.
+        filename    : Base filename without extension; if None the folder path is returned.
+
+    Returns:
+        (path, is_valid) tuple.  is_valid is False when required metadata is
+        missing or no schema entry exists for the given asset_type/part_kind.
+    """
+    entry = get_part_kind_schema(asset_type, part_kind)
+    if not entry:
+        return ("", False)
+
+    # Resolve unity project root
+    if unity_project_root is None:
+        unity_project_root = find_unity_project_root()
+        if not unity_project_root:
+            return ("", False)
+    unity_project_root = str(unity_project_root).replace("\\", "/").rstrip("/")
+
+    # Resolve display names
+    faction_display = constants.FACTIONS.get(faction, faction) if faction else None
+    role_display = constants.ROLES.get(role, role) if role else None
+    standard_display = constants.CORP_STANDARDS.get(standard, standard) if standard else None
+
+    # Choose template
+    use_corp_template = (
+        faction == "CORP"
+        and standard_display
+        and "path_template_corp" in entry
+    )
+    template = entry["path_template_corp"] if use_corp_template else entry.get("path_template", "")
+    if not template:
+        return ("", False)
+
+    # Build substitution map; missing values become empty string so format_map
+    # does not raise KeyError for optional placeholders.
+    subs: dict = {
+        "faction": faction_display or "",
+        "name": name or "",
+        "role": role_display or "",
+        "standard": standard_display or "",
+        "section": section or "",
+    }
+
+    # Validate that required placeholders in the chosen template are filled.
+    import re as _re
+    required_keys = _re.findall(r"\{(\w+)\}", template)
+    for key in required_keys:
+        if not subs.get(key):
+            return ("", False)
+
+    folder = template.format_map(subs)
+    full_folder = f"{unity_project_root}/{folder}"
+
+    if filename:
+        base = filename[:-4] if filename.endswith(".fbx") else filename
+        return (f"{full_folder}/{base}.fbx", True)
+
+    return (f"{full_folder}/", True)

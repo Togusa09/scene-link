@@ -40,6 +40,25 @@ def _resolve_scene_role(scene):
     return (metadata_props.get(scene, "role", "") or "").strip()
 
 
+def _resolve_effective_role(scene, asset_type: str = None, log_missing: bool = False) -> str:
+    """Resolve role for path generation; provide connector-safe fallback when missing."""
+    role = _resolve_scene_role(scene)
+    if role:
+        return role
+
+    resolved_asset_type = (asset_type or metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+    if resolved_asset_type != "SPLICING_CONNECTOR":
+        return ""
+
+    fallback_role = "CORE" if "CORE" in constants.ROLES else next(iter(constants.ROLES.keys()), "")
+    if fallback_role and log_missing:
+        logger.warning(
+            "[BulkExport] Role metadata is empty for SPLICING_CONNECTOR; "
+            f"using fallback role '{fallback_role}' for path generation."
+        )
+    return fallback_role
+
+
 def _resolve_scene_standard(scene):
     """Return standard metadata from scene custom properties."""
     return (metadata_props.get(scene, "standard", "") or "").strip()
@@ -84,11 +103,18 @@ def _resolve_spacecraft_faction(scene, fallback_paths=None):
     return "LEGACY"
 
 
-def _derive_ship_section(item_name, export_part_kind):
-    """Derive spacecraft section token for DECK/MODULE exports from collection name."""
+def _part_kind_requires_section(asset_type: str, part_kind: str) -> bool:
+    """Return True when the schema marks this part kind as requiring a named section."""
+    from . import path_utils as _pu
+    entry = _pu.get_part_kind_schema(asset_type, part_kind)
+    return bool(entry and entry.get("requires_section", False))
+
+
+def _derive_ship_section(item_name, export_part_kind, asset_type="SPACECRAFT"):
+    """Derive section token for DECK/MODULE-style exports from collection name."""
     ship_section = None
     part_kind_upper = (export_part_kind or "").upper()
-    if part_kind_upper not in {"DECK", "MODULE"}:
+    if not _part_kind_requires_section(asset_type, part_kind_upper):
         return None
 
     try:
@@ -191,14 +217,28 @@ def _export_collection_to_fbx(
     finally:
         operators._restore_selection_state(context, selection_state)
 
+# Unified set of bulk export part kind choices: spacecraft + connector kinds.
+_BULK_PART_KIND_ITEMS = [
+    # Spacecraft
+    ("HULL",    "Hull",    ""),
+    ("DECK",    "Deck",    ""),
+    ("MODULE",  "Module",  ""),
+    ("BLOCKOUT","Blockout",""),
+    # Connector
+    ("PLUG",    "Plug",    ""),
+    ("SOCKET",  "Socket",  ""),
+    # Generic
+    ("OTHER",   "Other",   ""),
+]
+
 # Data model for a single exportable item
 class SPACE1_BulkExportItem(PropertyGroup):
     include: BoolProperty(name="Include", default=True)
     name: StringProperty(name="Name")
-    # Use EnumProperty so the Edit dialog shows a dropdown consistent with the main UI
+    # Shared part kind for both spacecraft and connector export items.
     export_part_kind: EnumProperty(
         name="Export Part Kind",
-        items=[(k, v, "") for k, v in constants.SPACECRAFT_PART_KINDS.items()],
+        items=_BULK_PART_KIND_ITEMS,
         default="OTHER",
     )
     export_path: StringProperty(name="Export Path")
@@ -225,15 +265,17 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     # Resolve unity root using preferences helper
                     unity_root = preferences.get_unity_project_path(context)
                     asset_name = _resolve_scene_name(scene)
-                    faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
-                    ship_section = _derive_ship_section(item.name, item.export_part_kind)
-                    # Prefer expected filename for the current export type.
+                    faction = (_resolve_scene_faction(scene) or _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])).strip()
+                    role = _resolve_effective_role(scene, current_asset_type, log_missing=True)
+                    standard = _resolve_scene_standard(scene)
+                    ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
                     try:
-                        preview_asset_type = "PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"
                         expected_filename = validation.get_expected_filename(
-                            asset_type=preview_asset_type,
+                            asset_type=current_asset_type,
                             faction=faction,
                             name=asset_name,
+                            role=role,
+                            standard=standard,
                             ship_part_kind=item.export_part_kind,
                             ship_section=ship_section,
                         )
@@ -246,12 +288,14 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
                     token = item.name
                 filename = expected_filename or token or item.name
 
-                export_path, is_valid = path_utils.generate_export_path(
-                    asset_type=("PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"),
+                export_path, is_valid = path_utils.generate_bulk_export_path(
+                    current_asset_type,
+                    item.export_part_kind,
                     faction=faction,
                     name=asset_name,
-                    ship_part_kind=item.export_part_kind,
-                    ship_section=ship_section,
+                    role=role,
+                    standard=standard,
+                    section=ship_section,
                     unity_project_root=unity_root,
                     filename=filename,
                 )
@@ -322,6 +366,14 @@ class SPACE1_PT_bulk_export_panel(Panel):
                 "SPACE1_MT_faction",
                 text=constants.FACTIONS.get(_resolve_scene_faction(scene), "Select Faction..."),
             )
+
+            if is_connector:
+                row = layout.row(align=True)
+                row.label(text="Role")
+                row.menu(
+                    "SPACE1_MT_role",
+                    text=constants.ROLES.get(_resolve_scene_role(scene), "Select Role..."),
+                )
         except Exception:
             # If the main UI hasn't registered the prop, ignore silently
             pass
@@ -475,46 +527,44 @@ class SPACE1_UL_bulk_export_items(UIList):
                     scene = context.scene
                     current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
                     unity_root = preferences.get_unity_project_path(context) or ""
+                    effective_role = _resolve_effective_role(scene, current_asset_type, log_missing=False)
 
-                    # Enhanced logging for section extraction and path generation
-                    part_kind_upper = (item.export_part_kind or "").upper()
-                    logger.debug(f"[BulkExport] Begin section extraction for item: name='{item.name}', part_kind='{part_kind_upper}'")
-                    ship_section = _derive_ship_section(item.name, item.export_part_kind)
-                    logger.debug(f"[BulkExport] Final ship_section for '{item.name}': '{ship_section}'")
+                    ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
+                    logger.debug(f"[BulkExport] ship_section for '{item.name}' ({item.export_part_kind}): '{ship_section}'")
 
+                    faction = _resolve_scene_faction(scene) or _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
                     try:
-                        preview_asset_type = "PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"
                         expected_filename = validation.get_expected_filename(
-                            asset_type=preview_asset_type,
-                            faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
+                            asset_type=current_asset_type,
+                            faction=faction,
                             name=_resolve_scene_name(scene),
+                            role=effective_role,
+                            standard=_resolve_scene_standard(scene),
                             ship_part_kind=item.export_part_kind,
                             ship_section=ship_section,
                         )
-                        logger.debug(f"[BulkExport] get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
                     except Exception as exc:
                         logger.debug(f"[BulkExport] Preview expected_filename failed for '{item.name}': {exc}")
                         expected_filename = None
 
                     try:
                         token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
-                        logger.debug(f"[BulkExport] Token for '{item.name}': '{token}'")
-                    except Exception as exc:
-                        logger.debug(f"[BulkExport] Preview token sanitization failed for '{item.name}': {exc}")
+                    except Exception:
                         token = item.name
 
                     filename = expected_filename or token or item.name
-                    logger.debug(f"[BulkExport] Final filename for '{item.name}': '{filename}'")
-                    preview, is_valid = path_utils.generate_export_path(
-                        asset_type=("PLUG" if current_asset_type == "SPLICING_CONNECTOR" else "SPACECRAFT"),
-                        faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
+                    preview, is_valid = path_utils.generate_bulk_export_path(
+                        current_asset_type,
+                        item.export_part_kind,
+                        faction=faction,
                         name=_resolve_scene_name(scene),
-                        ship_part_kind=item.export_part_kind,
-                        ship_section=ship_section,
+                        role=effective_role,
+                        standard=_resolve_scene_standard(scene),
+                        section=ship_section,
                         unity_project_root=unity_root,
                         filename=filename,
                     )
-                    logger.debug(f"[BulkExport] Path generation: name='{item.name}', filename='{filename}', path='{preview}', valid={is_valid}")
+                    logger.debug(f"[BulkExport] Path preview: name='{item.name}', part_kind='{item.export_part_kind}', path='{preview}', valid={is_valid}")
                     display_path = preview or ""
                 except Exception as exc:
                     display_path = ""
@@ -540,8 +590,13 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
 
         scene = context.scene
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        logger.info(f"[BulkExport] Refresh list start: asset_type='{current_asset_type}'")
         if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
             self.report({'WARNING'}, "Bulk list refresh is available only for Spacecraft or Splicing Connector.")
+            logger.warning(
+                f"[BulkExport] Refresh aborted: unsupported asset type '{current_asset_type}'. "
+                f"Supported: {sorted(SUPPORTED_BULK_ASSET_TYPES)}"
+            )
             return {'CANCELLED'}
 
         bulk_export = scene.space1_bulk_export
@@ -553,184 +608,202 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
             export_root = operators._find_collection_recursive(scene.collection, "90_Export")
         if not export_root:
             self.report({'WARNING'}, "No 90_Export collection found in scene.")
+            logger.warning("[BulkExport] Refresh aborted: collection '90_Export' was not found in the scene hierarchy.")
             return {'CANCELLED'}
 
-        if current_asset_type == "SPLICING_CONNECTOR":
+        # ----------------------------------------------------------------
+        # Schema-driven list refresh: walk each part kind in the schema,
+        # find the declared collection, and register one bulk item per kind.
+        # ----------------------------------------------------------------
+        bulk_schema_registry = getattr(constants, "BULK_ASSET_SCHEMAS", None)
+        schema_source = "BULK_ASSET_SCHEMAS"
+        if isinstance(bulk_schema_registry, dict) and not bulk_schema_registry:
+            logger.warning("[BulkExport] BULK_ASSET_SCHEMAS is present but empty; trying ASSET_SCHEMAS fallback.")
+
+        if not isinstance(bulk_schema_registry, dict) or not bulk_schema_registry:
+            fallback_registry = getattr(constants, "ASSET_SCHEMAS", None)
+            if isinstance(fallback_registry, dict) and fallback_registry:
+                bulk_schema_registry = fallback_registry
+                schema_source = "ASSET_SCHEMAS"
+            elif not isinstance(bulk_schema_registry, dict):
+                bulk_schema_registry = fallback_registry
+                schema_source = "ASSET_SCHEMAS"
+
+        if not isinstance(bulk_schema_registry, dict) or not bulk_schema_registry:
+            logger.warning(
+                "[BulkExport] No schema registry found in constants "
+                "(expected BULK_ASSET_SCHEMAS or ASSET_SCHEMAS)."
+            )
+            self.report({'WARNING'}, "Schema registry missing from constants; cannot refresh bulk list.")
+            return {'CANCELLED'}
+
+        logger.debug(
+            f"[BulkExport] Schema registry source: {schema_source}; "
+            f"available_asset_types={list(bulk_schema_registry.keys())}"
+        )
+
+        asset_schema = bulk_schema_registry.get(current_asset_type)
+        if asset_schema:
             unity_root = preferences.get_unity_project_path(context)
             faction = (_resolve_scene_faction(scene) or "").strip()
-            role = _resolve_scene_role(scene)
+            role = _resolve_effective_role(scene, current_asset_type, log_missing=True)
             standard = _resolve_scene_standard(scene)
-            name = _resolve_scene_name(scene)
+            asset_name = _resolve_scene_name(scene)
+
+            schema_part_kinds = list(asset_schema.get("part_kinds", {}).keys())
+            logger.info(
+                "[BulkExport] Schema refresh context: "
+                f"asset_type='{current_asset_type}', unity_root='{unity_root}', "
+                f"asset_name='{asset_name}', faction='{faction}', role='{role}', standard='{standard}', "
+                f"part_kinds={schema_part_kinds}"
+            )
 
             count = 0
-            for unit in export_root.children:
-                if unit is None:
+            for part_kind_key, kind_entry in asset_schema.get("part_kinds", {}).items():
+                col_path = (kind_entry.get("collection_path") or "").strip()
+                requires_section = bool(kind_entry.get("requires_section", False))
+                export_children = bool(kind_entry.get("export_children", False))
+
+                logger.debug(
+                    "[BulkExport] Processing schema part kind: "
+                    f"part_kind='{part_kind_key}', collection_path='{col_path}', "
+                    f"requires_section={requires_section}, export_children={export_children}"
+                )
+
+                if not col_path:
+                    logger.warning(f"[BulkExport] Skipping part kind '{part_kind_key}': empty collection_path in schema.")
                     continue
 
-                item = bulk_export.items.add()
-                item.name = unit.name
-                item.export_part_kind = "OTHER"
-
-                try:
-                    expected_filename = validation.get_expected_filename(
-                        asset_type="PLUG",
-                        faction=faction,
-                        role=role,
-                        standard=standard,
-                        name=name,
+                # Walk the declared collection hierarchy from the scene root.
+                segments = [s for s in col_path.split("/") if s]
+                logger.debug(f"[BulkExport] Collection walk segments for '{part_kind_key}': {segments}")
+                target_col = operators._find_collection_recursive(scene.collection, segments[0]) if segments else None
+                if segments and target_col is None:
+                    logger.debug(
+                        f"[BulkExport] Root segment '{segments[0]}' not found for part kind '{part_kind_key}'."
                     )
-                    preview_path, is_valid = path_utils.generate_export_path(
-                        asset_type="PLUG",
+                for seg in segments[1:]:
+                    if target_col is None:
+                        break
+                    parent_name = target_col.name
+                    target_col = operators._find_collection_recursive(target_col, seg)
+                    logger.debug(
+                        "[BulkExport] Segment walk: "
+                        f"part_kind='{part_kind_key}', parent='{parent_name}', segment='{seg}', "
+                        f"resolved='{getattr(target_col, 'name', None)}'"
+                    )
+
+                if target_col is None:
+                    logger.debug(f"[BulkExport] Schema part kind '{part_kind_key}': collection '{col_path}' not found in scene; skipping.")
+                    continue
+
+                logger.debug(
+                    f"[BulkExport] Resolved target collection for '{part_kind_key}': '{target_col.name}'"
+                )
+
+                # Determine which collections become export items.
+                # export_children=True  -> each child of the located collection is one item (spacecraft pattern).
+                # export_children=False -> the located collection itself is the item (connector pattern).
+                if export_children:
+                    export_cols = list(target_col.children)
+                    logger.debug(
+                        "[BulkExport] Export children resolved: "
+                        f"part_kind='{part_kind_key}', target='{target_col.name}', "
+                        f"child_count={len(export_cols)}, children={[c.name for c in export_cols]}"
+                    )
+                    if not export_cols:
+                        logger.debug(f"[BulkExport] Schema part kind '{part_kind_key}': collection '{target_col.name}' has no children; skipping.")
+                        continue
+                else:
+                    export_cols = [target_col]
+                    logger.debug(
+                        "[BulkExport] Export target resolved as single collection: "
+                        f"part_kind='{part_kind_key}', target='{target_col.name}'"
+                    )
+
+                for export_col in export_cols:
+                    item = bulk_export.items.add()
+                    item.name = export_col.name
+                    item.export_part_kind = part_kind_key
+
+                    ship_section = _derive_ship_section(export_col.name, part_kind_key, current_asset_type) if requires_section else None
+                    if requires_section and not ship_section:
+                        logger.debug(
+                            "[BulkExport] Section derivation produced empty value: "
+                            f"part_kind='{part_kind_key}', collection='{export_col.name}'"
+                        )
+
+                    try:
+                        expected_filename = validation.get_expected_filename(
+                            asset_type=current_asset_type,
+                            faction=faction,
+                            name=asset_name,
+                            role=role,
+                            standard=standard,
+                            ship_part_kind=part_kind_key,
+                            ship_section=ship_section,
+                        )
+                    except Exception as exc:
+                        logger.debug(f"[BulkExport] (Refresh) get_expected_filename failed for '{part_kind_key}/{export_col.name}': {exc}")
+                        expected_filename = None
+
+                    filename = expected_filename or export_col.name
+                    export_path, is_valid = path_utils.generate_bulk_export_path(
+                        current_asset_type,
+                        part_kind_key,
                         faction=faction,
+                        name=asset_name,
                         role=role,
                         standard=standard,
-                        name=name,
+                        section=ship_section,
                         unity_project_root=unity_root,
-                        filename=expected_filename,
+                        filename=filename,
                     )
-                    item.export_path = preview_path if is_valid else ""
-                except Exception:
-                    item.export_path = ""
-
-                count += 1
+                    item.export_path = export_path if is_valid else ""
+                    logger.debug(
+                        "[BulkExport] (Refresh) Registered item: "
+                        f"part_kind='{part_kind_key}', collection='{export_col.name}', section='{ship_section}', "
+                        f"filename='{filename}', is_valid_path={is_valid}, export_path='{item.export_path}'"
+                    )
+                    count += 1
 
             if count == 0:
-                self.report({'WARNING'}, "No connector units found under 90_Export.")
+                logger.warning(
+                    f"[BulkExport] Refresh completed with 0 items for asset_type='{current_asset_type}'. "
+                    f"Schema part kinds attempted: {schema_part_kinds}"
+                )
+                self.report({'WARNING'}, f"No schema-defined export collections found under 90_Export for {current_asset_type}.")
                 return {'CANCELLED'}
 
-            self.report({'INFO'}, f"Bulk connector list refreshed: {count} connector unit(s) found.")
+            logger.info(f"[BulkExport] Refresh completed successfully with {count} items for asset_type='{current_asset_type}'.")
+            self.report({'INFO'}, f"Bulk export list refreshed: {count} part kind(s) found.")
             return {'FINISHED'}
 
-
-
-        def add_collection_item(col):
+        # ----------------------------------------------------------------
+        # Fallback: legacy leaf-collection walk for asset types not yet in schema.
+        # ----------------------------------------------------------------
+        def add_legacy_collection_item(col):
             item = bulk_export.items.add()
             item.name = col.name
+            item.export_part_kind = "OTHER"
 
-            # Infer Export Part Kind with heuristics (prefer explicit tokens and parent groups)
-            name_upper = (col.name or "").upper()
-            part = None
-
-            # First, examine ancestry under export_root to see if a grouping parent exists
-            try:
-                path = operators._find_collection_path_from_root(export_root, col)
-            except Exception:
-                path = None
-
-            if path:
-                # Skip the first element (export_root itself)
-                for anc in path[1:]:
-                    anc_name = (anc.name or "").upper()
-                    if anc_name in {"EXP_HULL", "EXP_SHIP_HULL", "EXP_SHIP"} or anc_name.startswith("EXP_SHIP"):
-                        part = "HULL"
-                        break
-                    if anc_name == "EXP_DECK" or anc_name.startswith("EXP_Deck".upper()):
-                        part = "DECK"
-                        break
-                    if anc_name == "EXP_MODULE" or anc_name.startswith("EXP_Module".upper()):
-                        part = "MODULE"
-                        break
-
-            # Fallback heuristics based on collection name
-            if not part:
-                if "HULL" in name_upper or name_upper.startswith("EXP_SHIP"):
-                    part = "HULL"
-                elif "DECK" in name_upper:
-                    part = "DECK"
-                elif "MODULE" in name_upper:
-                    part = "MODULE"
-                elif "PROP" in name_upper:
-                    part = "PROP"
-                else:
-                    # Fallback to scanning known kind labels
-                    for k in constants.SPACECRAFT_PART_KINDS.keys():
-                        if k in name_upper:
-                            part = k
-                            break
-
-            item.export_part_kind = part or "OTHER"
-
-            # --- Extract section name for DECK/MODULE, matching UI/preview logic ---
-            part_kind_upper = (item.export_part_kind or "").upper()
-            logger.debug(f"[BulkExport] (Refresh) Begin section extraction for item: name='{item.name}', part_kind='{part_kind_upper}'")
-            ship_section = _derive_ship_section(item.name, item.export_part_kind)
-            logger.debug(f"[BulkExport] (Refresh) Final ship_section for '{item.name}': '{ship_section}'")
-
-            # Always regenerate export path using path_utils (best-effort)
-            asset_name = _resolve_scene_name(scene)
-            faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
-            try:
-                from . import preferences
-                unity_root = preferences.get_unity_project_path(context)
-            except Exception:
-                unity_root = None
-
-            logger.debug(f"Regenerating export path for collection '{col.name}' (forced refresh)")
-            try:
-                from . import validation
-                expected_filename = validation.get_expected_filename(
-                    asset_type="SPACECRAFT",
-                    faction=faction,
-                    name=asset_name,
-                    ship_part_kind=item.export_part_kind,
-                    ship_section=ship_section,
-                )
-                logger.debug(f"[BulkExport] (Refresh) get_expected_filename: name='{item.name}', part_kind='{item.export_part_kind}', section='{ship_section}' -> '{expected_filename}'")
-            except Exception as exc:
-                logger.debug(f"Could not compute expected filename for '{col.name}': {exc}")
-                expected_filename = None
-
-            try:
-                token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(col.name))
-                logger.debug(f"[BulkExport] (Refresh) Token for '{col.name}': '{token}'")
-            except Exception:
-                token = col.name
-
-            filename = expected_filename or token or col.name
-            logger.debug(f"[BulkExport] (Refresh) Final filename for '{col.name}': '{filename}'")
-            export_path, is_valid = path_utils.generate_export_path(
-                asset_type="SPACECRAFT",
-                faction=faction,
-                name=asset_name,
-                ship_part_kind=item.export_part_kind,
-                ship_section=ship_section,
-                unity_project_root=unity_root,
-                filename=filename,
-            )
-            logger.debug(f"[BulkExport] (Refresh) Path generation: name='{col.name}', filename='{filename}', path='{export_path}', valid={is_valid}")
-            if is_valid:
-                item.export_path = export_path
-                logger.debug(f"Regenerated export path for '{col.name}': {export_path}")
-            else:
-                item.export_path = ""
-                logger.warning(
-                    f"Could not regenerate export path for '{col.name}' (valid={is_valid}). "
-                    f"Inputs -> name='{asset_name}', faction='{faction}', part_kind='{item.export_part_kind}', "
-                    f"unity_root='{unity_root}', filename='{filename}', section='{ship_section}'"
-                )
-
-        # Gather leaf collections under 90_Export in a stable order (group parent -> children)
         def gather_leaves(parent):
             for child in parent.children:
                 if not child.children:
                     yield child
                 else:
-                    # If the child is a grouping parent (EXP_Deck/EXP_Module/EXP_Hull), prefer its leaves
                     name_upper = (child.name or "").upper()
                     if name_upper in {"EXP_DECK", "EXP_MODULE", "EXP_HULL"}:
-                        for leaf in child.children:
-                            # skip non-collection leaves if any
-                            yield leaf
+                        yield from child.children
                     else:
-                        # Recurse into nested structure
                         yield from gather_leaves(child)
 
         count = 0
         for col in gather_leaves(export_root):
-            add_collection_item(col)
+            add_legacy_collection_item(col)
             count += 1
 
-        self.report({'INFO'}, f"Bulk export list refreshed: {count} components found.")
+        self.report({'INFO'}, f"Bulk export list refreshed: {count} components found (legacy walk).")
         return {'FINISHED'}
 
 # Operator to perform the bulk export (placeholder logic)
@@ -803,8 +876,9 @@ class SPACE1_OT_perform_bulk_export(Operator):
                     name=name,
                 )
 
-                part_export_path, is_valid = path_utils.generate_export_path(
-                    asset_type=export_asset_type,
+                part_export_path, is_valid = path_utils.generate_bulk_export_path(
+                    "SPLICING_CONNECTOR",
+                    export_asset_type,
                     faction=faction,
                     role=role,
                     standard=standard,
@@ -923,7 +997,7 @@ class SPACE1_OT_perform_bulk_export(Operator):
             except Exception:
                 token = item.name
             if item.export_part_kind and item.export_part_kind.upper() in {"DECK", "MODULE"}:
-                ship_section = _derive_ship_section(item.name, item.export_part_kind)
+                ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
                 metadata_props.set(scene, "ship_section", ship_section or "", mirror_legacy=True)
             else:
                 # Clear section for non-spacecraft or non-sectioned assets to avoid incorrect lookups
@@ -941,10 +1015,11 @@ class SPACE1_OT_perform_bulk_export(Operator):
                 # Prefer expected filename (matching single-export behavior)
                 try:
                     from . import validation
-                    ship_section = _derive_ship_section(item.name, item.export_part_kind)
+                    faction = _resolve_spacecraft_faction(scene, fallback_paths=[item.export_path])
+                    ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
                     expected_filename = validation.get_expected_filename(
-                        asset_type="SPACECRAFT",
-                        faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
+                        asset_type=current_asset_type,
+                        faction=faction,
                         name=_resolve_scene_name(scene),
                         ship_part_kind=item.export_part_kind,
                         ship_section=ship_section,
@@ -958,12 +1033,12 @@ class SPACE1_OT_perform_bulk_export(Operator):
                     token = item.name
                 filename = expected_filename or token or item.name
 
-                export_path, is_valid = path_utils.generate_export_path(
-                    asset_type="SPACECRAFT",
-                    faction=_resolve_spacecraft_faction(scene, fallback_paths=[item.export_path]),
+                export_path, is_valid = path_utils.generate_bulk_export_path(
+                    current_asset_type,
+                    item.export_part_kind,
+                    faction=faction,
                     name=_resolve_scene_name(scene),
-                    ship_part_kind=item.export_part_kind,
-                    ship_section=ship_section,
+                    section=ship_section,
                     unity_project_root=unity_root,
                     filename=filename,
                 )

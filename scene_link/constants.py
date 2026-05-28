@@ -53,6 +53,76 @@ CORP_STANDARDS = {
     "HVDEADBOLT": "HVDeadbolt",
 }
 
+# ---------------------------------------------------------------------------
+# Bulk export schema registry
+# ---------------------------------------------------------------------------
+# Declares, per asset type, the required/conditional metadata fields and the
+# set of supported bulk export part kinds.  Each part kind entry contains:
+#   collection_path : slash-separated Blender collection names used to locate
+#                     the collection for list-refresh inference and for
+#                     targeting during export.  Always explicit; never
+#                     auto-derived from the part kind name.
+#   path_template   : output folder template with named {placeholders}.
+#                     Placeholders are substituted with resolved display names
+#                     (e.g. faction key -> FACTIONS[faction]).
+#   path_template_corp (optional) : alternate template used when
+#                     faction == "CORP" and standard is set.
+#   requires_section (optional, bool) : part kind needs a named section value
+#                     in the path/filename (e.g. Deck/Module).
+#   export_children (optional, bool, default False) : when True the refresh
+#                     walk registers each *child* of the located collection as
+#                     a separate export item (spacecraft pattern: EXP_Deck
+#                     contains EXP_01_Bridge, EXP_02_Hab, …). When False the
+#                     located collection itself is the single export item
+#                     (connector pattern: EXP_Plug is the export target).
+BULK_ASSET_SCHEMAS: dict = {
+    "SPACECRAFT": {
+        "required_metadata": ["faction", "name"],
+        "part_kinds": {
+            "HULL": {
+                "collection_path": "90_Export/EXP_Hull",
+                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                    "requires_section": False,
+                    "export_children": True,
+            },
+            "DECK": {
+                "collection_path": "90_Export/EXP_Deck",
+                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                    "requires_section": True,
+                    "export_children": True,
+            },
+            "MODULE": {
+                "collection_path": "90_Export/EXP_Module",
+                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                    "requires_section": True,
+                    "export_children": True,
+            },
+            "BLOCKOUT": {
+                "collection_path": "90_Export/EXP_Blockout",
+                "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                    "requires_section": False,
+                    "export_children": True,
+            },
+        },
+    },
+    "SPLICING_CONNECTOR": {
+        "required_metadata": ["faction", "role"],
+        "conditional_metadata": {"standard": "faction == CORP"},
+        "part_kinds": {
+            "PLUG": {
+                "collection_path": "90_Export/EXP_Plug",
+                "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+                "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models",
+            },
+            "SOCKET": {
+                "collection_path": "90_Export/EXP_Socket",
+                "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+                "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models",
+            },
+        },
+    },
+}
+
 # Asset types that are splicing-aware (require Faction/Role selection)
 SPLICING_ASSET_TYPES = {"SPLICING_CONNECTOR", "PLUG", "SOCKET", "CONTROL"}
 
