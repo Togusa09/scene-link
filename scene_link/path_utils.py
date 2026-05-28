@@ -295,6 +295,57 @@ def get_bulk_metadata_definition(metadata_key: str) -> Optional[dict]:
     """Return one shared metadata definition from the bulk schema."""
     return get_bulk_metadata_definitions().get(metadata_key)
 
+
+def get_metadata_values_for_asset_type(asset_type: Optional[str], metadata_key: str, fallback: Optional[dict] = None) -> dict:
+    """Return metadata values for an asset type from shared schema definitions."""
+    map_key_by_metadata = {
+        "faction": "faction_values",
+        "role": "role_values",
+        "standard": "standard_values",
+    }
+    map_key = map_key_by_metadata.get(metadata_key)
+    if not map_key:
+        metadata_definition = get_bulk_metadata_definition(metadata_key) or {}
+        values = metadata_definition.get("values")
+        if isinstance(values, dict) and values:
+            return values
+        return fallback or {}
+    return _get_schema_value_map(asset_type, map_key, fallback)
+
+
+def get_required_metadata_for_asset_type(asset_type: str) -> list:
+    """Return required metadata keys for an asset type."""
+    schema = get_asset_type_schema(asset_type) or {}
+    required = schema.get("required_metadata")
+    if isinstance(required, list):
+        return [str(item) for item in required if item]
+    return []
+
+
+def get_conditional_metadata_for_asset_type(asset_type: str) -> dict:
+    """Return conditional metadata rules for an asset type."""
+    schema = get_asset_type_schema(asset_type) or {}
+    conditional = schema.get("conditional_metadata")
+    if isinstance(conditional, dict):
+        return conditional
+    return {}
+
+
+def get_part_kind_values_for_asset_type(asset_type: str, include_other: bool = False) -> dict:
+    """Return part kind key->label mapping for an asset type from schema."""
+    schema = get_asset_type_schema(asset_type) or {}
+    part_kinds = schema.get("part_kinds")
+    values = {}
+    if isinstance(part_kinds, dict):
+        for key, entry in part_kinds.items():
+            if not isinstance(entry, dict):
+                continue
+            values[key] = str(entry.get("label") or _default_display_value(key))
+
+    if include_other and "OTHER" not in values:
+        values["OTHER"] = "Other"
+    return values
+
 def get_part_kind_schema(asset_type: str, part_kind: str) -> Optional[dict]:
     """Return the schema entry for a specific asset-type/part-kind pair, or None."""
     schema = get_bulk_asset_type_registry().get(asset_type, {})
@@ -338,19 +389,19 @@ def _get_schema_value_map(asset_type: Optional[str], map_key: str, fallback: Opt
 
 def get_faction_values_for_asset_type(asset_type: Optional[str]) -> dict:
     """Return faction key->label mapping for a bulk asset type."""
-    return _get_schema_value_map(asset_type, "faction_values", constants.FACTIONS)
+    return get_metadata_values_for_asset_type(asset_type, "faction", constants.FACTIONS)
 
 
 def get_standard_values_for_asset_type(asset_type: Optional[str]) -> dict:
     """Return standard key->label mapping for a bulk asset type."""
-    return _get_schema_value_map(asset_type, "standard_values", constants.CORP_STANDARDS)
+    return get_metadata_values_for_asset_type(asset_type, "standard", constants.CORP_STANDARDS)
 
 
 def get_role_values_for_asset_type(asset_type: Optional[str]) -> dict:
     """Return role key->label mapping from bulk schema config, with legacy fallback."""
     if not asset_type and "SPLICING_CONNECTOR" in get_bulk_asset_type_registry():
         asset_type = "SPLICING_CONNECTOR"
-    return _get_schema_value_map(asset_type, "role_values", constants.ROLES)
+    return get_metadata_values_for_asset_type(asset_type, "role", constants.ROLES)
 
 
 def get_part_kind_label(asset_type: Optional[str], part_kind: Optional[str]) -> str:

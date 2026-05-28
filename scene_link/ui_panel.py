@@ -176,7 +176,8 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row = layout.row()
             row.enabled = not is_spacecraft
             row.label(text="Faction:")
-            row.menu("SPACE1_MT_faction", text=constants.FACTIONS.get(metadata.get("faction"), "Select Faction..."))
+            faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
+            row.menu("SPACE1_MT_faction", text=faction_values.get(metadata.get("faction"), "Select Faction..."))
 
             if is_spacecraft:
                 info_row = layout.row()
@@ -192,7 +193,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row.label(text="Standard:")
             row.menu(
                 "SPACE1_MT_standard",
-                text=constants.CORP_STANDARDS.get(metadata.get("standard"), "None"),
+                text=path_utils.get_standard_values_for_asset_type(current_asset_type).get(metadata.get("standard"), "None"),
             )
             
             # Role selection
@@ -345,8 +346,10 @@ class SPACE1_MT_faction(bpy.types.Menu):
             metadata_props.get(scene, "faction")
             or metadata_props.get(scene, "family")
         )
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
         
-        for key, label in constants.FACTIONS.items():
+        for key, label in faction_values.items():
             op = layout.operator(
                 "space1.set_faction",
                 text=label,
@@ -389,6 +392,8 @@ class SPACE1_MT_standard(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = metadata_props.get(scene, "standard")
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        standard_values = path_utils.get_standard_values_for_asset_type(current_asset_type)
 
         none_op = layout.operator(
             "space1.set_standard",
@@ -397,7 +402,7 @@ class SPACE1_MT_standard(bpy.types.Menu):
         )
         none_op.standard = ""
 
-        for key, label in constants.CORP_STANDARDS.items():
+        for key, label in standard_values.items():
             op = layout.operator(
                 "space1.set_standard",
                 text=label,
@@ -415,8 +420,9 @@ class SPACE1_MT_ship_part_kind(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = metadata_props.get(scene, "ship_part_kind")
+        part_kind_values = path_utils.get_part_kind_values_for_asset_type("SPACECRAFT", include_other=True)
 
-        for key, label in constants.SPACECRAFT_PART_KINDS.items():
+        for key, label in part_kind_values.items():
             op = layout.operator(
                 "space1.set_ship_part_kind",
                 text=label,
