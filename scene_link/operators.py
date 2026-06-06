@@ -1760,6 +1760,144 @@ class SPACE1_OT_create_connector_template(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _iter_selected_with_optional_children(context, include_children):
+    """Yield selected objects, optionally including descendants."""
+    selected = list(getattr(context, "selected_objects", []) or [])
+    seen = set()
+    for obj in selected:
+        if obj is None:
+            continue
+
+        ptr = obj.as_pointer()
+        if ptr not in seen:
+            seen.add(ptr)
+            yield obj
+
+        if not include_children:
+            continue
+
+        for child in getattr(obj, "children_recursive", []):
+            if child is None:
+                continue
+            cptr = child.as_pointer()
+            if cptr in seen:
+                continue
+            seen.add(cptr)
+            yield child
+
+
+class SPACE1_OT_apply_collision_domain_metadata(bpy.types.Operator):
+    """Apply SceneLink collision-domain metadata to selected objects."""
+    bl_idname = "space1.apply_collision_domain_metadata"
+    bl_label = "Apply Collision Domain Metadata"
+    bl_options = {"REGISTER", "UNDO"}
+
+    domain: bpy.props.EnumProperty(
+        name="Collision Domain",
+        items=[
+            ("INTERNAL", "Internal", "Set as internal collision domain"),
+            ("EXTERNAL_LOFI", "External LoFi", "Set as external low-fidelity collision domain"),
+            ("EXTERNAL_HIFI", "External HiFi", "Set as external high-fidelity collision domain"),
+            ("MOVABLE", "Movable", "Set as movable collision domain"),
+            ("CLEAR", "Clear", "Remove collision-domain metadata"),
+        ],
+        default="INTERNAL",
+    )
+    include_children: bpy.props.BoolProperty(
+        name="Include Children",
+        description="Also apply to all descendants of selected objects",
+        default=True,
+    )
+    append_name_token: bpy.props.BoolProperty(
+        name="Append Name Token",
+        description="Also append/update a name suffix token used by Unity importer fallback",
+        default=False,
+    )
+
+    _domain_to_token = {
+        "INTERNAL": "_INTERNAL",
+        "EXTERNAL_LOFI": "_EXTERNAL_LOFI",
+        "EXTERNAL_HIFI": "_EXTERNAL_HIFI",
+        "MOVABLE": "_MOVABLE",
+    }
+
+    _known_tokens = (
+        "_INTERNAL",
+        "_EXTERNAL_LOFI",
+        "_EXTERNAL_HIFI",
+        "_MOVABLE",
+    )
+
+    def execute(self, context):
+        objects = list(_iter_selected_with_optional_children(context, self.include_children))
+        if not objects:
+            self.report({"WARNING"}, "No selected objects to process.")
+            return {"CANCELLED"}
+
+        changed = 0
+        cleared = 0
+        key = constants.COLLISION_DOMAIN_PROP
+
+        for obj in objects:
+            if self.domain == "CLEAR":
+                if key in obj:
+                    try:
+                        del obj[key]
+                        cleared += 1
+                    except Exception:
+                        pass
+                if self.append_name_token:
+                    obj.name = self._strip_known_suffix(obj.name)
+                continue
+
+            obj[key] = self.domain
+            changed += 1
+
+            if self.append_name_token:
+                base_name = self._strip_known_suffix(obj.name)
+                token = self._domain_to_token.get(self.domain, "")
+                if token:
+                    obj.name = f"{base_name}{token}"
+
+        if self.domain == "CLEAR":
+            self.report({"INFO"}, f"Cleared collision metadata on {cleared} object(s).")
+        else:
+            self.report({"INFO"}, f"Set collision metadata '{self.domain}' on {changed} object(s).")
+
+        return {"FINISHED"}
+
+    def _strip_known_suffix(self, name):
+        value = str(name or "")
+        upper = value.upper()
+        for token in self._known_tokens:
+            if upper.endswith(token):
+                return value[: len(value) - len(token)]
+        return value
+
+
+_MENU_BASE = getattr(bpy.types, "Menu", object)
+
+
+class SPACE1_MT_collision_domain_metadata(_MENU_BASE):
+    bl_label = "SceneLink Collision Domain"
+    bl_idname = "SPACE1_MT_collision_domain_metadata"
+
+    def draw(self, _context):
+        layout = self.layout
+        for key, label in constants.COLLISION_DOMAIN_VALUES.items():
+            op = layout.operator("space1.apply_collision_domain_metadata", text=f"Set {label}")
+            op.domain = key
+
+        layout.separator()
+        clear = layout.operator("space1.apply_collision_domain_metadata", text="Clear Collision Domain")
+        clear.domain = "CLEAR"
+
+
+def _draw_collision_domain_menu(self, _context):
+    self.layout.separator()
+    self.layout.menu("SPACE1_MT_collision_domain_metadata", icon="MOD_PHYSICS")
+
+
 def persist_metadata(
     scene: bpy.types.Scene,
     asset_type: str,
@@ -1846,12 +1984,22 @@ def register():
     bpy.utils.register_class(SPACE1_OT_update_export_path)
     bpy.utils.register_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.register_class(SPACE1_OT_create_connector_template)
+    bpy.utils.register_class(SPACE1_OT_apply_collision_domain_metadata)
+    if hasattr(bpy.types, "Menu"):
+        bpy.utils.register_class(SPACE1_MT_collision_domain_metadata)
+    if hasattr(bpy.types, "VIEW3D_MT_object"):
+        bpy.types.VIEW3D_MT_object.append(_draw_collision_domain_menu)
     logger.debug("Operators registered")
 
 
 def unregister():
     """Unregister operator classes"""
     logger.debug("Unregistering operators...")
+    if hasattr(bpy.types, "VIEW3D_MT_object"):
+        bpy.types.VIEW3D_MT_object.remove(_draw_collision_domain_menu)
+    if hasattr(bpy.types, "Menu"):
+        bpy.utils.unregister_class(SPACE1_MT_collision_domain_metadata)
+    bpy.utils.unregister_class(SPACE1_OT_apply_collision_domain_metadata)
     bpy.utils.unregister_class(SPACE1_OT_create_connector_template)
     bpy.utils.unregister_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.unregister_class(SPACE1_OT_update_export_path)

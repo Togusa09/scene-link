@@ -237,10 +237,6 @@ _BULK_PART_KIND_ITEMS = [
     ("DECK",    "Deck",    ""),
     ("MODULE",  "Module",  ""),
     ("BLOCKOUT","Blockout",""),
-    ("COLLISION_INTERNAL", "Collision Internal", ""),
-    ("COLLISION_EXTERNAL_LOFI", "Collision External LoFi", ""),
-    ("COLLISION_EXTERNAL_HIFI", "Collision External HiFi", ""),
-    ("MOVABLE_OBJECT", "Movable Object", ""),
     # Connector
     ("PLUG",    "Plug",    ""),
     ("SOCKET",  "Socket",  ""),
