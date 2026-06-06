@@ -48,6 +48,18 @@ DEFAULT_EXPORT_GROUPS = {
     "EXP_Module": (
         "EXP_Airlock_Main",
     ),
+    "EXP_Collision_Internal": (
+        "EXP_Collision_Internal_Main",
+    ),
+    "EXP_Collision_External_LoFi": (
+        "EXP_Collision_External_LoFi_Main",
+    ),
+    "EXP_Collision_External_HiFi": (
+        "EXP_Collision_External_HiFi_Main",
+    ),
+    "EXP_Movable": (
+        "EXP_Movable_Main",
+    ),
 }
 
 

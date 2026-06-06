@@ -20,6 +20,10 @@ SPACECRAFT_PART_KINDS = {
     "DECK": "Deck",
     "MODULE": "Module",
     "BLOCKOUT": "Blockout",
+    "COLLISION_INTERNAL": "Collision Internal",
+    "COLLISION_EXTERNAL_LOFI": "Collision External LoFi",
+    "COLLISION_EXTERNAL_HIFI": "Collision External HiFi",
+    "MOVABLE_OBJECT": "Movable Object",
     "OTHER": "Other",
 }
 
@@ -135,6 +139,34 @@ BULK_ASSET_SCHEMAS: dict = {
                 "BLOCKOUT": {
                     "label": "Blockout",
                     "collection_path": "90_Export/EXP_Blockout",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": False,
+                        "export_children": True,
+                },
+                "COLLISION_INTERNAL": {
+                    "label": "Collision Internal",
+                    "collection_path": "90_Export/EXP_Collision_Internal",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": False,
+                        "export_children": True,
+                },
+                "COLLISION_EXTERNAL_LOFI": {
+                    "label": "Collision External LoFi",
+                    "collection_path": "90_Export/EXP_Collision_External_LoFi",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": False,
+                        "export_children": True,
+                },
+                "COLLISION_EXTERNAL_HIFI": {
+                    "label": "Collision External HiFi",
+                    "collection_path": "90_Export/EXP_Collision_External_HiFi",
+                    "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+                        "requires_section": False,
+                        "export_children": True,
+                },
+                "MOVABLE_OBJECT": {
+                    "label": "Movable Object",
+                    "collection_path": "90_Export/EXP_Movable",
                     "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
                         "requires_section": False,
                         "export_children": True,
