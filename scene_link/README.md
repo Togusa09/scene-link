@@ -216,6 +216,35 @@ else:  # General, Other
 - Automatically loaded when .blend is opened
 - No external configuration files needed
 
+### Collision Domain Authoring (Metadata + Naming Fallback)
+
+Use this when authoring collision meshes for Unity import classification (internal/external/movable).
+
+1. Select one or more collider objects in the 3D View.
+2. Open Object menu -> SceneLink Collision Domain.
+3. Pick Set Internal, Set External LoFi, Set External HiFi, or Set Movable.
+4. Export as usual.
+
+What this does:
+
+- Writes per-object custom property `scenelink_collision_domain` into FBX custom properties.
+- Unity importer reads metadata first when present and valid.
+- If metadata is missing/invalid, importer falls back to object-name tokens.
+
+Supported metadata values:
+
+- `INTERNAL` (or `SHIP_INTERNAL`)
+- `EXTERNAL_LOFI` (or `SHIP_EXTERNAL_LOFI`, `LOFI`)
+- `EXTERNAL_HIFI` (or `SHIP_EXTERNAL_HIFI`, `HIFI`)
+- `MOVABLE` (or `MOVABLE_OBJECT`)
+
+Name-token fallback examples:
+
+- `UCX_Door_INTERNAL` -> ShipInternal
+- `UBX_Hull_EXTERNAL_LOFI` -> ShipExternalLoFi
+- `USP_Shell_HIFI` -> ShipExternalHiFi
+- `UCP_Crate_MOVABLE` -> MovableObject
+
 ### FBX Export Settings
 
 The plugin pre-configures these FBX settings (from `blender-export-standard.md`):
