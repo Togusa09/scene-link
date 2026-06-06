@@ -75,6 +75,8 @@ import math
 import mathutils
 from pathlib import Path
 from . import constants
+from . import blender_context
+from . import fbx_settings as fbx_settings_utils
 from . import path_utils
 from . import spacecraft_template
 from . import template_input
@@ -462,33 +464,6 @@ def _resolve_export_collection(scene, ship_part_kind, ship_section):
     return target, None
 
 
-def _find_layer_collection_recursive(root_layer_collection, target_collection, visited=None):
-    """Find the layer collection that wraps a target collection."""
-    if root_layer_collection is None or target_collection is None:
-        return None
-
-    if visited is None:
-        visited = set()
-
-    layer_id = root_layer_collection.as_pointer()
-    if layer_id in visited:
-        return None
-    visited.add(layer_id)
-
-    try:
-        if root_layer_collection.collection == target_collection:
-            return root_layer_collection
-    except Exception:
-        pass
-
-    for child in root_layer_collection.children:
-        match = _find_layer_collection_recursive(child, target_collection, visited)
-        if match is not None:
-            return match
-
-    return None
-
-
 def _is_object_hidden(context, obj):
     """Return True when object should be treated as hidden for export filtering."""
     try:
@@ -526,6 +501,27 @@ def _collect_collection_objects(context, export_collection, include_hidden):
             collected.append(obj)
 
     return collected
+
+
+def _resolve_collection_export_objects(context, export_collection, use_visible=False):
+    """Resolve the object set that should be exported from a collection subtree.
+
+    The caller chooses whether hidden objects should be included by toggling
+    use_visible. This keeps the collection filtering policy in one place while
+    leaving FBX operator configuration separate.
+    """
+    if export_collection is None:
+        return [], "Target collection not found"
+
+    export_objects = _collect_collection_objects(
+        context,
+        export_collection,
+        include_hidden=not bool(use_visible),
+    )
+    if not export_objects:
+        return [], f"No exportable objects in collection '{export_collection.name}'"
+
+    return export_objects, ""
 
 
 def _find_top_level_export_objects(export_objects):
@@ -690,38 +686,6 @@ def _restore_temporary_export_root(root_empty, backup):
             bpy.data.objects.remove(root_empty, do_unlink=True)
         except Exception as e:
             logger.debug(f"Could not remove temporary export root '{getattr(root_empty, 'name', '<unnamed>')}': {e}")
-
-
-def _capture_selection_state(context):
-    """Capture active object and selection for later restoration."""
-    return {
-        "active": context.view_layer.objects.active,
-        "selected": list(context.selected_objects),
-    }
-
-
-def _restore_selection_state(context, state):
-    """Restore active object and selection after temporary export selection."""
-    if not state:
-        return
-
-    try:
-        bpy.ops.object.select_all(action="DESELECT")
-    except RuntimeError:
-        pass
-
-    for obj in state.get("selected", []):
-        try:
-            obj.select_set(True)
-        except Exception:
-            continue
-
-    active_obj = state.get("active")
-    if active_obj is not None:
-        try:
-            context.view_layer.objects.active = active_obj
-        except Exception:
-            pass
 
 
 def _token_from_collection_instance(obj):
@@ -896,141 +860,6 @@ def _restore_collection_instance_objects(backup):
                     coll.objects.link(obj)
             except Exception as e:
                 logger.debug(f"Could not restore '{obj.name}' to '{coll.name}': {e}")
-
-
-def _iter_layer_collections_recursive(root_layer_collection, visited=None):
-    """Yield a layer collection subtree with cycle protection."""
-    if root_layer_collection is None:
-        return
-
-    if visited is None:
-        visited = set()
-
-    layer_id = root_layer_collection.as_pointer()
-    if layer_id in visited:
-        return
-    visited.add(layer_id)
-
-    yield root_layer_collection
-    for child in getattr(root_layer_collection, "children", []):
-        yield from _iter_layer_collections_recursive(child, visited)
-
-
-def _override_visibility_for_export(context, export_collection):
-    """Temporarily force export collection visibility and inclusion in the view layer.
-
-    This is only used when the export is not explicitly filtering by visibility.
-    It prevents hidden or view-layer-excluded export roots from being omitted.
-    """
-    backup = {
-        "objects": [],
-        "collections": [],
-        "layer_collections": [],
-    }
-
-    if context is None or export_collection is None:
-        return backup
-
-    seen_objects = set()
-    seen_collections = set()
-
-    for collection in _iter_collections_recursive(export_collection):
-        collection_id = collection.as_pointer()
-        if collection_id not in seen_collections:
-            seen_collections.add(collection_id)
-            try:
-                backup["collections"].append({
-                    "collection": collection,
-                    "hide_viewport": getattr(collection, "hide_viewport", False),
-                    "hide_render": getattr(collection, "hide_render", False),
-                })
-                if hasattr(collection, "hide_viewport"):
-                    collection.hide_viewport = False
-            except Exception as e:
-                logger.debug(f"Could not override collection visibility for '{collection.name}': {e}")
-
-        for obj in collection.objects:
-            obj_id = obj.as_pointer()
-            if obj_id in seen_objects:
-                continue
-            seen_objects.add(obj_id)
-            try:
-                backup["objects"].append({
-                    "obj": obj,
-                    "hide_viewport": getattr(obj, "hide_viewport", False),
-                    "hide_select": getattr(obj, "hide_select", False),
-                })
-                if hasattr(obj, "hide_set"):
-                    obj.hide_set(False)
-                if hasattr(obj, "hide_select"):
-                    obj.hide_select = False
-            except Exception as e:
-                logger.debug(f"Could not override object visibility for '{obj.name}': {e}")
-
-    try:
-        layer_root = _find_layer_collection_recursive(context.view_layer.layer_collection, export_collection)
-        if layer_root is not None:
-            for layer_collection in _iter_layer_collections_recursive(layer_root):
-                try:
-                    backup["layer_collections"].append({
-                        "layer_collection": layer_collection,
-                        "exclude": getattr(layer_collection, "exclude", False),
-                        "hide_viewport": getattr(layer_collection, "hide_viewport", False),
-                    })
-                    if hasattr(layer_collection, "exclude"):
-                        layer_collection.exclude = False
-                    if hasattr(layer_collection, "hide_viewport"):
-                        layer_collection.hide_viewport = False
-                except Exception as e:
-                    logger.debug(
-                        f"Could not override layer collection visibility for '{getattr(layer_collection.collection, 'name', '<unnamed>')}': {e}"
-                    )
-    except Exception as e:
-        logger.debug(f"Could not resolve layer collection override for '{export_collection.name}': {e}")
-
-    return backup
-
-
-def _restore_visibility_override(backup):
-    """Restore temporary visibility overrides made for export."""
-    if not backup:
-        return
-
-    for entry in backup.get("layer_collections", []):
-        layer_collection = entry.get("layer_collection")
-        if layer_collection is None:
-            continue
-        try:
-            if hasattr(layer_collection, "exclude"):
-                layer_collection.exclude = entry.get("exclude", False)
-            if hasattr(layer_collection, "hide_viewport"):
-                layer_collection.hide_viewport = entry.get("hide_viewport", False)
-        except Exception as e:
-            logger.debug(f"Could not restore layer collection visibility: {e}")
-
-    for entry in backup.get("collections", []):
-        collection = entry.get("collection")
-        if collection is None:
-            continue
-        try:
-            if hasattr(collection, "hide_viewport"):
-                collection.hide_viewport = entry.get("hide_viewport", False)
-            if hasattr(collection, "hide_render"):
-                collection.hide_render = entry.get("hide_render", False)
-        except Exception as e:
-            logger.debug(f"Could not restore collection visibility: {e}")
-
-    for entry in backup.get("objects", []):
-        obj = entry.get("obj")
-        if obj is None:
-            continue
-        try:
-            if hasattr(obj, "hide_set"):
-                obj.hide_set(entry.get("hide_viewport", False))
-            if hasattr(obj, "hide_select"):
-                obj.hide_select = entry.get("hide_select", False)
-        except Exception as e:
-            logger.debug(f"Could not restore object visibility: {e}")
 
 
 def _detach_non_export_descendants(root_objects, allowed_objects):
@@ -1232,9 +1061,6 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             self.report({"WARNING"}, "File already exists and will be overwritten")
         
         # Build FBX export settings
-        fbx_settings = constants.FBX_EXPORT_SETTINGS.copy()
-        fbx_settings["filepath"] = export_path
-
         # Blender FBX operator properties can change between versions.
         # Introspect once so strategy selection can be version-aware.
         try:
@@ -1243,7 +1069,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             }
         except Exception as e:
             logger.warning(f"Could not introspect FBX operator properties: {e}")
-            valid_props = set(fbx_settings.keys())
+            valid_props = set(constants.FBX_EXPORT_SETTINGS.keys()) | {"filepath"}
 
         selection_state = None
         previous_active_layer_collection = None
@@ -1267,29 +1093,25 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 self.report({"ERROR"}, collection_error)
                 return {"CANCELLED"}
 
-            export_objects = _collect_collection_objects(
+            export_objects, export_objects_error = _resolve_collection_export_objects(
                 context,
                 export_collection,
-                include_hidden=True,
+                use_visible=limit_visible,
             )
 
-            if not limit_visible:
-                visibility_override_backup = _override_visibility_for_export(context, export_collection)
-
-            if not export_objects:
-                error_msg = (
-                    f"No exportable objects found in collection {export_collection.name}. "
-                    f"Check EXP_* collection membership."
-                )
-                logger.error(error_msg)
-                self.report({"ERROR"}, error_msg)
+            if export_objects_error:
+                logger.error(export_objects_error)
+                self.report({"ERROR"}, export_objects_error)
                 return {"CANCELLED"}
+
+            if not limit_visible:
+                visibility_override_backup = blender_context._override_visibility_for_export(context, export_collection)
 
             # Prefer selection-scoped export when supported. In some Blender
             # configurations, active-collection export can still leak unrelated
             # instanced data into the FBX when visibility filtering is disabled.
             if "use_selected" in valid_props:
-                selection_state = _capture_selection_state(context)
+                selection_state = blender_context._capture_selection_state(context)
                 selected_count = _select_export_objects(context, export_objects)
                 if selected_count == 0:
                     error_msg = (
@@ -1297,14 +1119,10 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     )
                     logger.error(error_msg)
                     self.report({"ERROR"}, error_msg)
-                    _restore_selection_state(context, selection_state)
+                    blender_context._restore_selection_state(context, selection_state)
                     return {"CANCELLED"}
 
                 export_mode = "SELECTED_OBJECTS"
-                fbx_settings["use_selected"] = True
-                fbx_settings["use_visible"] = limit_visible
-                if "use_active_collection" in valid_props:
-                    fbx_settings["use_active_collection"] = False
 
                 logger.info(
                     f"Resolved export collection: {export_collection.name} | "
@@ -1313,7 +1131,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     f"Visibility filter enabled: {limit_visible}"
                 )
             elif "use_active_collection" in valid_props:
-                target_layer_collection = _find_layer_collection_recursive(
+                target_layer_collection = blender_context._find_layer_collection_recursive(
                     context.view_layer.layer_collection,
                     export_collection,
                 )
@@ -1340,12 +1158,6 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     return {"CANCELLED"}
 
                 export_mode = "ACTIVE_COLLECTION"
-                fbx_settings["use_active_collection"] = True
-                if "use_active_collection_with_nested" in valid_props:
-                    fbx_settings["use_active_collection_with_nested"] = True
-                if "use_selected" in valid_props:
-                    fbx_settings["use_selected"] = False
-                fbx_settings["use_visible"] = limit_visible
 
                 logger.info(
                     f"Resolved export collection: {export_collection.name} | "
@@ -1459,19 +1271,43 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 )
         else:
             # Legacy behavior for non-spacecraft asset types.
-            fbx_settings["use_visible"] = limit_visible
+            pass
 
         # Filter to supported keys at runtime to avoid "keyword unrecognized" errors.
-        dropped_keys = [k for k in fbx_settings.keys() if k not in valid_props]
+        fbx_settings_data = constants.FBX_EXPORT_SETTINGS.copy()
+        if uses_collection_membership and export_mode == "SELECTED_OBJECTS":
+            fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+                fbx_settings_data,
+                valid_props,
+                export_path,
+                use_selected=True,
+                use_active_collection=False,
+                use_visible=limit_visible,
+            )
+        elif uses_collection_membership and export_mode == "ACTIVE_COLLECTION":
+            fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+                fbx_settings_data,
+                valid_props,
+                export_path,
+                use_selected=False,
+                use_active_collection=True,
+                use_active_collection_with_nested=True,
+                use_visible=limit_visible,
+            )
+        else:
+            fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+                fbx_settings_data,
+                valid_props,
+                export_path,
+                use_visible=limit_visible,
+            )
+
         if dropped_keys:
             logger.debug(
                 "Ignoring unsupported FBX settings for this Blender version: "
                 + ", ".join(sorted(dropped_keys))
             )
-        fbx_settings = {k: v for k, v in fbx_settings.items() if k in valid_props}
-
-        # Ensure required filepath is always present.
-        fbx_settings["filepath"] = export_path
+        fbx_settings = fbx_settings_data
         
         logger.info(f"Beginning FBX export to: {export_path}")
         
@@ -1527,7 +1363,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 except Exception:
                     pass
             if visibility_override_backup is not None:
-                _restore_visibility_override(visibility_override_backup)
+                blender_context._restore_visibility_override(visibility_override_backup)
             if temporary_export_root is not None or temporary_export_root_backup:
                 _restore_temporary_export_root(temporary_export_root, temporary_export_root_backup)
             if detached_non_export_children_backup:
@@ -1535,7 +1371,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             if suppressed_instances_backup:
                 _restore_collection_instance_objects(suppressed_instances_backup)
             if selection_state is not None:
-                _restore_selection_state(context, selection_state)
+                blender_context._restore_selection_state(context, selection_state)
             if previous_active_layer_collection is not None:
                 try:
                     context.view_layer.active_layer_collection = previous_active_layer_collection

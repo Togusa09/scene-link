@@ -7,6 +7,8 @@ import re
 import bpy
 from bpy.props import BoolProperty, StringProperty, CollectionProperty, PointerProperty, IntProperty, EnumProperty
 from bpy.types import PropertyGroup, Operator, Panel, UIList
+from . import blender_context
+from . import fbx_settings as fbx_settings_utils
 from . import logging_utils
 logger = logging_utils.get_logger("Space1")
 from . import constants
@@ -163,33 +165,37 @@ def _export_collection_to_fbx(
     if collection is None:
         return False, "Target collection not found"
 
-    export_objects = operators._collect_collection_objects(
+    export_objects, export_objects_error = operators._resolve_collection_export_objects(
         context,
         collection,
-        include_hidden=not bool(use_visible),
+        use_visible=use_visible,
     )
-    if not export_objects:
-        return False, f"No exportable objects in collection '{collection.name}'"
-
-    fbx_settings = constants.FBX_EXPORT_SETTINGS.copy()
-    fbx_settings["filepath"] = filepath
+    if export_objects_error:
+        return False, export_objects_error
 
     try:
         valid_props = {prop.identifier for prop in bpy.ops.export_scene.fbx.get_rna_type().properties}
     except Exception:
-        valid_props = set(fbx_settings.keys())
+        valid_props = set(constants.FBX_EXPORT_SETTINGS.keys()) | {"filepath"}
 
-    if "use_selected" in valid_props:
-        fbx_settings["use_selected"] = True
-    if "use_active_collection" in valid_props:
-        fbx_settings["use_active_collection"] = False
-    if "use_visible" in valid_props:
-        fbx_settings["use_visible"] = bool(use_visible)
+    fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+        constants.FBX_EXPORT_SETTINGS,
+        valid_props,
+        filepath,
+        use_selected=True,
+        use_active_collection=False,
+        use_visible=bool(use_visible),
+    )
 
-    fbx_settings = {k: v for k, v in fbx_settings.items() if k in valid_props}
-    fbx_settings["filepath"] = filepath
+    if dropped_keys:
+        logger.debug(
+            "[BulkExport] Ignoring unsupported FBX settings for this Blender version: "
+            + ", ".join(sorted(dropped_keys))
+        )
 
-    selection_state = operators._capture_selection_state(context)
+    fbx_settings = fbx_settings_data
+
+    selection_state = blender_context._capture_selection_state(context)
     try:
         selected_count = operators._select_export_objects(context, export_objects)
         if selected_count <= 0:
@@ -222,7 +228,7 @@ def _export_collection_to_fbx(
     except RuntimeError as exc:
         return False, str(exc)
     finally:
-        operators._restore_selection_state(context, selection_state)
+        blender_context._restore_selection_state(context, selection_state)
 
 # Unified set of bulk export part kind choices: spacecraft + connector kinds.
 _BULK_PART_KIND_ITEMS = [
