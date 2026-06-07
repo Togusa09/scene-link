@@ -62,6 +62,32 @@ CORP_STANDARDS = {
     "HVDEADBOLT": "HVDeadbolt",
 }
 
+# Custom property keys for metadata persistence
+CUSTOM_PROPS = {
+    "asset_type": "scenelink_asset_type",
+    "name": "scenelink_name",              # canonical - shared asset name (replaces ship_name)
+    "faction": "scenelink_faction",        # canonical - grouping faction (replaces family)
+    "family": "scenelink_family",          # legacy alias - fallback on load
+    "standard": "scenelink_standard",
+    "role": "scenelink_role",
+    "ship_name": "scenelink_ship_name",    # legacy alias - fallback on load
+    "ship_part_kind": "scenelink_ship_part_kind",
+    "ship_section": "scenelink_ship_section",
+    "template_ship_name": "scenelink_template_ship_name",
+    "template_deck_count": "scenelink_template_deck_count",
+    "template_deck_names": "scenelink_template_deck_names",
+    "template_include_splicing_markers": "scenelink_template_include_splicing_markers",
+    "template_seed_exports": "scenelink_template_seed_exports",
+    "template_create_blockout": "scenelink_template_create_blockout",
+    "template_connector_base_name": "scenelink_template_connector_base_name",
+    "template_connector_count": "scenelink_template_connector_count",
+    "template_connector_pin_count": "scenelink_template_connector_pin_count",
+    "show_bulk_scaffolding": "scenelink_show_bulk_scaffolding",
+    "export_path": "scenelink_export_path",
+    "limit_visible": "scenelink_limit_visible",
+    "plugin_version": "scenelink_plugin_version",
+}
+
 # ---------------------------------------------------------------------------
 # Bulk export schema registry
 # ---------------------------------------------------------------------------
@@ -88,6 +114,7 @@ BULK_ASSET_SCHEMAS: dict = {
     "metadata_definitions": {
         "faction": {
             "name": "Faction",
+            "prop_key": CUSTOM_PROPS["faction"],
             "description": "Grouping faction used for bulk export paths and filenames.",
             "values": {
                 "LEGACY": "Legacy",
@@ -97,6 +124,7 @@ BULK_ASSET_SCHEMAS: dict = {
         },
         "role": {
             "name": "Role",
+            "prop_key": CUSTOM_PROPS["role"],
             "description": "Connector role used for bulk export paths and filenames.",
             "values": {
                 "CORE": "Core",
@@ -108,12 +136,30 @@ BULK_ASSET_SCHEMAS: dict = {
         },
         "standard": {
             "name": "Standard",
+            "prop_key": CUSTOM_PROPS["standard"],
             "description": "Optional Corp connector standard used in CORP bulk export paths and filenames.",
             "values": {
                 "SECURLINK": "SecureLink",
                 "MANIFOLD": "Manifold",
                 "HVDEADBOLT": "HVDeadbolt",
             },
+        },
+        "collision_domain": {
+            "name": "Collision Domain",
+            "prop_key": COLLISION_DOMAIN_PROP,
+            "description": "Optional collider-domain metadata for objects in exported FBX files.",
+            "values": {
+                "INTERNAL": "Internal",
+                "EXTERNAL_LOFI": "External LoFi",
+                "EXTERNAL_HIFI": "External HiFi",
+                "MOVABLE": "Movable",
+            },
+            "tokens": {
+                "INTERNAL": "_INTERNAL",
+                "EXTERNAL_LOFI": "_EXTERNAL_LOFI",
+                "EXTERNAL_HIFI": "_EXTERNAL_HIFI",
+                "MOVABLE": "_MOVABLE",
+            }
         },
     },
     "asset_types": {
@@ -250,32 +296,6 @@ BL_INFO = {
 
 # Plugin version
 __version__ = "3.0.0"
-
-# Custom property keys for metadata persistence
-CUSTOM_PROPS = {
-    "asset_type": "scenelink_asset_type",
-    "name": "scenelink_name",              # canonical - shared asset name (replaces ship_name)
-    "faction": "scenelink_faction",        # canonical - grouping faction (replaces family)
-    "family": "scenelink_family",          # legacy alias - fallback on load
-    "standard": "scenelink_standard",
-    "role": "scenelink_role",
-    "ship_name": "scenelink_ship_name",    # legacy alias - fallback on load
-    "ship_part_kind": "scenelink_ship_part_kind",
-    "ship_section": "scenelink_ship_section",
-    "template_ship_name": "scenelink_template_ship_name",
-    "template_deck_count": "scenelink_template_deck_count",
-    "template_deck_names": "scenelink_template_deck_names",
-    "template_include_splicing_markers": "scenelink_template_include_splicing_markers",
-    "template_seed_exports": "scenelink_template_seed_exports",
-    "template_create_blockout": "scenelink_template_create_blockout",
-    "template_connector_base_name": "scenelink_template_connector_base_name",
-    "template_connector_count": "scenelink_template_connector_count",
-    "template_connector_pin_count": "scenelink_template_connector_pin_count",
-    "show_bulk_scaffolding": "scenelink_show_bulk_scaffolding",
-    "export_path": "scenelink_export_path",
-    "limit_visible": "scenelink_limit_visible",
-    "plugin_version": "scenelink_plugin_version",
-}
 
 # Legacy key map kept for backwards-compatible reads from older .blend files.
 LEGACY_CUSTOM_PROPS = {

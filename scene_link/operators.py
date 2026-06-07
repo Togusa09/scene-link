@@ -1822,23 +1822,14 @@ def _append_domain_token_to_name(name, token, known_tokens):
     return f"{base}{token}{suffix}"
 
 
-class SPACE1_OT_apply_collision_domain_metadata(bpy.types.Operator):
-    """Apply SceneLink collision-domain metadata to selected objects."""
-    bl_idname = "space1.apply_collision_domain_metadata"
-    bl_label = "Apply Collision Domain Metadata"
+class SPACE1_OT_apply_metadata(bpy.types.Operator):
+    """Apply SceneLink metadata to selected objects."""
+    bl_idname = "space1.apply_metadata"
+    bl_label = "Apply SceneLink Metadata"
     bl_options = {"REGISTER", "UNDO"}
 
-    domain: bpy.props.EnumProperty(
-        name="Collision Domain",
-        items=[
-            ("INTERNAL", "Internal", "Set as internal collision domain"),
-            ("EXTERNAL_LOFI", "External LoFi", "Set as external low-fidelity collision domain"),
-            ("EXTERNAL_HIFI", "External HiFi", "Set as external high-fidelity collision domain"),
-            ("MOVABLE", "Movable", "Set as movable collision domain"),
-            ("CLEAR", "Clear", "Remove collision-domain metadata"),
-        ],
-        default="INTERNAL",
-    )
+    metadata_key: bpy.props.StringProperty()
+    value: bpy.props.StringProperty()
     include_children: bpy.props.BoolProperty(
         name="Include Children",
         description="Also apply to all descendants of selected objects",
@@ -1847,85 +1838,136 @@ class SPACE1_OT_apply_collision_domain_metadata(bpy.types.Operator):
     append_name_token: bpy.props.BoolProperty(
         name="Append Name Token",
         description="Also append/update a name suffix token used by Unity importer fallback",
-        default=False,
-    )
-
-    _domain_to_token = {
-        "INTERNAL": "_INTERNAL",
-        "EXTERNAL_LOFI": "_EXTERNAL_LOFI",
-        "EXTERNAL_HIFI": "_EXTERNAL_HIFI",
-        "MOVABLE": "_MOVABLE",
-    }
-
-    _known_tokens = (
-        "_INTERNAL",
-        "_EXTERNAL_LOFI",
-        "_EXTERNAL_HIFI",
-        "_MOVABLE",
+        default=True,
     )
 
     def execute(self, context):
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+        definition = metadata_definitions.get(self.metadata_key)
+
+        if not definition:
+            self.report({"ERROR"}, f"Metadata definition not found for key: {self.metadata_key}")
+            return {"CANCELLED"}
+
+        prop_key = definition.get("prop_key")
+        if not prop_key:
+            self.report({"ERROR"}, f"Property key not defined for metadata: {self.metadata_key}")
+            return {"CANCELLED"}
+
+        tokens = definition.get("tokens", {})
+        known_tokens = tuple(tokens.values())
+
         objects = list(_iter_selected_with_optional_children(context, self.include_children))
         if not objects:
             self.report({"WARNING"}, "No selected objects to process.")
             return {"CANCELLED"}
 
         changed = 0
-        cleared = 0
-        key = constants.COLLISION_DOMAIN_PROP
-
         for obj in objects:
-            if self.domain == "CLEAR":
-                if key in obj:
-                    try:
-                        del obj[key]
-                        cleared += 1
-                    except Exception:
-                        pass
-                if self.append_name_token:
-                    obj.name = self._strip_known_suffix(obj.name)
-                continue
-
-            obj[key] = self.domain
+            obj[prop_key] = self.value
             changed += 1
 
-            if self.append_name_token:
-                token = self._domain_to_token.get(self.domain, "")
+            if self.append_name_token and tokens:
+                token = tokens.get(self.value, "")
                 if token:
-                    obj.name = _append_domain_token_to_name(obj.name, token, self._known_tokens)
+                    obj.name = _append_domain_token_to_name(obj.name, token, known_tokens)
 
-        if self.domain == "CLEAR":
-            self.report({"INFO"}, f"Cleared collision metadata on {cleared} object(s).")
-        else:
-            self.report({"INFO"}, f"Set collision metadata '{self.domain}' on {changed} object(s).")
-
+        self.report({"INFO"}, f"Set {definition.get('name')} to '{self.value}' on {changed} object(s).")
         return {"FINISHED"}
 
-    def _strip_known_suffix(self, name):
-        return _strip_domain_token_from_name(name, self._known_tokens)
+
+class SPACE1_OT_clear_metadata(bpy.types.Operator):
+    """Clear SceneLink metadata from selected objects."""
+    bl_idname = "space1.clear_metadata"
+    bl_label = "Clear SceneLink Metadata"
+    bl_options = {"REGISTER", "UNDO"}
+
+    metadata_key: bpy.props.StringProperty(
+        name="Metadata Key",
+        description="Key of the metadata to clear (empty for all SceneLink metadata)",
+        default="",
+    )
+    include_children: bpy.props.BoolProperty(
+        name="Include Children",
+        description="Also clear from all descendants of selected objects",
+        default=True,
+    )
+    strip_name_tokens: bpy.props.BoolProperty(
+        name="Strip Name Tokens",
+        description="Also remove name suffix tokens associated with this metadata",
+        default=True,
+    )
+
+    def execute(self, context):
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+
+        if self.metadata_key:
+            definitions_to_clear = {self.metadata_key: metadata_definitions.get(self.metadata_key)}
+        else:
+            definitions_to_clear = metadata_definitions
+
+        objects = list(_iter_selected_with_optional_children(context, self.include_children))
+        if not objects:
+            self.report({"WARNING"}, "No selected objects to process.")
+            return {"CANCELLED"}
+
+        cleared_count = 0
+        for obj in objects:
+            cleared_on_obj = False
+            for key, definition in definitions_to_clear.items():
+                if not definition:
+                    continue
+
+                prop_key = definition.get("prop_key")
+                if prop_key and prop_key in obj:
+                    try:
+                        del obj[prop_key]
+                        cleared_on_obj = True
+                    except Exception:
+                        pass
+
+                if self.strip_name_tokens:
+                    tokens = definition.get("tokens", {})
+                    if tokens:
+                        known_tokens = tuple(tokens.values())
+                        obj.name = _strip_domain_token_from_name(obj.name, known_tokens)
+
+            if cleared_on_obj:
+                cleared_count += 1
+
+        if self.metadata_key:
+            name = metadata_definitions.get(self.metadata_key, {}).get("name", self.metadata_key)
+            self.report({"INFO"}, f"Cleared {name} on {cleared_count} object(s).")
+        else:
+            self.report({"INFO"}, f"Cleared all SceneLink metadata on {cleared_count} object(s).")
+
+        return {"FINISHED"}
 
 
 _MENU_BASE = getattr(bpy.types, "Menu", object)
 
 
-class SPACE1_MT_collision_domain_metadata(_MENU_BASE):
-    bl_label = "SceneLink Collision Domain"
-    bl_idname = "SPACE1_MT_collision_domain_metadata"
+class SPACE1_MT_metadata_main(_MENU_BASE):
+    bl_label = "SceneLink Metadata"
+    bl_idname = "SPACE1_MT_metadata_main"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
-        for key, label in constants.COLLISION_DOMAIN_VALUES.items():
-            op = layout.operator("space1.apply_collision_domain_metadata", text=f"Set {label}")
-            op.domain = key
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+
+        for key, definition in metadata_definitions.items():
+            layout.menu(f"SPACE1_MT_metadata_submenu_{key}", text=definition.get("name", key))
 
         layout.separator()
-        clear = layout.operator("space1.apply_collision_domain_metadata", text="Clear Collision Domain")
-        clear.domain = "CLEAR"
+        layout.operator("space1.clear_metadata", text="Clear All SceneLink Values").metadata_key = ""
 
 
-def _draw_collision_domain_menu(self, _context):
+def _draw_metadata_menu(self, _context):
     self.layout.separator()
-    self.layout.menu("SPACE1_MT_collision_domain_metadata", icon="MOD_PHYSICS")
+    self.layout.menu("SPACE1_MT_metadata_main", icon="MOD_PHYSICS")
 
 
 def persist_metadata(
@@ -2007,6 +2049,9 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
         }
 
 
+_DYNAMIC_SUBMENU_CLASSES = []
+
+
 def register():
     """Register operator classes"""
     logger.debug("Registering operators...")
@@ -2014,11 +2059,44 @@ def register():
     bpy.utils.register_class(SPACE1_OT_update_export_path)
     bpy.utils.register_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.register_class(SPACE1_OT_create_connector_template)
-    bpy.utils.register_class(SPACE1_OT_apply_collision_domain_metadata)
+
+    bpy.utils.register_class(SPACE1_OT_apply_metadata)
+    bpy.utils.register_class(SPACE1_OT_clear_metadata)
+
     if hasattr(bpy.types, "Menu"):
-        bpy.utils.register_class(SPACE1_MT_collision_domain_metadata)
+        bpy.utils.register_class(SPACE1_MT_metadata_main)
+
+        # Dynamic submenus
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+        for key, definition in metadata_definitions.items():
+            idname = f"SPACE1_MT_metadata_submenu_{key}"
+
+            # Draw function factory
+            def make_draw(k, d):
+                def draw(self, context):
+                    layout = self.layout
+                    values = d.get("values", {})
+                    for val_key, val_label in values.items():
+                        op = layout.operator("space1.apply_metadata", text=f"Set {val_label}")
+                        op.metadata_key = k
+                        op.value = val_key
+
+                    layout.separator()
+                    op = layout.operator("space1.clear_metadata", text=f"Clear {d.get('name', k)}")
+                    op.metadata_key = k
+                return draw
+
+            cls = type(idname, (bpy.types.Menu,), {
+                "bl_idname": idname,
+                "bl_label": definition.get("name", key),
+                "draw": make_draw(key, definition)
+            })
+            bpy.utils.register_class(cls)
+            _DYNAMIC_SUBMENU_CLASSES.append(cls)
+
     if hasattr(bpy.types, "VIEW3D_MT_object"):
-        bpy.types.VIEW3D_MT_object.append(_draw_collision_domain_menu)
+        bpy.types.VIEW3D_MT_object.append(_draw_metadata_menu)
     logger.debug("Operators registered")
 
 
@@ -2026,12 +2104,21 @@ def unregister():
     """Unregister operator classes"""
     logger.debug("Unregistering operators...")
     if hasattr(bpy.types, "VIEW3D_MT_object"):
-        bpy.types.VIEW3D_MT_object.remove(_draw_collision_domain_menu)
+        bpy.types.VIEW3D_MT_object.remove(_draw_metadata_menu)
+
+    for cls in reversed(_DYNAMIC_SUBMENU_CLASSES):
+        bpy.utils.unregister_class(cls)
+    _DYNAMIC_SUBMENU_CLASSES.clear()
+
     if hasattr(bpy.types, "Menu"):
-        bpy.utils.unregister_class(SPACE1_MT_collision_domain_metadata)
-    bpy.utils.unregister_class(SPACE1_OT_apply_collision_domain_metadata)
+        bpy.utils.unregister_class(SPACE1_MT_metadata_main)
+
+    bpy.utils.unregister_class(SPACE1_OT_clear_metadata)
+    bpy.utils.unregister_class(SPACE1_OT_apply_metadata)
+
     bpy.utils.unregister_class(SPACE1_OT_create_connector_template)
     bpy.utils.unregister_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.unregister_class(SPACE1_OT_update_export_path)
     bpy.utils.unregister_class(SPACE1_OT_export_to_unity)
     logger.debug("Operators unregistered")
+
