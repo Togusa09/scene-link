@@ -1786,6 +1786,42 @@ def _iter_selected_with_optional_children(context, include_children):
             yield child
 
 
+_TRAILING_INSTANCE_SUFFIX_RE = re.compile(r"(?P<suffix>(?:\.[0-9]{3}|_[0-9]+))$")
+
+
+def _split_trailing_instance_suffix(name):
+    """Split trailing instance/count suffix (e.g. .001 or _02) from object name."""
+    value = str(name or "")
+    match = _TRAILING_INSTANCE_SUFFIX_RE.search(value)
+    if not match:
+        return value, ""
+
+    suffix = match.group("suffix")
+    return value[:match.start("suffix")], suffix
+
+
+def _strip_domain_token_from_name(name, known_tokens):
+    """Remove known domain token before an optional trailing instance/count suffix."""
+    base, suffix = _split_trailing_instance_suffix(name)
+    upper_base = base.upper()
+    for token in known_tokens:
+        if upper_base.endswith(token):
+            stripped_base = base[: len(base) - len(token)]
+            return f"{stripped_base}{suffix}"
+
+    return str(name or "")
+
+
+def _append_domain_token_to_name(name, token, known_tokens):
+    """Append domain token while keeping trailing instance/count suffix at the end."""
+    if not token:
+        return str(name or "")
+
+    normalized = _strip_domain_token_from_name(name, known_tokens)
+    base, suffix = _split_trailing_instance_suffix(normalized)
+    return f"{base}{token}{suffix}"
+
+
 class SPACE1_OT_apply_collision_domain_metadata(bpy.types.Operator):
     """Apply SceneLink collision-domain metadata to selected objects."""
     bl_idname = "space1.apply_collision_domain_metadata"
@@ -1854,10 +1890,9 @@ class SPACE1_OT_apply_collision_domain_metadata(bpy.types.Operator):
             changed += 1
 
             if self.append_name_token:
-                base_name = self._strip_known_suffix(obj.name)
                 token = self._domain_to_token.get(self.domain, "")
                 if token:
-                    obj.name = f"{base_name}{token}"
+                    obj.name = _append_domain_token_to_name(obj.name, token, self._known_tokens)
 
         if self.domain == "CLEAR":
             self.report({"INFO"}, f"Cleared collision metadata on {cleared} object(s).")
@@ -1867,12 +1902,7 @@ class SPACE1_OT_apply_collision_domain_metadata(bpy.types.Operator):
         return {"FINISHED"}
 
     def _strip_known_suffix(self, name):
-        value = str(name or "")
-        upper = value.upper()
-        for token in self._known_tokens:
-            if upper.endswith(token):
-                return value[: len(value) - len(token)]
-        return value
+        return _strip_domain_token_from_name(name, self._known_tokens)
 
 
 _MENU_BASE = getattr(bpy.types, "Menu", object)
