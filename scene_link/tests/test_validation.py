@@ -126,7 +126,13 @@ class TestMetadataValidation(unittest.TestCase):
     
     def test_valid_plug_asset(self):
         """Test validation of valid Plug asset"""
-        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="MyPlug")
+        result = validation.validate_metadata(
+            "PLUG",
+            faction="CORP",
+            role="CORE",
+            standard="SECURLINK",
+            name="MyPlug",
+        )
         self.assertTrue(result.is_valid)
         self.assertFalse(any(e.field == "standard" and e.severity == "warning" for e in result.errors))
     
@@ -136,11 +142,11 @@ class TestMetadataValidation(unittest.TestCase):
         self.assertTrue(result.is_valid)
         self.assertEqual(len(result.errors), 0)
 
-    def test_corp_asset_is_valid_when_standard_missing(self):
-        """Corp splicing assets allow no standard selection."""
+    def test_corp_asset_requires_standard_from_schema_rule(self):
+        """Corp splicing assets require standard when conditional schema rule evaluates true."""
         result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="MyPlug")
-        self.assertTrue(result.is_valid)
-        self.assertFalse(any(e.field == "standard" and e.severity == "warning" for e in result.errors))
+        self.assertFalse(result.is_valid)
+        self.assertTrue(any(e.field == "standard" and e.severity == "error" for e in result.errors))
 
     def test_corp_asset_accepts_valid_standard(self):
         """Corp splicing assets should accept known standard keys."""
@@ -298,8 +304,9 @@ class TestComprehensiveValidation(unittest.TestCase):
             "PLUG",
             faction="CORP",
             role="CORE",
+            standard="SECURLINK",
             name="MyPlug",
-            export_path="/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx",
+            export_path="/path/to/Assets/_Game/Splicing/Factions/Corp/SecureLink/Core/Models/Plug.fbx",
             filename="Plug",
         )
         self.assertTrue(result.is_valid)

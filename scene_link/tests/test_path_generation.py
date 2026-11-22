@@ -290,5 +290,182 @@ def run_tests():
     unittest.main(module=__name__, exit=False, verbosity=2)
 
 
+# ---------------------------------------------------------------------------
+# Tests for generate_bulk_export_path (schema-driven)
+# ---------------------------------------------------------------------------
+
+class TestBulkExportPath(unittest.TestCase):
+    """Tests for path_utils.generate_bulk_export_path using BULK_ASSET_SCHEMAS."""
+
+    def setUp(self):
+        self.unity_root = "/home/user/Space1/Unity-Project"
+
+    # -- SPACECRAFT --------------------------------------------------------
+
+    def test_spacecraft_hull_path(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPACECRAFT", "HULL",
+            faction="ARES",
+            name="Example_UtilityShuttle",
+            unity_project_root=self.unity_root,
+            filename="Model_Example_UtilityShuttle_Hull",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(
+            path,
+            "/home/user/Space1/Unity-Project/Assets/_Game/Spacecraft/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx",
+        )
+
+    def test_spacecraft_hull_no_name_fails(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPACECRAFT", "HULL",
+            faction="ARES",
+            name=None,
+            unity_project_root=self.unity_root,
+            filename="Model_Test_Hull",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(path, "")
+
+    def test_spacecraft_deck_path(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPACECRAFT", "DECK",
+            faction="LEGACY",
+            name="Example_Station",
+            unity_project_root=self.unity_root,
+            filename="Model_Example_Station_Deck_Alpha",
+        )
+        self.assertTrue(ok)
+        self.assertIn("/Assets/_Game/Spacecraft/Legacy/Example_Station/Models/", path)
+        self.assertTrue(path.endswith(".fbx"))
+
+    # -- SPLICING CONNECTOR ------------------------------------------------
+
+    def test_connector_plug_legacy_path(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPLICING_CONNECTOR", "PLUG",
+            faction="LEGACY",
+            role="CORE",
+            unity_project_root=self.unity_root,
+            filename="Plug_Legacy_Core",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(
+            path,
+            "/home/user/Space1/Unity-Project/Assets/_Game/Splicing/Factions/Legacy/Core/Models/Plug_Legacy_Core.fbx",
+        )
+
+    def test_connector_socket_legacy_path(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPLICING_CONNECTOR", "SOCKET",
+            faction="LEGACY",
+            role="POWERHV",
+            unity_project_root=self.unity_root,
+            filename="Socket_Legacy_PowerHV",
+        )
+        self.assertTrue(ok)
+        self.assertIn("/Splicing/Factions/Legacy/PowerHV/Models/", path)
+
+    def test_connector_plug_corp_uses_corp_template(self):
+        """CORP faction + standard should select path_template_corp."""
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPLICING_CONNECTOR", "PLUG",
+            faction="CORP",
+            role="CORE",
+            standard="SECURLINK",
+            unity_project_root=self.unity_root,
+            filename="Plug_Corp_SecureLink_Core",
+        )
+        self.assertTrue(ok)
+        self.assertIn("/Corp/SecureLink/Core/Models/", path)
+        self.assertTrue(path.endswith("Plug_Corp_SecureLink_Core.fbx"))
+
+    def test_connector_corp_without_standard_uses_plain_template(self):
+        """CORP faction without standard falls back to plain template."""
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPLICING_CONNECTOR", "PLUG",
+            faction="CORP",
+            role="CORE",
+            standard=None,
+            unity_project_root=self.unity_root,
+            filename="Plug_Corp_Core",
+        )
+        self.assertTrue(ok)
+        self.assertIn("/Corp/Core/Models/", path)
+        self.assertNotIn("SecureLink", path)
+
+    def test_connector_plug_missing_role_fails(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "SPLICING_CONNECTOR", "PLUG",
+            faction="LEGACY",
+            role=None,
+            unity_project_root=self.unity_root,
+            filename="Plug_Test",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(path, "")
+
+    # -- Schema helpers ----------------------------------------------------
+
+    def test_get_part_kind_schema_returns_entry(self):
+        entry = path_utils.get_part_kind_schema("SPACECRAFT", "HULL")
+        self.assertIsNotNone(entry)
+        self.assertIn("collection_path", entry)
+        self.assertIn("path_template", entry)
+
+    def test_get_bulk_asset_type_registry_uses_asset_types_parent(self):
+        registry = path_utils.get_bulk_asset_type_registry()
+        self.assertIn("SPACECRAFT", registry)
+        self.assertIn("SPLICING_CONNECTOR", registry)
+
+    def test_get_bulk_metadata_definition_returns_shared_values(self):
+        definition = path_utils.get_bulk_metadata_definition("faction")
+        self.assertIsNotNone(definition)
+        self.assertEqual(definition.get("name"), "Faction")
+        self.assertIn("LEGACY", definition.get("values", {}))
+
+    def test_get_part_kind_schema_unknown_returns_none(self):
+        self.assertIsNone(path_utils.get_part_kind_schema("SPACECRAFT", "NONEXISTENT"))
+        self.assertIsNone(path_utils.get_part_kind_schema("UNKNOWN_TYPE", "HULL"))
+
+    def test_resolve_bulk_collection_segments(self):
+        segs = path_utils.resolve_bulk_collection_segments("SPLICING_CONNECTOR", "PLUG")
+        self.assertEqual(segs, ["90_Export", "EXP_Plug"])
+
+    def test_resolve_bulk_collection_segments_unknown(self):
+        segs = path_utils.resolve_bulk_collection_segments("SPACECRAFT", "NONEXISTENT")
+        self.assertEqual(segs, [])
+
+    def test_schema_requires_section_deck(self):
+        entry = path_utils.get_part_kind_schema("SPACECRAFT", "DECK")
+        self.assertTrue(entry.get("requires_section"))
+
+    def test_schema_requires_section_hull_false(self):
+        entry = path_utils.get_part_kind_schema("SPACECRAFT", "HULL")
+        self.assertFalse(entry.get("requires_section", False))
+
+    def test_schema_export_children_spacecraft(self):
+        """Spacecraft part kinds should list children, not the grouping collection itself."""
+        for kind in ("HULL", "DECK", "MODULE", "BLOCKOUT"):
+            entry = path_utils.get_part_kind_schema("SPACECRAFT", kind)
+            self.assertTrue(entry.get("export_children", False), f"{kind} should have export_children=True")
+
+    def test_schema_export_children_connector_false(self):
+        """Connector part kinds export the collection itself, not its children."""
+        for kind in ("PLUG", "SOCKET"):
+            entry = path_utils.get_part_kind_schema("SPLICING_CONNECTOR", kind)
+            self.assertFalse(entry.get("export_children", False), f"{kind} should have export_children=False (default)")
+
+    def test_unknown_asset_type_fails(self):
+        path, ok = path_utils.generate_bulk_export_path(
+            "GENERAL", "HULL",
+            unity_project_root=self.unity_root,
+            filename="Model",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(path, "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

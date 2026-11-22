@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 import sys
 import os
-from space1_unity_export import operators
+from space1_unity_export import blender_context, operators
 
 class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
 
@@ -514,6 +514,53 @@ class TestResolveExportCollection(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Tests: _resolve_collection_export_objects
+# ---------------------------------------------------------------------------
+
+class TestResolveCollectionExportObjects(unittest.TestCase):
+
+    def test_none_collection_returns_error(self):
+        objects, err = operators._resolve_collection_export_objects(MagicMock(), None, use_visible=False)
+        self.assertEqual(objects, [])
+        self.assertIn("Target collection", err)
+
+    def test_hidden_filter_inverts_visibility_flag(self):
+        context = MagicMock()
+        collection = make_collection("ExportRoot")
+        export_objects = [make_object("VisiblePart")]
+
+        with patch("space1_unity_export.operators._collect_collection_objects", return_value=export_objects) as mock_collect:
+            objects, err = operators._resolve_collection_export_objects(context, collection, use_visible=True)
+
+        self.assertEqual(objects, export_objects)
+        self.assertEqual(err, "")
+        mock_collect.assert_called_once_with(context, collection, include_hidden=False)
+
+    def test_hidden_objects_allowed_when_visible_filter_off(self):
+        context = MagicMock()
+        collection = make_collection("ExportRoot")
+        export_objects = [make_object("HiddenPart")]
+
+        with patch("space1_unity_export.operators._collect_collection_objects", return_value=export_objects) as mock_collect:
+            objects, err = operators._resolve_collection_export_objects(context, collection, use_visible=False)
+
+        self.assertEqual(objects, export_objects)
+        self.assertEqual(err, "")
+        mock_collect.assert_called_once_with(context, collection, include_hidden=True)
+
+    def test_empty_export_set_returns_error(self):
+        context = MagicMock()
+        collection = make_collection("ExportRoot")
+
+        with patch("space1_unity_export.operators._collect_collection_objects", return_value=[]) as mock_collect:
+            objects, err = operators._resolve_collection_export_objects(context, collection, use_visible=False)
+
+        self.assertEqual(objects, [])
+        self.assertIn("No exportable objects", err)
+        mock_collect.assert_called_once_with(context, collection, include_hidden=True)
+
+
+# ---------------------------------------------------------------------------
 # Tests: _find_layer_collection_recursive
 # ---------------------------------------------------------------------------
 
@@ -528,19 +575,19 @@ class TestFindLayerCollectionRecursive(unittest.TestCase):
 
     def test_none_root_returns_none(self):
         target = make_collection("EXP_Ship_Hull")
-        result = operators._find_layer_collection_recursive(None, target)
+        result = blender_context._find_layer_collection_recursive(None, target)
         self.assertIsNone(result)
 
     def test_none_target_returns_none(self):
         root_collection = make_collection("Root")
         root_layer = self._make_layer_collection(root_collection)
-        result = operators._find_layer_collection_recursive(root_layer, None)
+        result = blender_context._find_layer_collection_recursive(root_layer, None)
         self.assertIsNone(result)
 
     def test_root_is_target(self):
         target = make_collection("EXP_Ship_Hull")
         root_layer = self._make_layer_collection(target)
-        result = operators._find_layer_collection_recursive(root_layer, target)
+        result = blender_context._find_layer_collection_recursive(root_layer, target)
         self.assertIs(result, root_layer)
 
     def test_nested_target_found(self):
@@ -552,7 +599,7 @@ class TestFindLayerCollectionRecursive(unittest.TestCase):
         mid_layer = self._make_layer_collection(mid, children=[target_layer])
         root_layer = self._make_layer_collection(root, children=[mid_layer])
 
-        result = operators._find_layer_collection_recursive(root_layer, target)
+        result = blender_context._find_layer_collection_recursive(root_layer, target)
         self.assertIs(result, target_layer)
 
     def test_not_found_returns_none(self):
@@ -562,7 +609,7 @@ class TestFindLayerCollectionRecursive(unittest.TestCase):
         child_layer = self._make_layer_collection(child)
         root_layer = self._make_layer_collection(root, children=[child_layer])
 
-        result = operators._find_layer_collection_recursive(root_layer, target)
+        result = blender_context._find_layer_collection_recursive(root_layer, target)
         self.assertIsNone(result)
 
     def test_cycle_guard_prevents_infinite_recursion(self):
@@ -574,7 +621,7 @@ class TestFindLayerCollectionRecursive(unittest.TestCase):
         root_layer.children = [child_layer]
         child_layer.children = [root_layer]
 
-        result = operators._find_layer_collection_recursive(root_layer, target)
+        result = blender_context._find_layer_collection_recursive(root_layer, target)
         self.assertIsNone(result)
 
 

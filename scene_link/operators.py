@@ -72,18 +72,38 @@ import bpy
 import os
 import re
 import math
+import mathutils
 from pathlib import Path
 from . import constants
+from . import blender_context
+from . import fbx_settings as fbx_settings_utils
 from . import path_utils
 from . import spacecraft_template
 from . import template_input
 from . import logging_utils
 from . import validation
 from . import preferences
+from . import metadata_props
 
 
 # Get logger instance
 logger = logging_utils.get_logger("Space1")
+
+
+def _meta_get(scene, key, default=None):
+    return metadata_props.get(scene, key, default)
+
+
+def _meta_set(scene, key, value, mirror_legacy=True):
+    metadata_props.set(scene, key, value, mirror_legacy=mirror_legacy)
+
+
+def _meta_has(scene, key):
+    return metadata_props.has(scene, key)
+
+
+def _meta_delete(scene, key):
+    metadata_props.delete(scene, key)
 
 
 def _find_collection_recursive(root_collection, collection_name, visited=None):
@@ -444,33 +464,6 @@ def _resolve_export_collection(scene, ship_part_kind, ship_section):
     return target, None
 
 
-def _find_layer_collection_recursive(root_layer_collection, target_collection, visited=None):
-    """Find the layer collection that wraps a target collection."""
-    if root_layer_collection is None or target_collection is None:
-        return None
-
-    if visited is None:
-        visited = set()
-
-    layer_id = root_layer_collection.as_pointer()
-    if layer_id in visited:
-        return None
-    visited.add(layer_id)
-
-    try:
-        if root_layer_collection.collection == target_collection:
-            return root_layer_collection
-    except Exception:
-        pass
-
-    for child in root_layer_collection.children:
-        match = _find_layer_collection_recursive(child, target_collection, visited)
-        if match is not None:
-            return match
-
-    return None
-
-
 def _is_object_hidden(context, obj):
     """Return True when object should be treated as hidden for export filtering."""
     try:
@@ -508,6 +501,27 @@ def _collect_collection_objects(context, export_collection, include_hidden):
             collected.append(obj)
 
     return collected
+
+
+def _resolve_collection_export_objects(context, export_collection, use_visible=False):
+    """Resolve the object set that should be exported from a collection subtree.
+
+    The caller chooses whether hidden objects should be included by toggling
+    use_visible. This keeps the collection filtering policy in one place while
+    leaving FBX operator configuration separate.
+    """
+    if export_collection is None:
+        return [], "Target collection not found"
+
+    export_objects = _collect_collection_objects(
+        context,
+        export_collection,
+        include_hidden=not bool(use_visible),
+    )
+    if not export_objects:
+        return [], f"No exportable objects in collection '{export_collection.name}'"
+
+    return export_objects, ""
 
 
 def _find_top_level_export_objects(export_objects):
@@ -672,38 +686,6 @@ def _restore_temporary_export_root(root_empty, backup):
             bpy.data.objects.remove(root_empty, do_unlink=True)
         except Exception as e:
             logger.debug(f"Could not remove temporary export root '{getattr(root_empty, 'name', '<unnamed>')}': {e}")
-
-
-def _capture_selection_state(context):
-    """Capture active object and selection for later restoration."""
-    return {
-        "active": context.view_layer.objects.active,
-        "selected": list(context.selected_objects),
-    }
-
-
-def _restore_selection_state(context, state):
-    """Restore active object and selection after temporary export selection."""
-    if not state:
-        return
-
-    try:
-        bpy.ops.object.select_all(action="DESELECT")
-    except RuntimeError:
-        pass
-
-    for obj in state.get("selected", []):
-        try:
-            obj.select_set(True)
-        except Exception:
-            continue
-
-    active_obj = state.get("active")
-    if active_obj is not None:
-        try:
-            context.view_layer.objects.active = active_obj
-        except Exception:
-            pass
 
 
 def _token_from_collection_instance(obj):
@@ -880,6 +862,76 @@ def _restore_collection_instance_objects(backup):
                 logger.debug(f"Could not restore '{obj.name}' to '{coll.name}': {e}")
 
 
+def _detach_non_export_descendants(root_objects, allowed_objects):
+    """Temporarily detach non-export descendants from selected export roots.
+
+    This prevents Blender FBX selected-object export from pulling in out-of-scope
+    children through parent hierarchies.
+    """
+    backup = []
+    visited = set()
+    allowed = set(allowed_objects or [])
+
+    for root in root_objects or []:
+        if root is None:
+            continue
+
+        for child in getattr(root, "children_recursive", []):
+            if child is None:
+                continue
+
+            ptr = child.as_pointer()
+            if ptr in visited:
+                continue
+            visited.add(ptr)
+
+            if child in allowed:
+                continue
+
+            try:
+                state = {
+                    "obj": child,
+                    "parent": getattr(child, "parent", None),
+                    "parent_type": getattr(child, "parent_type", "OBJECT"),
+                    "parent_bone": getattr(child, "parent_bone", ""),
+                    "matrix_parent_inverse": child.matrix_parent_inverse.copy(),
+                    "matrix_world": child.matrix_world.copy(),
+                }
+                backup.append(state)
+
+                child.parent = None
+                child.parent_type = "OBJECT"
+                child.parent_bone = ""
+                child.matrix_world = state["matrix_world"]
+            except Exception as e:
+                logger.debug(
+                    f"Could not detach non-export child '{getattr(child, 'name', '<unnamed>')}': {e}"
+                )
+
+    return backup
+
+
+def _restore_detached_objects(backup):
+    """Restore previously detached non-export descendants."""
+    for state in backup or []:
+        obj = state.get("obj")
+        if obj is None:
+            continue
+
+        try:
+            obj.parent = state.get("parent")
+            if obj.parent is not None:
+                obj.parent_type = state.get("parent_type", "OBJECT")
+                if obj.parent_type == "BONE":
+                    obj.parent_bone = state.get("parent_bone", "")
+            obj.matrix_parent_inverse = state.get("matrix_parent_inverse", obj.matrix_parent_inverse)
+            obj.matrix_world = state.get("matrix_world", obj.matrix_world)
+        except Exception as e:
+            logger.debug(
+                f"Could not restore detached child '{getattr(obj, 'name', '<unnamed>')}': {e}"
+            )
+
+
 def _select_export_objects(context, objects):
     """Select objects for selected-only FBX export."""
     try:
@@ -932,15 +984,15 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         scene = context.scene
 
         # --- Always initialize these variables at the top to avoid UnboundLocalError ---
-        asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
-        family = scene.get(constants.CUSTOM_PROPS["family"], None)
-        standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
-        role = scene.get(constants.CUSTOM_PROPS["role"], None)
-        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-        ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
-        ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
-        export_path = scene.get(constants.CUSTOM_PROPS["export_path"], "")
-        limit_visible = scene.get(constants.CUSTOM_PROPS["limit_visible"], True)
+        asset_type = _meta_get(scene, "asset_type", "GENERAL")
+        family = _meta_get(scene, "family", None)
+        standard = _meta_get(scene, "standard", None)
+        role = _meta_get(scene, "role", None)
+        ship_name = _meta_get(scene, "ship_name", None)
+        ship_part_kind = _meta_get(scene, "ship_part_kind", None)
+        ship_section = _meta_get(scene, "ship_section", None)
+        export_path = _meta_get(scene, "export_path", "")
+        limit_visible = _meta_get(scene, "limit_visible", True)
         export_mode = "DEFAULT"
         uses_collection_membership = asset_type == "SPACECRAFT"
         synthesized_marker_empties = []
@@ -1009,9 +1061,6 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             self.report({"WARNING"}, "File already exists and will be overwritten")
         
         # Build FBX export settings
-        fbx_settings = constants.FBX_EXPORT_SETTINGS.copy()
-        fbx_settings["filepath"] = export_path
-
         # Blender FBX operator properties can change between versions.
         # Introspect once so strategy selection can be version-aware.
         try:
@@ -1020,7 +1069,7 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
             }
         except Exception as e:
             logger.warning(f"Could not introspect FBX operator properties: {e}")
-            valid_props = set(fbx_settings.keys())
+            valid_props = set(constants.FBX_EXPORT_SETTINGS.keys()) | {"filepath"}
 
         selection_state = None
         previous_active_layer_collection = None
@@ -1028,6 +1077,8 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
         suppressed_instances_backup = {}
         temporary_export_root = None
         temporary_export_root_backup = []
+        detached_non_export_children_backup = []
+        visibility_override_backup = None
         export_mode = "DEFAULT"
         uses_collection_membership = asset_type == "SPACECRAFT"
 
@@ -1042,25 +1093,45 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                 self.report({"ERROR"}, collection_error)
                 return {"CANCELLED"}
 
-            export_objects = _collect_collection_objects(
+            export_objects, export_objects_error = _resolve_collection_export_objects(
                 context,
                 export_collection,
-                include_hidden=True,
+                use_visible=limit_visible,
             )
 
-            if not export_objects:
-                error_msg = (
-                    f"No exportable objects found in collection {export_collection.name}. "
-                    f"Check EXP_* collection membership."
-                )
-                logger.error(error_msg)
-                self.report({"ERROR"}, error_msg)
+            if export_objects_error:
+                logger.error(export_objects_error)
+                self.report({"ERROR"}, export_objects_error)
                 return {"CANCELLED"}
 
-            # Prefer active-collection export when supported: it keeps inclusion
-            # collection-driven without mutating object selection.
-            if "use_active_collection" in valid_props:
-                target_layer_collection = _find_layer_collection_recursive(
+            if not limit_visible:
+                visibility_override_backup = blender_context._override_visibility_for_export(context, export_collection)
+
+            # Prefer selection-scoped export when supported. In some Blender
+            # configurations, active-collection export can still leak unrelated
+            # instanced data into the FBX when visibility filtering is disabled.
+            if "use_selected" in valid_props:
+                selection_state = blender_context._capture_selection_state(context)
+                selected_count = _select_export_objects(context, export_objects)
+                if selected_count == 0:
+                    error_msg = (
+                        f"Could not select objects from export collection {export_collection.name}."
+                    )
+                    logger.error(error_msg)
+                    self.report({"ERROR"}, error_msg)
+                    blender_context._restore_selection_state(context, selection_state)
+                    return {"CANCELLED"}
+
+                export_mode = "SELECTED_OBJECTS"
+
+                logger.info(
+                    f"Resolved export collection: {export_collection.name} | "
+                    f"Objects selected: {selected_count} | "
+                    f"Export mode: {export_mode} | "
+                    f"Visibility filter enabled: {limit_visible}"
+                )
+            elif "use_active_collection" in valid_props:
+                target_layer_collection = blender_context._find_layer_collection_recursive(
                     context.view_layer.layer_collection,
                     export_collection,
                 )
@@ -1087,40 +1158,10 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     return {"CANCELLED"}
 
                 export_mode = "ACTIVE_COLLECTION"
-                fbx_settings["use_active_collection"] = True
-                if "use_active_collection_with_nested" in valid_props:
-                    fbx_settings["use_active_collection_with_nested"] = True
-                if "use_selected" in valid_props:
-                    fbx_settings["use_selected"] = False
-                fbx_settings["use_visible"] = limit_visible
 
                 logger.info(
                     f"Resolved export collection: {export_collection.name} | "
                     f"Objects in collection tree: {len(export_objects)} | "
-                    f"Export mode: {export_mode} | "
-                    f"Visibility filter enabled: {limit_visible}"
-                )
-            elif "use_selected" in valid_props:
-                selection_state = _capture_selection_state(context)
-                selected_count = _select_export_objects(context, export_objects)
-                if selected_count == 0:
-                    error_msg = (
-                        f"Could not select objects from export collection {export_collection.name}."
-                    )
-                    logger.error(error_msg)
-                    self.report({"ERROR"}, error_msg)
-                    _restore_selection_state(context, selection_state)
-                    return {"CANCELLED"}
-
-                export_mode = "SELECTED_OBJECTS"
-                fbx_settings["use_selected"] = True
-                fbx_settings["use_visible"] = limit_visible
-                if "use_active_collection" in valid_props:
-                    fbx_settings["use_active_collection"] = False
-
-                logger.info(
-                    f"Resolved export collection: {export_collection.name} | "
-                    f"Objects selected: {selected_count} | "
                     f"Export mode: {export_mode} | "
                     f"Visibility filter enabled: {limit_visible}"
                 )
@@ -1203,21 +1244,70 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     context,
                     export_objects + synthesized_marker_empties + [temporary_export_root],
                 )
+
+            if export_mode == "SELECTED_OBJECTS":
+                allowed_export_objects = set(export_objects)
+                allowed_export_objects.update(synthesized_marker_empties)
+                if temporary_export_root is not None:
+                    allowed_export_objects.add(temporary_export_root)
+
+                detachment_roots = list(export_objects)
+                if temporary_export_root is not None:
+                    detachment_roots.append(temporary_export_root)
+
+                detached_non_export_children_backup = _detach_non_export_descendants(
+                    detachment_roots,
+                    allowed_export_objects,
+                )
+                if detached_non_export_children_backup:
+                    logger.info(
+                        "Scoped export hardening: detached non-export descendants | "
+                        f"Detached count: {len(detached_non_export_children_backup)}"
+                    )
+
+                _select_export_objects(
+                    context,
+                    list(allowed_export_objects),
+                )
         else:
             # Legacy behavior for non-spacecraft asset types.
-            fbx_settings["use_visible"] = limit_visible
+            pass
 
         # Filter to supported keys at runtime to avoid "keyword unrecognized" errors.
-        dropped_keys = [k for k in fbx_settings.keys() if k not in valid_props]
+        fbx_settings_data = constants.FBX_EXPORT_SETTINGS.copy()
+        if uses_collection_membership and export_mode == "SELECTED_OBJECTS":
+            fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+                fbx_settings_data,
+                valid_props,
+                export_path,
+                use_selected=True,
+                use_active_collection=False,
+                use_visible=limit_visible,
+            )
+        elif uses_collection_membership and export_mode == "ACTIVE_COLLECTION":
+            fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+                fbx_settings_data,
+                valid_props,
+                export_path,
+                use_selected=False,
+                use_active_collection=True,
+                use_active_collection_with_nested=True,
+                use_visible=limit_visible,
+            )
+        else:
+            fbx_settings_data, dropped_keys = fbx_settings_utils.build_export_settings(
+                fbx_settings_data,
+                valid_props,
+                export_path,
+                use_visible=limit_visible,
+            )
+
         if dropped_keys:
             logger.debug(
                 "Ignoring unsupported FBX settings for this Blender version: "
                 + ", ".join(sorted(dropped_keys))
             )
-        fbx_settings = {k: v for k, v in fbx_settings.items() if k in valid_props}
-
-        # Ensure required filepath is always present.
-        fbx_settings["filepath"] = export_path
+        fbx_settings = fbx_settings_data
         
         logger.info(f"Beginning FBX export to: {export_path}")
         
@@ -1272,12 +1362,16 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     bpy.data.objects.remove(empty, do_unlink=True)
                 except Exception:
                     pass
+            if visibility_override_backup is not None:
+                blender_context._restore_visibility_override(visibility_override_backup)
             if temporary_export_root is not None or temporary_export_root_backup:
                 _restore_temporary_export_root(temporary_export_root, temporary_export_root_backup)
+            if detached_non_export_children_backup:
+                _restore_detached_objects(detached_non_export_children_backup)
             if suppressed_instances_backup:
                 _restore_collection_instance_objects(suppressed_instances_backup)
             if selection_state is not None:
-                _restore_selection_state(context, selection_state)
+                blender_context._restore_selection_state(context, selection_state)
             if previous_active_layer_collection is not None:
                 try:
                     context.view_layer.active_layer_collection = previous_active_layer_collection
@@ -1302,13 +1396,13 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         """Update the export path in scene"""
         scene = context.scene
         
-        asset_type = scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL")
-        family = scene.get(constants.CUSTOM_PROPS["family"], None)
-        standard = scene.get(constants.CUSTOM_PROPS["standard"], None)
-        role = scene.get(constants.CUSTOM_PROPS["role"], None)
-        ship_name = scene.get(constants.CUSTOM_PROPS["ship_name"], None)
-        ship_part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None)
-        ship_section = scene.get(constants.CUSTOM_PROPS["ship_section"], None)
+        asset_type = _meta_get(scene, "asset_type", "GENERAL")
+        family = _meta_get(scene, "family", None)
+        standard = _meta_get(scene, "standard", None)
+        role = _meta_get(scene, "role", None)
+        ship_name = _meta_get(scene, "ship_name", None)
+        ship_part_kind = _meta_get(scene, "ship_part_kind", None)
+        ship_section = _meta_get(scene, "ship_section", None)
         
         logger.debug(f"Updating export path for Asset Type: {asset_type}, Family: {family}, Standard: {standard}, Role: {role}")
         
@@ -1324,7 +1418,7 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         
         logger.debug(f"Detected Unity project root: {unity_root}")
 
-        current_export_path = str(scene.get(constants.CUSTOM_PROPS["export_path"], "") or "").strip()
+        current_export_path = str(_meta_get(scene, "export_path", "") or "").strip()
         expected_filename = validation.get_expected_filename(
             asset_type,
             family,
@@ -1362,7 +1456,7 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         )
         
         if is_valid:
-            scene[constants.CUSTOM_PROPS["export_path"]] = new_path
+            _meta_set(scene, "export_path", new_path)
             logger.info(f"Export path updated: {new_path}")
             self.report({"INFO"}, "Export path updated")
         else:
@@ -1418,7 +1512,8 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
     def execute(self, context):
         scene = context.scene
 
-        ship_name, ship_name_error = template_input.sanitize_ship_name(self.ship_name)
+        requested_ship_name = self.ship_name or _meta_get(scene, "name", "") or _meta_get(scene, "ship_name", "")
+        ship_name, ship_name_error = template_input.sanitize_ship_name(requested_ship_name)
         if ship_name_error:
             self.report({"ERROR"}, ship_name_error)
             return {"CANCELLED"}
@@ -1453,19 +1548,19 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
                 )
 
             # Keep spacecraft export metadata aligned after scaffold creation.
-            scene[constants.CUSTOM_PROPS["asset_type"]] = "SPACECRAFT"
-            scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name
+            _meta_set(scene, "asset_type", "SPACECRAFT")
+            _meta_set(scene, "ship_name", ship_name)
             if self.create_blockout_example:
-                scene[constants.CUSTOM_PROPS["ship_part_kind"]] = "BLOCKOUT"
-                scene[constants.CUSTOM_PROPS["ship_section"]] = "Example"
+                _meta_set(scene, "ship_part_kind", "BLOCKOUT")
+                _meta_set(scene, "ship_section", "Example")
 
             # Persist template UI settings for convenience.
-            scene[constants.CUSTOM_PROPS["template_ship_name"]] = ship_name
-            scene[constants.CUSTOM_PROPS["template_deck_count"]] = deck_count
-            scene[constants.CUSTOM_PROPS["template_deck_names"]] = ", ".join(deck_names)
-            scene[constants.CUSTOM_PROPS["template_include_splicing_markers"]] = bool(self.include_splicing_markers)
-            scene[constants.CUSTOM_PROPS["template_seed_exports"]] = bool(self.seed_exports)
-            scene[constants.CUSTOM_PROPS["template_create_blockout"]] = bool(self.create_blockout_example)
+            _meta_set(scene, "template_ship_name", ship_name)
+            _meta_set(scene, "template_deck_count", deck_count)
+            _meta_set(scene, "template_deck_names", ", ".join(deck_names))
+            _meta_set(scene, "template_include_splicing_markers", bool(self.include_splicing_markers))
+            _meta_set(scene, "template_seed_exports", bool(self.seed_exports))
+            _meta_set(scene, "template_create_blockout", bool(self.create_blockout_example))
 
             try:
                 bpy.ops.space1.update_export_path()
@@ -1483,6 +1578,396 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
             logger.error(f"Unexpected template creation error: {type(exc).__name__}: {exc}")
             self.report({"ERROR"}, f"Unexpected template creation error: {type(exc).__name__}")
             return {"CANCELLED"}
+
+
+class SPACE1_OT_create_connector_template(bpy.types.Operator):
+    """Create split splicing connector scaffold units under 90_Export."""
+    bl_idname = "space1.create_connector_template"
+    bl_label = "Create Connector Template"
+    bl_options = {"REGISTER", "UNDO"}
+    pin_count: bpy.props.IntProperty(
+        name="Pins Per Side",
+        description="Number of Pin marker empties to seed in the connector scaffold",
+        default=4,
+        min=1,
+        max=64,
+    )
+
+    def execute(self, context):
+        scene = context.scene
+        token = (_meta_get(scene, "name", "") or _meta_get(scene, "ship_name", "") or "Connector").strip().replace(" ", "_")
+        if not token:
+            token = "Connector"
+
+        target_pin_count = int(self.pin_count)
+
+        def _ensure_collection(parent_collection, name):
+            collection = _find_collection_recursive(parent_collection, name)
+            if collection is None:
+                collection = bpy.data.collections.new(name)
+                parent_collection.children.link(collection)
+            return collection
+
+        def _find_pin_by_order(collection, order):
+            for obj in collection.objects:
+                if str(getattr(obj, "type", "") or "").upper() != "EMPTY":
+                    continue
+
+                custom_order = obj.get("scenelink_pin_order") if hasattr(obj, "get") else None
+                if custom_order is None and hasattr(obj, "get"):
+                    custom_order = obj.get("space1_pin_order")
+                try:
+                    if custom_order is not None and int(custom_order) == order:
+                        return obj
+                except (TypeError, ValueError):
+                    pass
+
+            return None
+
+        def _upsert_pin(collection, pin_name, location, pin_index):
+            pin_obj = _find_pin_by_order(collection, pin_index)
+            if pin_obj is None:
+                pin_obj = bpy.data.objects.new(pin_name, None)
+                pin_obj.empty_display_type = "PLAIN_AXES"
+                collection.objects.link(pin_obj)
+
+            pin_obj.name = pin_name
+            pin_obj.location = location
+            pin_obj["scenelink_pin_name"] = f"P{pin_index:02d}"
+            pin_obj["scenelink_pin_type"] = "Power_Low"
+            pin_obj["scenelink_pin_order"] = pin_index
+            return pin_obj
+
+        def _seed_pin_sets(reference_collection, plug_collection, socket_collection):
+            created_pins = 0
+            radius = 0.12
+
+            plug_origin_obj = bpy.data.objects.get("PlugOriginMarker")
+            socket_origin_obj = bpy.data.objects.get("SocketOriginMarker")
+            if plug_origin_obj is not None and socket_origin_obj is not None:
+                origin_axis = (plug_origin_obj.location - socket_origin_obj.location)
+                if origin_axis.length > 1e-6:
+                    axis = origin_axis.normalized()
+                else:
+                    axis = mathutils.Vector((1.0, 0.0, 0.0))
+            else:
+                axis = mathutils.Vector((1.0, 0.0, 0.0))
+
+            up_hint = mathutils.Vector((0.0, 0.0, 1.0))
+            if abs(axis.dot(up_hint)) > 0.95:
+                up_hint = mathutils.Vector((0.0, 1.0, 0.0))
+
+            plane_u = axis.cross(up_hint)
+            if plane_u.length <= 1e-6:
+                plane_u = mathutils.Vector((0.0, 1.0, 0.0))
+            plane_u.normalize()
+
+            plane_v = axis.cross(plane_u)
+            if plane_v.length <= 1e-6:
+                plane_v = mathutils.Vector((0.0, 0.0, 1.0))
+            plane_v.normalize()
+
+            for pin_index in range(1, target_pin_count + 1):
+                if target_pin_count == 1:
+                    displacement = mathutils.Vector((0.0, 0.0, 0.0))
+                else:
+                    angle = (2.0 * math.pi * float(pin_index - 1)) / float(target_pin_count)
+                    displacement = (plane_u * (radius * math.cos(angle))) + (plane_v * (radius * math.sin(angle)))
+
+                reference_location = (float(displacement.x), float(displacement.y), float(displacement.z))
+
+                plug_name = f"Pin_{token}_Plug_{pin_index:02d}__Power_Low"
+                socket_name = f"Pin_{token}_Socket_{pin_index:02d}__Power_Low"
+                reference_name = f"Pin_{token}_Reference_{pin_index:02d}__Power_Low"
+
+                reference_pin = _upsert_pin(reference_collection, reference_name, reference_location, pin_index)
+                _upsert_pin(plug_collection, plug_name, reference_pin.location, pin_index)
+                _upsert_pin(socket_collection, socket_name, (reference_pin.location[0], -reference_pin.location[1], reference_pin.location[2]), pin_index)
+                created_pins += 3
+
+            return created_pins
+
+        # Connector scaffold mirrors spacecraft intent with dedicated authoring roots.
+        top_level_names = (
+            "00_Reference",
+            "01_Plug",
+            "02_Socket",
+            "03_Markers",
+            "04_Collision",
+            "05_LOD",
+            "90_Export",
+        )
+
+        top_level = {}
+        for name in top_level_names:
+            collection = bpy.data.collections.get(name)
+            if collection is None:
+                collection = bpy.data.collections.new(name)
+            if collection not in scene.collection.children[:]:
+                scene.collection.children.link(collection)
+            top_level[name] = collection
+
+        markers_collection = top_level["03_Markers"]
+        for marker_name, location in (
+            ("ConnectorRoot", (0.0, 0.0, 0.0)),
+            ("PlugOriginMarker", (0.4, 0.0, 0.0)),
+            ("SocketOriginMarker", (-0.4, 0.0, 0.0)),
+            ("CableConnectMarker", (0.0, 0.0, 0.0)),
+        ):
+            marker_obj = bpy.data.objects.get(marker_name)
+            if marker_obj is None:
+                marker_obj = bpy.data.objects.new(marker_name, None)
+                marker_obj.empty_display_type = "PLAIN_AXES"
+                marker_obj.location = location
+            if marker_obj not in markers_collection.objects[:]:
+                markers_collection.objects.link(marker_obj)
+
+        export_root = top_level["90_Export"]
+
+        top_reference_root = top_level["00_Reference"]
+        reference_root = _ensure_collection(top_reference_root, token)
+        reference_pins = _ensure_collection(reference_root, "Pin_Definitions")
+
+        # Authoring/modeling collections retained for manual connector work.
+        plug_model_root = _ensure_collection(top_level["01_Plug"], "Plug_01")
+        socket_model_root = _ensure_collection(top_level["02_Socket"], "Socket_01")
+        _ensure_collection(plug_model_root, "Exterior")
+        _ensure_collection(plug_model_root, "Interior")
+        _ensure_collection(socket_model_root, "Exterior")
+        _ensure_collection(socket_model_root, "Interior")
+
+        plug_root = _ensure_collection(export_root, "EXP_Plug")
+        socket_root = _ensure_collection(export_root, "EXP_Socket")
+        plug_exterior = _ensure_collection(plug_root, "Exterior")
+        plug_interior = _ensure_collection(plug_root, "Interior")
+        socket_exterior = _ensure_collection(socket_root, "Exterior")
+        socket_interior = _ensure_collection(socket_root, "Interior")
+
+        created_pins_total = _seed_pin_sets(reference_pins, plug_exterior, socket_exterior)
+
+        _meta_set(scene, "asset_type", "SPLICING_CONNECTOR")
+        _meta_set(scene, "template_connector_pin_count", target_pin_count)
+
+        try:
+            bpy.ops.space1.update_export_path()
+        except RuntimeError as exc:
+            logger.warning(f"Export path refresh skipped after connector template creation: {exc}")
+
+        self.report(
+            {"INFO"},
+            f"Connector scaffold ready: 1 connector root, {created_pins_total} pin marker(s) seeded",
+        )
+        return {"FINISHED"}
+
+
+def _iter_selected_with_optional_children(context, include_children):
+    """Yield selected objects, optionally including descendants."""
+    selected = list(getattr(context, "selected_objects", []) or [])
+    seen = set()
+    for obj in selected:
+        if obj is None:
+            continue
+
+        ptr = obj.as_pointer()
+        if ptr not in seen:
+            seen.add(ptr)
+            yield obj
+
+        if not include_children:
+            continue
+
+        for child in getattr(obj, "children_recursive", []):
+            if child is None:
+                continue
+            cptr = child.as_pointer()
+            if cptr in seen:
+                continue
+            seen.add(cptr)
+            yield child
+
+
+_TRAILING_INSTANCE_SUFFIX_RE = re.compile(r"(?P<suffix>(?:\.[0-9]{3}|_[0-9]+))$")
+
+
+def _split_trailing_instance_suffix(name):
+    """Split trailing instance/count suffix (e.g. .001 or _02) from object name."""
+    value = str(name or "")
+    match = _TRAILING_INSTANCE_SUFFIX_RE.search(value)
+    if not match:
+        return value, ""
+
+    suffix = match.group("suffix")
+    return value[:match.start("suffix")], suffix
+
+
+def _strip_domain_token_from_name(name, known_tokens):
+    """Remove known domain token before an optional trailing instance/count suffix."""
+    base, suffix = _split_trailing_instance_suffix(name)
+    upper_base = base.upper()
+    for token in known_tokens:
+        if upper_base.endswith(token):
+            stripped_base = base[: len(base) - len(token)]
+            return f"{stripped_base}{suffix}"
+
+    return str(name or "")
+
+
+def _append_domain_token_to_name(name, token, known_tokens):
+    """Append domain token while keeping trailing instance/count suffix at the end."""
+    if not token:
+        return str(name or "")
+
+    normalized = _strip_domain_token_from_name(name, known_tokens)
+    base, suffix = _split_trailing_instance_suffix(normalized)
+    return f"{base}{token}{suffix}"
+
+
+class SPACE1_OT_apply_metadata(bpy.types.Operator):
+    """Apply SceneLink metadata to selected objects."""
+    bl_idname = "space1.apply_metadata"
+    bl_label = "Apply SceneLink Metadata"
+    bl_options = {"REGISTER", "UNDO"}
+
+    metadata_key: bpy.props.StringProperty()
+    value: bpy.props.StringProperty()
+    include_children: bpy.props.BoolProperty(
+        name="Include Children",
+        description="Also apply to all descendants of selected objects",
+        default=True,
+    )
+    append_name_token: bpy.props.BoolProperty(
+        name="Append Name Token",
+        description="Also append/update a name suffix token used by Unity importer fallback",
+        default=True,
+    )
+
+    def execute(self, context):
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+        definition = metadata_definitions.get(self.metadata_key)
+
+        if not definition:
+            self.report({"ERROR"}, f"Metadata definition not found for key: {self.metadata_key}")
+            return {"CANCELLED"}
+
+        prop_key = definition.get("prop_key")
+        if not prop_key:
+            self.report({"ERROR"}, f"Property key not defined for metadata: {self.metadata_key}")
+            return {"CANCELLED"}
+
+        tokens = definition.get("tokens", {})
+        known_tokens = tuple(tokens.values())
+
+        objects = list(_iter_selected_with_optional_children(context, self.include_children))
+        if not objects:
+            self.report({"WARNING"}, "No selected objects to process.")
+            return {"CANCELLED"}
+
+        changed = 0
+        for obj in objects:
+            obj[prop_key] = self.value
+            changed += 1
+
+            if self.append_name_token and tokens:
+                token = tokens.get(self.value, "")
+                if token:
+                    obj.name = _append_domain_token_to_name(obj.name, token, known_tokens)
+
+        self.report({"INFO"}, f"Set {definition.get('name')} to '{self.value}' on {changed} object(s).")
+        return {"FINISHED"}
+
+
+class SPACE1_OT_clear_metadata(bpy.types.Operator):
+    """Clear SceneLink metadata from selected objects."""
+    bl_idname = "space1.clear_metadata"
+    bl_label = "Clear SceneLink Metadata"
+    bl_options = {"REGISTER", "UNDO"}
+
+    metadata_key: bpy.props.StringProperty(
+        name="Metadata Key",
+        description="Key of the metadata to clear (empty for all SceneLink metadata)",
+        default="",
+    )
+    include_children: bpy.props.BoolProperty(
+        name="Include Children",
+        description="Also clear from all descendants of selected objects",
+        default=True,
+    )
+    strip_name_tokens: bpy.props.BoolProperty(
+        name="Strip Name Tokens",
+        description="Also remove name suffix tokens associated with this metadata",
+        default=True,
+    )
+
+    def execute(self, context):
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+
+        if self.metadata_key:
+            definitions_to_clear = {self.metadata_key: metadata_definitions.get(self.metadata_key)}
+        else:
+            definitions_to_clear = metadata_definitions
+
+        objects = list(_iter_selected_with_optional_children(context, self.include_children))
+        if not objects:
+            self.report({"WARNING"}, "No selected objects to process.")
+            return {"CANCELLED"}
+
+        cleared_count = 0
+        for obj in objects:
+            cleared_on_obj = False
+            for key, definition in definitions_to_clear.items():
+                if not definition:
+                    continue
+
+                prop_key = definition.get("prop_key")
+                if prop_key and prop_key in obj:
+                    try:
+                        del obj[prop_key]
+                        cleared_on_obj = True
+                    except Exception:
+                        pass
+
+                if self.strip_name_tokens:
+                    tokens = definition.get("tokens", {})
+                    if tokens:
+                        known_tokens = tuple(tokens.values())
+                        obj.name = _strip_domain_token_from_name(obj.name, known_tokens)
+
+            if cleared_on_obj:
+                cleared_count += 1
+
+        if self.metadata_key:
+            name = metadata_definitions.get(self.metadata_key, {}).get("name", self.metadata_key)
+            self.report({"INFO"}, f"Cleared {name} on {cleared_count} object(s).")
+        else:
+            self.report({"INFO"}, f"Cleared all SceneLink metadata on {cleared_count} object(s).")
+
+        return {"FINISHED"}
+
+
+_MENU_BASE = getattr(bpy.types, "Menu", object)
+
+
+class SPACE1_MT_metadata_main(_MENU_BASE):
+    bl_label = "SceneLink Metadata"
+    bl_idname = "SPACE1_MT_metadata_main"
+
+    def draw(self, context):
+        layout = self.layout
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+
+        for key, definition in metadata_definitions.items():
+            layout.menu(f"SPACE1_MT_metadata_submenu_{key}", text=definition.get("name", key))
+
+        layout.separator()
+        layout.operator("space1.clear_metadata", text="Clear All SceneLink Values").metadata_key = ""
+
+
+def _draw_metadata_menu(self, _context):
+    self.layout.separator()
+    self.layout.menu("SPACE1_MT_metadata_main", icon="MOD_PHYSICS")
 
 
 def persist_metadata(
@@ -1510,16 +1995,16 @@ def persist_metadata(
         limit_visible: Boolean for visible objects limitation
     """
     try:
-        scene[constants.CUSTOM_PROPS["asset_type"]] = asset_type
-        scene[constants.CUSTOM_PROPS["family"]] = family or ""
-        scene[constants.CUSTOM_PROPS["standard"]] = standard or ""
-        scene[constants.CUSTOM_PROPS["role"]] = role or ""
-        scene[constants.CUSTOM_PROPS["ship_name"]] = ship_name or ""
-        scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ship_part_kind or ""
-        scene[constants.CUSTOM_PROPS["ship_section"]] = ship_section or ""
-        scene[constants.CUSTOM_PROPS["export_path"]] = export_path
-        scene[constants.CUSTOM_PROPS["limit_visible"]] = limit_visible
-        scene[constants.CUSTOM_PROPS["plugin_version"]] = constants.BL_INFO["version"]
+        _meta_set(scene, "asset_type", asset_type)
+        _meta_set(scene, "family", family or "")
+        _meta_set(scene, "standard", standard or "")
+        _meta_set(scene, "role", role or "")
+        _meta_set(scene, "ship_name", ship_name or "")
+        _meta_set(scene, "ship_part_kind", ship_part_kind or "")
+        _meta_set(scene, "ship_section", ship_section or "")
+        _meta_set(scene, "export_path", export_path)
+        _meta_set(scene, "limit_visible", limit_visible)
+        _meta_set(scene, "plugin_version", constants.BL_INFO["version"])
         
         logger.debug("Metadata persisted successfully")
     except Exception as e:
@@ -1536,15 +2021,15 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
     """
     try:
         metadata = {
-            "asset_type": scene.get(constants.CUSTOM_PROPS["asset_type"], "GENERAL"),
-            "family": scene.get(constants.CUSTOM_PROPS["family"], None) or None,
-            "standard": scene.get(constants.CUSTOM_PROPS["standard"], None) or None,
-            "role": scene.get(constants.CUSTOM_PROPS["role"], None) or None,
-            "ship_name": scene.get(constants.CUSTOM_PROPS["ship_name"], None) or None,
-            "ship_part_kind": scene.get(constants.CUSTOM_PROPS["ship_part_kind"], None) or None,
-            "ship_section": scene.get(constants.CUSTOM_PROPS["ship_section"], None) or None,
-            "export_path": scene.get(constants.CUSTOM_PROPS["export_path"], ""),
-            "limit_visible": scene.get(constants.CUSTOM_PROPS["limit_visible"], True),
+            "asset_type": _meta_get(scene, "asset_type", "GENERAL"),
+            "family": _meta_get(scene, "family", None) or None,
+            "standard": _meta_get(scene, "standard", None) or None,
+            "role": _meta_get(scene, "role", None) or None,
+            "ship_name": _meta_get(scene, "ship_name", None) or None,
+            "ship_part_kind": _meta_get(scene, "ship_part_kind", None) or None,
+            "ship_section": _meta_get(scene, "ship_section", None) or None,
+            "export_path": _meta_get(scene, "export_path", ""),
+            "limit_visible": _meta_get(scene, "limit_visible", True),
         }
         logger.debug("Metadata loaded from scene")
         return metadata
@@ -1564,19 +2049,76 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
         }
 
 
+_DYNAMIC_SUBMENU_CLASSES = []
+
+
 def register():
     """Register operator classes"""
     logger.debug("Registering operators...")
     bpy.utils.register_class(SPACE1_OT_export_to_unity)
     bpy.utils.register_class(SPACE1_OT_update_export_path)
     bpy.utils.register_class(SPACE1_OT_create_spacecraft_template)
+    bpy.utils.register_class(SPACE1_OT_create_connector_template)
+
+    bpy.utils.register_class(SPACE1_OT_apply_metadata)
+    bpy.utils.register_class(SPACE1_OT_clear_metadata)
+
+    if hasattr(bpy.types, "Menu"):
+        bpy.utils.register_class(SPACE1_MT_metadata_main)
+
+        # Dynamic submenus
+        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
+        metadata_definitions = registry.get("metadata_definitions", {})
+        for key, definition in metadata_definitions.items():
+            idname = f"SPACE1_MT_metadata_submenu_{key}"
+
+            # Draw function factory
+            def make_draw(k, d):
+                def draw(self, context):
+                    layout = self.layout
+                    values = d.get("values", {})
+                    for val_key, val_label in values.items():
+                        op = layout.operator("space1.apply_metadata", text=f"Set {val_label}")
+                        op.metadata_key = k
+                        op.value = val_key
+
+                    layout.separator()
+                    op = layout.operator("space1.clear_metadata", text=f"Clear {d.get('name', k)}")
+                    op.metadata_key = k
+                return draw
+
+            cls = type(idname, (bpy.types.Menu,), {
+                "bl_idname": idname,
+                "bl_label": definition.get("name", key),
+                "draw": make_draw(key, definition)
+            })
+            bpy.utils.register_class(cls)
+            _DYNAMIC_SUBMENU_CLASSES.append(cls)
+
+    if hasattr(bpy.types, "VIEW3D_MT_object"):
+        bpy.types.VIEW3D_MT_object.append(_draw_metadata_menu)
     logger.debug("Operators registered")
 
 
 def unregister():
     """Unregister operator classes"""
     logger.debug("Unregistering operators...")
+    if hasattr(bpy.types, "VIEW3D_MT_object"):
+        bpy.types.VIEW3D_MT_object.remove(_draw_metadata_menu)
+
+    for cls in reversed(_DYNAMIC_SUBMENU_CLASSES):
+        bpy.utils.unregister_class(cls)
+    _DYNAMIC_SUBMENU_CLASSES.clear()
+
+    if hasattr(bpy.types, "Menu"):
+        bpy.utils.unregister_class(SPACE1_MT_metadata_main)
+
+    bpy.utils.unregister_class(SPACE1_OT_clear_metadata)
+    bpy.utils.unregister_class(SPACE1_OT_apply_metadata)
+
+    bpy.utils.unregister_class(SPACE1_OT_create_connector_template)
     bpy.utils.unregister_class(SPACE1_OT_create_spacecraft_template)
     bpy.utils.unregister_class(SPACE1_OT_update_export_path)
     bpy.utils.unregister_class(SPACE1_OT_export_to_unity)
     logger.debug("Operators unregistered")
+

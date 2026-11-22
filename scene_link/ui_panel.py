@@ -10,113 +10,114 @@ from . import operators
 from . import preferences
 from . import logging_utils
 from . import validation
+from . import metadata_props
 
 logger = logging_utils.get_logger("Space1")
 
 
 def _get_export_path(self):
     """Read export path from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["export_path"], "")
+    return metadata_props.get(self, "export_path", "")
 
 
 def _set_export_path(self, value):
     """Write export path to scene custom properties."""
-    self[constants.CUSTOM_PROPS["export_path"]] = value or ""
+    metadata_props.set(self, "export_path", value or "")
 
 
 def _get_name(self):
     """Read canonical asset name from scene custom properties (falls back to legacy ship_name)."""
     return (
-        self.get(constants.CUSTOM_PROPS["name"], "")
-        or self.get(constants.CUSTOM_PROPS["ship_name"], "")
+        metadata_props.get(self, "name", "")
+        or metadata_props.get(self, "ship_name", "")
     )
 
 
 def _set_name(self, value):
     """Write canonical asset name to scene custom properties, mirroring to legacy ship_name."""
     stripped = (value or "").strip()
-    self[constants.CUSTOM_PROPS["name"]] = stripped
-    self[constants.CUSTOM_PROPS["ship_name"]] = stripped  # mirror to legacy key
+    metadata_props.set(self, "name", stripped, mirror_legacy=True)
+    metadata_props.set(self, "ship_name", stripped, mirror_legacy=True)
 
 
 def _get_ship_name(self):
     """Read ship name from scene custom properties (legacy accessor)."""
-    return self.get(constants.CUSTOM_PROPS["ship_name"], "")
+    return metadata_props.get(self, "ship_name", "")
 
 
 def _set_ship_name(self, value):
     """Write ship name to legacy scene custom property."""
-    self[constants.CUSTOM_PROPS["ship_name"]] = (value or "").strip()
+    metadata_props.set(self, "ship_name", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_ship_section(self):
     """Read ship section from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["ship_section"], "")
+    return metadata_props.get(self, "ship_section", "")
 
 
 def _set_ship_section(self, value):
     """Write ship section to scene custom properties."""
-    self[constants.CUSTOM_PROPS["ship_section"]] = (value or "").strip()
+    metadata_props.set(self, "ship_section", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_template_ship_name(self):
     """Read template ship name from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["template_ship_name"], "")
+    return metadata_props.get(self, "template_ship_name", "")
 
 
 def _set_template_ship_name(self, value):
     """Write template ship name to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_ship_name"]] = (value or "").strip()
+    metadata_props.set(self, "template_ship_name", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_template_deck_count(self):
     """Read template deck count from scene custom properties."""
-    return int(self.get(constants.CUSTOM_PROPS["template_deck_count"], 3))
+    return int(metadata_props.get(self, "template_deck_count", 3))
 
 
 def _set_template_deck_count(self, value):
     """Write template deck count to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_deck_count"]] = max(1, min(10, int(value)))
+    metadata_props.set(self, "template_deck_count", max(1, min(10, int(value))), mirror_legacy=True)
 
 
 def _get_template_deck_names(self):
     """Read template deck names from scene custom properties."""
-    return self.get(constants.CUSTOM_PROPS["template_deck_names"], "Bridge, Hab, Engineering")
+    return metadata_props.get(self, "template_deck_names", "Bridge, Hab, Engineering")
 
 
 def _set_template_deck_names(self, value):
     """Write template deck names to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_deck_names"]] = (value or "").strip()
+    metadata_props.set(self, "template_deck_names", (value or "").strip(), mirror_legacy=True)
 
 
 def _get_template_include_splicing_markers(self):
     """Read template marker toggle from scene custom properties."""
-    return bool(self.get(constants.CUSTOM_PROPS["template_include_splicing_markers"], False))
+    return bool(metadata_props.get(self, "template_include_splicing_markers", False))
 
 
 def _set_template_include_splicing_markers(self, value):
     """Write template marker toggle to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_include_splicing_markers"]] = bool(value)
+    metadata_props.set(self, "template_include_splicing_markers", bool(value), mirror_legacy=True)
 
 
 def _get_template_seed_exports(self):
     """Read template export-seeding toggle from scene custom properties."""
-    return bool(self.get(constants.CUSTOM_PROPS["template_seed_exports"], True))
+    return bool(metadata_props.get(self, "template_seed_exports", True))
 
 
 def _set_template_seed_exports(self, value):
     """Write template export-seeding toggle to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_seed_exports"]] = bool(value)
+    metadata_props.set(self, "template_seed_exports", bool(value), mirror_legacy=True)
 
 
 def _get_template_create_blockout(self):
     """Read template blockout toggle from scene custom properties."""
-    return bool(self.get(constants.CUSTOM_PROPS["template_create_blockout"], False))
+    return bool(metadata_props.get(self, "template_create_blockout", False))
 
 
 def _set_template_create_blockout(self, value):
     """Write template blockout toggle to scene custom properties."""
-    self[constants.CUSTOM_PROPS["template_create_blockout"]] = bool(value)
+    metadata_props.set(self, "template_create_blockout", bool(value), mirror_legacy=True)
 
 
 def _get_show_spacecraft_scaffold(self):
@@ -131,7 +132,7 @@ def _set_show_spacecraft_scaffold(self, value):
 
 def _on_limit_visible_changed(self, _context):
     """Persist the UI checkbox value to scene custom properties."""
-    self[constants.CUSTOM_PROPS["limit_visible"]] = bool(self.space1_limit_visible)
+    metadata_props.set(self, "limit_visible", bool(self.space1_limit_visible), mirror_legacy=True)
 
 
 class SPACE1_PT_export_panel(bpy.types.Panel):
@@ -166,13 +167,21 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         if current_asset_type in constants.TYPED_ASSET_TYPES:
             layout.separator()
             layout.label(text="Asset Metadata:", icon="PROPERTIES")
+            is_spacecraft = current_asset_type == "SPACECRAFT"
 
             row = layout.row()
+            row.enabled = not is_spacecraft
             row.prop(scene, "space1_name", text="Name")
 
             row = layout.row()
+            row.enabled = not is_spacecraft
             row.label(text="Faction:")
-            row.menu("SPACE1_MT_faction", text=constants.FACTIONS.get(metadata.get("faction"), "Select Faction..."))
+            faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
+            row.menu("SPACE1_MT_faction", text=faction_values.get(metadata.get("faction"), "Select Faction..."))
+
+            if is_spacecraft:
+                info_row = layout.row()
+                info_row.label(text="Spacecraft metadata is shown read-only here. Use SceneLink Bulk Export to edit/export.", icon="INFO")
 
         # Type-specific configuration
         if current_asset_type in constants.SPLICING_ASSET_TYPES:
@@ -184,55 +193,23 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row.label(text="Standard:")
             row.menu(
                 "SPACE1_MT_standard",
-                text=constants.CORP_STANDARDS.get(metadata.get("standard"), "None"),
+                text=path_utils.get_standard_values_for_asset_type(current_asset_type).get(metadata.get("standard"), "None"),
             )
             
             # Role selection
             row = layout.row()
             row.label(text="Role:")
-            row.menu("SPACE1_MT_role", text=constants.ROLES.get(metadata.get("role"), "Select Role..."))
+            role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
+            row.menu("SPACE1_MT_role", text=role_values.get(metadata.get("role"), "Select Role..."))
+
+            if current_asset_type == "SPLICING_CONNECTOR":
+                info_row = layout.row()
+                info_row.label(text="Splicing Connector export/scaffold workflows are handled in SceneLink Bulk Export.", icon="INFO")
         elif current_asset_type == "SPACECRAFT":
             layout.separator()
-            layout.label(text="Spacecraft Configuration:", icon="OUTLINER_COLLECTION")
-
+            layout.label(text="Spacecraft Export Routing", icon="INFO")
             row = layout.row()
-            row.label(text="Export Part Kind:")
-            row.menu(
-                "SPACE1_MT_ship_part_kind",
-                text=constants.SPACECRAFT_PART_KINDS.get(metadata.get("ship_part_kind"), "Select Export Part Kind..."),
-            )
-
-            ship_part_kind = metadata.get("ship_part_kind")
-            section_info = operators.discover_ship_sections(scene, ship_part_kind)
-            section_candidates = section_info.get("sections", [])
-            section_source = section_info.get("source")
-
-            if section_candidates:
-                row = layout.row()
-                row.label(text="Suggested Section:")
-                row.menu(
-                    "SPACE1_MT_ship_section",
-                    text=metadata.get("ship_section") or "Select Suggested Section...",
-                )
-
-                row = layout.row()
-                row.prop(scene, "space1_ship_section", text="Manual Override")
-
-                source_label = ""
-                if section_source == "EXP":
-                    source_label = "Suggestions sourced from 90_Export grouped EXP collections (preferred: EXP_<Type>/EXP_<Section>)."
-                elif section_source == "TEMPLATE":
-                    source_label = "Suggestions sourced from top-level deck/module authoring collections."
-                if source_label:
-                    info_row = layout.row()
-                    info_row.label(text=source_label, icon="INFO")
-            else:
-                row = layout.row()
-                row.prop(scene, "space1_ship_section", text="Section")
-
-                if ship_part_kind in {"DECK", "MODULE"}:
-                    info_row = layout.row()
-                    info_row.label(text="No section suggestions found. Enter section manually.", icon="INFO")
+            row.label(text="Use SceneLink Bulk Export for Spacecraft refresh/export actions.", icon="BLANK1")
         
         layout.separator()
         
@@ -257,16 +234,19 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         
         layout.separator()
         
-        # Export Options
-        layout.label(text="Export Options:", icon="SETTINGS")
-        
-        limit_visible = metadata.get("limit_visible", True)
-        row = layout.row()
-        row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
+        if current_asset_type not in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
+            # Export Options
+            layout.label(text="Export Options:", icon="SETTINGS")
 
-        if current_asset_type == "SPACECRAFT":
+            limit_visible = metadata.get("limit_visible", True)
+            row = layout.row()
+            row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
+        else:
             info_row = layout.row()
-            info_row.label(text="SPACECRAFT export set is driven by 90_Export grouped EXP collection membership.", icon="INFO")
+            if current_asset_type == "SPACECRAFT":
+                info_row.label(text="Spacecraft export set is driven by 90_Export collection membership in bulk export.", icon="INFO")
+            else:
+                info_row.label(text="Splicing Connector bulk export creates separate plug/socket files per connector unit.", icon="INFO")
         
         layout.separator()
         
@@ -319,56 +299,21 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         else:
             box.label(text="✓ Path is valid", icon="CHECKMARK")
 
-        if current_asset_type == "SPACECRAFT":
-            layout.separator()
-            header = layout.row(align=True)
-            header.prop(
-                scene,
-                "space1_show_spacecraft_scaffold",
-                text="Scaffold New Shuttle",
-                icon="TRIA_DOWN" if scene.space1_show_spacecraft_scaffold else "TRIA_RIGHT",
-                emboss=False,
-            )
-
-            if scene.space1_show_spacecraft_scaffold:
-                scaffold_box = layout.box()
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_ship_name", text="Ship Name")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_deck_count", text="Deck Count")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_deck_names", text="Deck Names")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_include_splicing_markers", text="Include Splicing Markers")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_seed_exports", text="Seed Export Collections")
-
-                row = scaffold_box.row()
-                row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
-
-                op = scaffold_box.operator(
-                    "space1.create_spacecraft_template",
-                    text="Create Spacecraft Template",
-                    icon="OUTLINER_COLLECTION",
-                )
-                op.ship_name = scene.space1_template_ship_name
-                op.deck_count = scene.space1_template_deck_count
-                op.deck_names_csv = scene.space1_template_deck_names
-                op.include_splicing_markers = scene.space1_template_include_splicing_markers
-                op.seed_exports = scene.space1_template_seed_exports
-                op.create_blockout_example = scene.space1_template_create_blockout
-        
         layout.separator()
         
         # Export Button (prominent)
         row = layout.row(align=True)
         row.scale_y = 1.5
-        row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
+        if current_asset_type in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
+            row.enabled = False
+            row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
+            note_row = layout.row()
+            if current_asset_type == "SPACECRAFT":
+                note_row.label(text="Spacecraft export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
+            else:
+                note_row.label(text="Splicing Connector export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
+        else:
+            row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
 
 
 class SPACE1_MT_asset_type(bpy.types.Menu):
@@ -384,7 +329,7 @@ class SPACE1_MT_asset_type(bpy.types.Menu):
             op = layout.operator(
                 "space1.set_asset_type",
                 text=label,
-                icon="CHECKMARK" if scene.get(constants.CUSTOM_PROPS["asset_type"]) == key else "BLANK1",
+                icon="CHECKMARK" if metadata_props.get(scene, "asset_type") == key else "BLANK1",
             )
             op.asset_type = key
 
@@ -398,11 +343,13 @@ class SPACE1_MT_faction(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = (
-            scene.get(constants.CUSTOM_PROPS["faction"])
-            or scene.get(constants.CUSTOM_PROPS["family"])
+            metadata_props.get(scene, "faction")
+            or metadata_props.get(scene, "family")
         )
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
         
-        for key, label in constants.FACTIONS.items():
+        for key, label in faction_values.items():
             op = layout.operator(
                 "space1.set_faction",
                 text=label,
@@ -423,9 +370,11 @@ class SPACE1_MT_role(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["role"])
-        
-        for key, label in constants.ROLES.items():
+        current = metadata_props.get(scene, "role")
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
+
+        for key, label in role_values.items():
             op = layout.operator(
                 "space1.set_role",
                 text=label,
@@ -442,7 +391,9 @@ class SPACE1_MT_standard(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["standard"])
+        current = metadata_props.get(scene, "standard")
+        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        standard_values = path_utils.get_standard_values_for_asset_type(current_asset_type)
 
         none_op = layout.operator(
             "space1.set_standard",
@@ -451,7 +402,7 @@ class SPACE1_MT_standard(bpy.types.Menu):
         )
         none_op.standard = ""
 
-        for key, label in constants.CORP_STANDARDS.items():
+        for key, label in standard_values.items():
             op = layout.operator(
                 "space1.set_standard",
                 text=label,
@@ -468,9 +419,10 @@ class SPACE1_MT_ship_part_kind(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        current = scene.get(constants.CUSTOM_PROPS["ship_part_kind"])
+        current = metadata_props.get(scene, "ship_part_kind")
+        part_kind_values = path_utils.get_part_kind_values_for_asset_type("SPACECRAFT", include_other=True)
 
-        for key, label in constants.SPACECRAFT_PART_KINDS.items():
+        for key, label in part_kind_values.items():
             op = layout.operator(
                 "space1.set_ship_part_kind",
                 text=label,
@@ -487,8 +439,8 @@ class SPACE1_MT_ship_section(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        part_kind = scene.get(constants.CUSTOM_PROPS["ship_part_kind"])
-        current = scene.get(constants.CUSTOM_PROPS["ship_section"])
+        part_kind = metadata_props.get(scene, "ship_part_kind")
+        current = metadata_props.get(scene, "ship_section")
 
         section_info = operators.discover_ship_sections(scene, part_kind)
         section_candidates = section_info.get("sections", [])
@@ -530,23 +482,23 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["asset_type"]] = self.asset_type
+        metadata_props.set(context.scene, "asset_type", self.asset_type, mirror_legacy=True)
         
         # When switching TO quick-export types, clear name/faction so the fields aren't stale
         if self.asset_type in constants.QUICK_EXPORT_TYPES:
             for key in ("name", "faction", "family", "ship_name"):
-                if constants.CUSTOM_PROPS.get(key) in context.scene:
-                    context.scene[constants.CUSTOM_PROPS[key]] = ""
+                if metadata_props.has(context.scene, key):
+                    metadata_props.set(context.scene, key, "", mirror_legacy=True)
         
         # Clear splicing-specific fields when switching away from splicing types
         if self.asset_type not in constants.SPLICING_ASSET_TYPES:
-            context.scene[constants.CUSTOM_PROPS["standard"]] = ""
-            context.scene[constants.CUSTOM_PROPS["role"]] = ""
+            metadata_props.set(context.scene, "standard", "", mirror_legacy=True)
+            metadata_props.set(context.scene, "role", "", mirror_legacy=True)
         
         # Clear spacecraft-specific fields when switching away from spacecraft
         if self.asset_type != "SPACECRAFT":
-            context.scene[constants.CUSTOM_PROPS["ship_part_kind"]] = ""
-            context.scene[constants.CUSTOM_PROPS["ship_section"]] = ""
+            metadata_props.set(context.scene, "ship_part_kind", "", mirror_legacy=True)
+            metadata_props.set(context.scene, "ship_section", "", mirror_legacy=True)
         # Trigger path update
         self._safe_refresh_path()
         return {"FINISHED"}
@@ -568,8 +520,8 @@ class SPACE1_OT_set_faction(bpy.types.Operator):
 
     def execute(self, context):
         # Write canonical key and mirror to legacy key
-        context.scene[constants.CUSTOM_PROPS["faction"]] = self.faction
-        context.scene[constants.CUSTOM_PROPS["family"]] = self.faction
+        metadata_props.set(context.scene, "faction", self.faction, mirror_legacy=True)
+        metadata_props.set(context.scene, "family", self.faction, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -593,7 +545,7 @@ class SPACE1_OT_set_role(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["role"]] = self.role
+        metadata_props.set(context.scene, "role", self.role, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -613,7 +565,7 @@ class SPACE1_OT_set_standard(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["standard"]] = self.standard
+        metadata_props.set(context.scene, "standard", self.standard, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -633,7 +585,7 @@ class SPACE1_OT_set_ship_part_kind(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["ship_part_kind"]] = self.ship_part_kind
+        metadata_props.set(context.scene, "ship_part_kind", self.ship_part_kind, mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 
@@ -653,7 +605,7 @@ class SPACE1_OT_set_ship_section(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        context.scene[constants.CUSTOM_PROPS["ship_section"]] = (self.ship_section or "").strip()
+        metadata_props.set(context.scene, "ship_section", (self.ship_section or "").strip(), mirror_legacy=True)
         self._safe_refresh_path()
         return {"FINISHED"}
 

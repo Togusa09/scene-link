@@ -16,6 +16,16 @@ import types
 from unittest.mock import MagicMock
 
 bpy_stub = MagicMock()
+
+class _FakeOperator:
+	pass
+
+class _FakeMenu:
+	pass
+
+bpy_stub.types.Operator = _FakeOperator
+bpy_stub.types.Menu = _FakeMenu
+
 sys.modules["bpy"] = bpy_stub
 
 mathutils_stub = types.SimpleNamespace()

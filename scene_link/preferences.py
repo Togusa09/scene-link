@@ -54,48 +54,112 @@ def _write_expand_state(prefs, state: dict) -> None:
     prefs.schema_tree_expand_state = json.dumps(state, separators=(",", ":"), sort_keys=True)
 
 
+def _stringify_schema_value(value) -> str:
+    """Format scalar schema values for the tree UI."""
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if value is None:
+        return "null"
+    return str(value)
+
+
+def _append_schema_tree_value(items, state: dict, node_id: str, parent_id: str, label: str, value, depth: int) -> None:
+    """Append a nested schema value to the tree list."""
+    if isinstance(value, dict):
+        expanded = bool(state.get(node_id, True))
+        item = items.add()
+        item.node_id = node_id
+        item.parent_id = parent_id
+        item.label = label
+        item.value = ""
+        item.node_kind = "SECTION"
+        item.depth = depth
+        item.has_children = bool(value)
+        item.is_expanded = expanded
+
+        if not expanded:
+            return
+
+        for child_key, child_value in value.items():
+            child_label = child_key
+            if isinstance(child_value, dict):
+                descriptor = child_value.get("name") or child_value.get("label")
+                if descriptor and descriptor != child_key:
+                    child_label = f"{child_key} ({descriptor})"
+            _append_schema_tree_value(
+                items,
+                state,
+                f"{node_id}/{child_key}",
+                node_id,
+                child_label,
+                child_value,
+                depth + 1,
+            )
+        return
+
+    if isinstance(value, list):
+        expanded = bool(state.get(node_id, True))
+        item = items.add()
+        item.node_id = node_id
+        item.parent_id = parent_id
+        item.label = label
+        item.value = f"[{len(value)}]"
+        item.node_kind = "SECTION"
+        item.depth = depth
+        item.has_children = bool(value)
+        item.is_expanded = expanded
+
+        if not expanded:
+            return
+
+        for index, entry in enumerate(value):
+            _append_schema_tree_value(
+                items,
+                state,
+                f"{node_id}/{index}",
+                node_id,
+                f"[{index}]",
+                entry,
+                depth + 1,
+            )
+        return
+
+    item = items.add()
+    item.node_id = node_id
+    item.parent_id = parent_id
+    item.label = label
+    item.value = _stringify_schema_value(value)
+    item.node_kind = "VALUE"
+    item.depth = depth
+    item.has_children = False
+    item.is_expanded = False
+
+
 def _refresh_schema_tree(prefs) -> None:
-    """Rebuild the visible schema tree rows from constants.ASSET_SCHEMAS."""
+    """Rebuild the visible schema tree rows from constants.BULK_ASSET_SCHEMAS."""
     state = _safe_expand_state(getattr(prefs, "schema_tree_expand_state", ""))
     items = prefs.schema_tree_items
     items.clear()
 
-    asset_schemas = getattr(constants, "ASSET_SCHEMAS", None)
-    if not isinstance(asset_schemas, dict):
-        # Some installations may not include ASSET_SCHEMAS; keep preferences UI functional.
-        logger.debug("ASSET_SCHEMAS not found in constants; schema tree will be empty.")
+    bulk_asset_schemas = getattr(constants, "BULK_ASSET_SCHEMAS", None)
+    if not isinstance(bulk_asset_schemas, dict) or not bulk_asset_schemas:
+        logger.debug("No BULK_ASSET_SCHEMAS registry found; schema tree will be empty.")
         if prefs.schema_tree_index >= len(items):
             prefs.schema_tree_index = max(0, len(items) - 1)
         return
 
-    for schema_key, schema in asset_schemas.items():
-        node_id = f"schema:{schema_key}"
-        schema_label = schema.get("label", schema_key)
-        field_schema = schema.get("field_schema", {})
-        expanded = bool(state.get(node_id, True))
+    logger.debug(f"Schema tree source: BULK_ASSET_SCHEMAS ({len(bulk_asset_schemas)} top-level sections).")
 
-        root = items.add()
-        root.node_id = node_id
-        root.parent_id = ""
-        root.label = f"{schema_key} ({schema_label})"
-        root.value = ""
-        root.node_kind = "SCHEMA"
-        root.depth = 0
-        root.has_children = bool(field_schema)
-        root.is_expanded = expanded
-
-        if not expanded:
-            continue
-        for field_name, field_type in field_schema.items():
-            child = items.add()
-            child.node_id = f"field:{schema_key}:{field_name}"
-            child.parent_id = node_id
-            child.label = field_name
-            child.value = str(field_type)
-            child.node_kind = "FIELD"
-            child.depth = 1
-            child.has_children = False
-            child.is_expanded = False
+    for section_key, section_value in bulk_asset_schemas.items():
+        _append_schema_tree_value(
+            items,
+            state,
+            f"schema:{section_key}",
+            "",
+            section_key,
+            section_value,
+            0,
+        )
 
     if prefs.schema_tree_index >= len(items):
         prefs.schema_tree_index = max(0, len(items) - 1)
@@ -111,10 +175,10 @@ class SPACE1_SchemaTreeItem(bpy.types.PropertyGroup):
     node_kind: bpy.props.EnumProperty(
         name="Node Kind",
         items=[
-            ("SCHEMA", "Schema", "Top-level asset schema node"),
-            ("FIELD", "Field", "Field schema leaf node"),
+            ("SECTION", "Section", "Nested schema section node"),
+            ("VALUE", "Value", "Scalar schema leaf node"),
         ],
-        default="FIELD",
+        default="VALUE",
     )
     depth: bpy.props.IntProperty(name="Depth", default=0, min=0)
     has_children: bpy.props.BoolProperty(name="Has Children", default=False)
@@ -143,7 +207,7 @@ class SPACE1_OT_toggle_schema_tree_node(bpy.types.Operator):
 
 
 class SPACE1_UL_schema_tree(bpy.types.UIList):
-    """UIList-based approximation of a collapsible tree for asset schemas."""
+    """UIList-based approximation of a collapsible tree for bulk asset schemas."""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         if self.layout_type not in {"DEFAULT", "COMPACT"}:
@@ -266,12 +330,14 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         layout.label(text="Asset Type Configuration", icon="PRESET")
         row = layout.row(align=True)
         row.operator("space1.export_asset_type_config", text="Export Config", icon="EXPORT")
-        row.operator("space1.import_asset_type_config", text="Import Config", icon="IMPORT")
+        import_row = row.row(align=True)
+        import_row.enabled = False
+        import_row.operator("space1.import_asset_type_config", text="Import Config", icon="IMPORT")
 
         _refresh_schema_tree(self)
         tree_box = layout.box()
         tree_box.label(text="Asset Schema Hierarchy", icon="OUTLINER")
-        tree_box.label(text="Expand a schema type to view field_schema entries", icon="INFO")
+        tree_box.label(text="Displaying BULK_ASSET_SCHEMAS metadata definitions and asset types", icon="INFO")
         tree_row = tree_box.row()
         tree_row.template_list(
             "SPACE1_UL_schema_tree",
@@ -294,16 +360,16 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         box.label(text="5. Click 'Export to Unity'")
 
 class SPACE1_OT_export_asset_type_config(bpy.types.Operator):
-    """Export the current Asset Type Configuration to a JSON file"""
+    """Export BULK_ASSET_SCHEMAS to a JSON file."""
     bl_idname = "space1.export_asset_type_config"
     bl_label = "Export Asset Type Config"
     bl_options = {"REGISTER"}
 
     filepath: bpy.props.StringProperty(
         name="File Path",
-        description="Path to write the asset type config JSON file",
+        description="Path to write the BULK_ASSET_SCHEMAS JSON file",
         subtype="FILE_PATH",
-        default="asset_type_config.json",
+        default="bulk_asset_schemas.json",
     )
     filter_glob: bpy.props.StringProperty(default="*.json", options={"HIDDEN"})
 
@@ -313,10 +379,10 @@ class SPACE1_OT_export_asset_type_config(bpy.types.Operator):
 
     def execute(self, context):
         try:
-            cfg = asset_type_config_io.build_scene_link_config(constants)
+            cfg = asset_type_config_io.build_bulk_asset_schema_export(constants)
             asset_type_config_io.export_config(cfg, self.filepath)
-            self.report({"INFO"}, f"Asset type config exported to: {self.filepath}")
-            logger.info(f"Asset type config exported to: {self.filepath}")
+            self.report({"INFO"}, f"BULK_ASSET_SCHEMAS exported to: {self.filepath}")
+            logger.info(f"BULK_ASSET_SCHEMAS exported to: {self.filepath}")
         except OSError as exc:
             self.report({"ERROR"}, f"Export failed: {exc}")
             logger.error(f"Asset type config export failed: {exc}")
@@ -325,7 +391,7 @@ class SPACE1_OT_export_asset_type_config(bpy.types.Operator):
 
 
 class SPACE1_OT_import_asset_type_config(bpy.types.Operator):
-    """Import an Asset Type Configuration from a JSON file"""
+    """Import is currently disabled for asset type configuration."""
     bl_idname = "space1.import_asset_type_config"
     bl_label = "Import Asset Type Config"
     bl_options = {"REGISTER"}
@@ -338,31 +404,12 @@ class SPACE1_OT_import_asset_type_config(bpy.types.Operator):
     filter_glob: bpy.props.StringProperty(default="*.json", options={"HIDDEN"})
 
     def invoke(self, context, event):
-        context.window_manager.fileselect_add(self)
-        return {"RUNNING_MODAL"}
+        self.report({"WARNING"}, "Import is currently disabled.")
+        return {"CANCELLED"}
 
     def execute(self, context):
-        try:
-            config, errors = asset_type_config_io.import_config(self.filepath)
-        except (OSError, ValueError) as exc:
-            self.report({"ERROR"}, f"Import failed: {exc}")
-            logger.error(f"Asset type config import failed: {exc}")
-            return {"CANCELLED"}
-
-        if errors:
-            for err in errors:
-                self.report({"ERROR"}, err)
-                logger.error(f"Asset type config validation error: {err}")
-            return {"CANCELLED"}
-
-        asset_type_config_io.apply_config(config, constants)
-        n_schemas = len(config.get("asset_schemas", {}))
-        prefs = _get_addon_preferences(context)
-        if prefs:
-            _refresh_schema_tree(prefs)
-        self.report({"INFO"}, f"SceneLinkConfig imported: {n_schemas} schemas from {self.filepath}")
-        logger.info(f"SceneLinkConfig imported from: {self.filepath} ({n_schemas} schemas)")
-        return {"FINISHED"}
+        self.report({"WARNING"}, "Import is currently disabled.")
+        return {"CANCELLED"}
 
 
 class SPACE1_OT_detect_unity_project(bpy.types.Operator):
