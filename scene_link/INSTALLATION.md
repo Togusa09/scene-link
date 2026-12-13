@@ -48,7 +48,7 @@ Examples:
 
 #### Step 2: Copy Plugin Folder
 
-1. **From:** `Space1-Project/Tools/Blender Plugins/space1_unity_export/`
+1. **From:** `Tools/Blender/space1_unity_export/` (repository root)
 2. **To:** Your Blender add-ons directory (from Step 1)
 
 **Via Command Line:**
@@ -56,7 +56,7 @@ Examples:
 Windows (PowerShell):
 
 ```powershell
-$SourcePath = "C:\Source\Unity\Space1\Unity-Project\Tools\Blender Plugins\space1_unity_export"
+$SourcePath = "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
 $DestPath = "$env:APPDATA\Blender\4.1\scripts\addons"
 Copy-Item -Path $SourcePath -Destination $DestPath -Recurse -Force
 ```
@@ -64,7 +64,7 @@ Copy-Item -Path $SourcePath -Destination $DestPath -Recurse -Force
 macOS/Linux (Bash):
 
 ```bash
-SOURCE="$HOME/Space1/Unity-Project/Tools/Blender Plugins/space1_unity_export"
+SOURCE="$HOME/Space1/Tools/Blender/space1_unity_export"
 DEST="$HOME/.config/blender/4.1/scripts/addons"
 cp -r "$SOURCE" "$DEST"
 ```
@@ -98,7 +98,7 @@ If you're actively developing the plugin, create a symbolic link instead of copy
 **Windows (PowerShell, Admin Required):**
 
 ```powershell
-$SourcePath = "C:\Source\Unity\Space1\Unity-Project\Tools\Blender Plugins\space1_unity_export"
+$SourcePath = "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
 $LinkPath = "$env:APPDATA\Blender\4.1\scripts\addons\space1_unity_export"
 
 # Remove existing folder if present
@@ -113,7 +113,7 @@ New-Item -ItemType SymbolicLink -Path $LinkPath -Target $SourcePath
 **macOS/Linux (Bash):**
 
 ```bash
-SOURCE="$HOME/Space1/Unity-Project/Tools/Blender Plugins/space1_unity_export"
+SOURCE="$HOME/Space1/Tools/Blender/space1_unity_export"
 DEST="$HOME/.config/blender/4.1/scripts/addons/space1_unity_export"
 
 rm -rf "$DEST"
@@ -194,14 +194,14 @@ Test the path generation logic:
 Windows (PowerShell):
 
 ```powershell
-cd "C:\Source\Unity\Space1\Unity-Project\Tools\Blender Plugins\space1_unity_export"
+cd "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
 pytest tests/test_path_generation.py -v
 ```
 
 macOS/Linux (Bash):
 
 ```bash
-cd ~/Space1/Unity-Project/Tools/Blender\ Plugins/space1_unity_export
+cd ~/Space1/Tools/Blender/space1_unity_export
 pytest tests/test_path_generation.py -v
 ```
 

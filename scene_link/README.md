@@ -404,7 +404,7 @@ For integration tests (requires Blender):
 Use the PowerShell build script to run tests and create a Blender-installable `.zip` package.
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File "Tools/Blender Plugins/space1_unity_export/build.ps1"
+pwsh -ExecutionPolicy Bypass -File "Tools/Blender/space1_unity_export/build.ps1"
 ```
 
 Outputs:
@@ -425,7 +425,7 @@ Install package in Blender:
 Issues and improvements:
 
 - Check existing issues in the Space1 GitHub repository
-- Follow the Space1 [STYLEGUIDE.md](../STYLEGUIDE.md) for code style
+- Follow the Space1 [STYLEGUIDE.md](../../../STYLEGUIDE.md) for code style
 - Test changes with pytest before submitting
 
 ## License & Support
@@ -434,8 +434,8 @@ Part of Space1 project. See main repository for license.
 
 Questions? Check:
 
-- [`blender-export-standard.md`](../../../../Documentation/Technical/blender-export-standard.md) — Export best practices
-- [`splicing-path-standard.md`](../../../../Documentation/Technical/Docs/splicing-path-standard.md) — Splicing asset structure
+- [`blender-export-standard.md`](../../../Documentation/Technical/blender-export-standard.md) — Export best practices
+- [`splicing-path-standard.md`](../../../Documentation/Technical/splicing-path-standard.md) — Splicing asset structure
 - Issue tracker in main repo
 
 ---
