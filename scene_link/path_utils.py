@@ -5,7 +5,7 @@ Handles auto-detection of Unity project, path generation, and validation.
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional, Tuple
 from . import constants
 
@@ -236,7 +236,8 @@ def get_filename_from_blend(blender_path: str) -> str:
     Returns:
         Filename without extension (e.g., "Battery" from "Battery.blend")
     """
-    filename = Path(blender_path).stem
+    # Normalise separators so Windows-style paths parse the same on every OS.
+    filename = PurePosixPath(blender_path.replace("\\", "/")).stem
     return filename
 
 
