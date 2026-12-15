@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Condition on an unknown value" },
+  "metadata": {
+    "definitions": {
+      "faction": { "label": "Faction", "values": { "CORP": "Corp" } },
+      "standard": { "label": "Standard", "values": { "SECURLINK": "SecureLink" } }
+    }
+  },
+  "assetTypes": {
+    "CONNECTOR": {
+      "label": "Connector",
+      "pathTemplate": "Assets/Connectors/{faction}",
+      "pathTemplateOverrides": [
+        { "when": { "faction": "CROP" }, "pathTemplate": "Assets/Connectors/{faction}/{standard}" }
+      ]
+    }
+  }
+}

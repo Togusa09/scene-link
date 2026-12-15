@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Misplaced key" },
+  "assetTypes": {
+    "GENERAL": {
+      "label": "General Model",
+      "pathTemplate": "Assets/Models",
+      "collectionPath": "90_Export/EXP_General"
+    }
+  }
+}

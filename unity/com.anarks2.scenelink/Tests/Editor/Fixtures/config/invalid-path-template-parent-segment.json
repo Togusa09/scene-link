@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Escapes the engine root" },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/../../Outside" }
+  }
+}

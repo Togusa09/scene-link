@@ -51,6 +51,22 @@ function Get-PythonExe {
     throw "Could not locate a Python executable. Ensure 'python' is on PATH or create a .venv in the repository root."
 }
 
+function Sync-UnityPackage {
+    # Copies tests/fixtures/config into the Unity package and writes missing .meta files.
+    Write-Host "Syncing Unity package fixtures..." -ForegroundColor Yellow
+    $pythonExe = Get-PythonExe
+    Push-Location $scriptDir
+    try {
+        & $pythonExe -m tests.unity_package
+        if ($LASTEXITCODE -ne 0) {
+            throw "Syncing the Unity package fixtures failed."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
 function Run-Tests {
     Write-Host "Running unit tests..." -ForegroundColor Yellow
 
@@ -175,6 +191,8 @@ try {
             Write-Host "No dev-requirements.txt found; skipping bootstrap install." -ForegroundColor DarkYellow
         }
     }
+
+    Sync-UnityPackage
 
     if (-not $SkipTests) {
         Run-Tests

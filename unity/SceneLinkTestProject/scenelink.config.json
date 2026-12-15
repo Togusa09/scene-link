@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "SceneLink Test Project", "engine": "unity", "engineRoot": "." },
+  "assetTypes": {
+    "GENERAL": {
+      "label": "General Model",
+      "pathTemplate": "Assets/Models"
+    }
+  }
+}

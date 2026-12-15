@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Requires an unknown field" },
+  "assetTypes": {
+    "GENERAL": {
+      "label": "General Model",
+      "requiredMetadata": ["colour"],
+      "pathTemplate": "Assets/Models"
+    }
+  }
+}

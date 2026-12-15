@@ -1,5 +1,6 @@
 # Runs the unit tests and packages the scene_link Blender add-on as a
-# downloadable zip artifact (equivalent to the local build.ps1 script).
+# downloadable zip artifact (equivalent to the local build.ps1 script), and
+# runs the Unity package's EditMode tests in unity/SceneLinkTestProject.
 
 name: Build
 
@@ -81,3 +82,49 @@ jobs:
             ${{ env.zip_name }}-sha256.txt
           retention-days: 30
           if-no-files-found: error
+
+  unity-tests:
+    name: Unity package EditMode tests
+    runs-on: ubuntu-latest
+
+    steps:
+      # Unity needs a license. Forks and repositories without the secrets skip
+      # this job's steps rather than fail. See unity/com.anarks2.scenelink/README.md.
+      - name: Check for a Unity license
+        id: license
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The UNITY_LICENSE secret is not set; skipping the Unity tests."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.license.outputs.available == 'true'
+        uses: actions/checkout@v7
+
+      # Library/ is not cached on purpose: SettingsLoadSpikeTests checks the
+      # first import of a clean Library/, and the project imports in seconds.
+      - name: Run EditMode tests
+        if: steps.license.outputs.available == 'true'
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity/SceneLinkTestProject
+          testMode: editmode
+          artifactsPath: unity-test-results
+
+      - name: Upload test results
+        if: always() && steps.license.outputs.available == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unity-test-results
+          path: unity-test-results
+          retention-days: 30
+          if-no-files-found: warn
