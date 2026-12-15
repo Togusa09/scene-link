@@ -1,5 +1,5 @@
 """
-Common constants and utility functions for space1_unity_export.
+Common constants and utility functions for SceneLink.
 """
 
 # Example: Move these from operators.py

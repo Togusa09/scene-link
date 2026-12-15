@@ -1,12 +1,20 @@
 # SceneLink Publisher Blender Plugin
 
-Formerly Space1 Unity Export.
-
-Maintainer: Anarks2.
+Formerly *Space1 Unity Export*, extracted from the [Space1](https://github.com/Togusa09/SpaceGameN) project with its history.
 
 A Blender-driven publishing tool for complex scene assets, with automatic path generation, prefab-link marker workflows, and persistent metadata storage.
 
-Dev & Test notes: See `TESTING.md` for commands to run unit tests and the `build.ps1` script for CI-style test+package flows.
+> **Status:** SceneLink currently targets Unity and still ships Space1's asset schemas (spacecraft, splicing connectors). The goal is a generic tool that projects and engines can configure. See [Roadmap](#roadmap).
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `scene_link/` | The Blender add-on package (the only folder shipped in the release zip) |
+| `tests/` | Headless pytest suite, no Blender needed |
+| `docs/` | [Installation](docs/INSTALLATION.md), [Quick start](docs/QUICK_START.md), [Testing](docs/TESTING.md), [Bulk asset schemas](docs/BULK_ASSET_SCHEMAS.md), [Project summary](docs/PROJECT_SUMMARY.md) |
+| `build.ps1` | Runs tests and packages `dist/scene_link-vX.Y.Z-blender5.zip` |
+| `dev_setup.ps1` | Creates `.venv` with the dev requirements |
 
 ## Features
 
@@ -66,16 +74,16 @@ Choose the location for your Blender version:
 
 ### Step 2: Copy the Plugin
 
-Copy the `space1_unity_export` folder to your add-ons directory:
+Copy the `scene_link` folder to your add-ons directory:
 
 ```bash
-cp -r Tools/Blender\ Plugins/space1_unity_export ~/.config/blender/4.x/scripts/addons/
+cp -r scene_link ~/.config/blender/4.x/scripts/addons/
 ```
 
 Or manually copy:
 
 1. Navigate to your add-ons directory in file manager
-2. Paste the `space1_unity_export` folder there
+2. Paste the `scene_link` folder there
 
 ### Step 3: Enable in Blender
 
@@ -350,7 +358,7 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 
 **`operators.py`**
 
-- `SPACE1_OT_export_to_unity` — Main export operator
+- `SCENELINK_OT_export_to_unity` — Main export operator
 - `persist_metadata(scene, ...)` — Save metadata to .blend
 - `load_metadata(scene)` → Retrieve metadata from .blend
 
@@ -358,7 +366,7 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 
 ```python
 import bpy
-from space1_unity_export import operators, constants, path_utils
+from scene_link import operators, constants, path_utils
 
 scene = bpy.context.scene
 
@@ -380,7 +388,7 @@ path, valid = path_utils.generate_export_path(
 
 if valid:
     scene[constants.CUSTOM_PROPS["export_path"]] = path
-    bpy.ops.space1.export_to_unity()
+    bpy.ops.scenelink.export_to_unity()
 ```
 
 ## Testing
@@ -388,7 +396,7 @@ if valid:
 Run unit tests:
 
 ```bash
-pytest Tools/Blender\ Plugins/space1_unity_export/tests/ -v
+pytest tests/ -v
 ```
 
 This tests path generation and validation logic (non-Blender dependent).
@@ -404,13 +412,13 @@ For integration tests (requires Blender):
 Use the PowerShell build script to run tests and create a Blender-installable `.zip` package.
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File "Tools/Blender/space1_unity_export/build.ps1"
+pwsh -ExecutionPolicy Bypass -File "build.ps1"
 ```
 
 Outputs:
 
-- `dist/space1_unity_export-v2.1.0-blender5.zip` (import this in Blender)
-- `dist/space1_unity_export-v2.1.0-blender5-sha256.txt` (checksum)
+- `dist/scene_link-vX.Y.Z-blender5.zip` (import this in Blender)
+- `dist/scene_link-vX.Y.Z-blender5.zip-sha256.txt` (checksum)
 
 Install package in Blender:
 
@@ -424,19 +432,27 @@ Install package in Blender:
 
 Issues and improvements:
 
-- Check existing issues in the Space1 GitHub repository
-- Follow the Space1 [STYLEGUIDE.md](../../../STYLEGUIDE.md) for code style
-- Test changes with pytest before submitting
+- Use the [issue tracker](https://github.com/Togusa09/scene-link/issues)
+- Run `pytest tests -q` (or `build.ps1`) before submitting
+- See [AGENTS.md](AGENTS.md) for layout and conventions
 
-## License & Support
+## Roadmap
 
-Part of Space1 project. See main repository for license.
+- Configurable metadata key prefix (stored keys still use the legacy `space1_` prefix), with migration for existing .blend files
+- Engine-agnostic export targets (Unity project detection is built in today)
+- Project "profiles" for asset schemas, so Space1's spacecraft/connector templates become one configuration among many
 
-Questions? Check:
+## Migrating from `space1_unity_export`
 
-- [`blender-export-standard.md`](../../../Documentation/Technical/blender-export-standard.md) — Export best practices
-- [`splicing-path-standard.md`](../../../Documentation/Technical/splicing-path-standard.md) — Splicing asset structure
-- Issue tracker in main repo
+- Disable and remove the old `space1_unity_export` add-on in Blender, then install `scene_link`.
+- Add-on preferences (such as the Unity project path) are stored per add-on module, so set them again once.
+- Operator IDs changed from `space1.*` to `scenelink.*`. Update any scripts or keymaps that call `bpy.ops.space1.*`.
+- The `SPACE1_UNITY_PROJECT_PATH` environment variable is now `SCENELINK_UNITY_PROJECT_PATH`; the old name is still read.
+- Metadata saved in .blend files is unchanged, so existing files keep working.
+
+## License
+
+License to be decided.
 
 ---
 

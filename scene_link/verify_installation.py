@@ -90,7 +90,7 @@ def check_imports():
     
     for module_name, description in modules_to_check:
         try:
-            __import__(f"space1_unity_export.{module_name}")
+            __import__(f"scene_link.{module_name}")
             print(f"  ✓ {module_name:20} - {description}")
         except ImportError as e:
             print(f"  ✗ {module_name:20} - FAILED: {e}")
@@ -109,7 +109,7 @@ def check_path_utils():
     print("="*60)
     
     try:
-        from space1_unity_export import path_utils, constants
+        from scene_link import path_utils, constants
         
         # Test 1: General model path
         path, valid = path_utils.generate_export_path(
@@ -154,7 +154,7 @@ def check_validation():
     print("="*60)
     
     try:
-        from space1_unity_export import validation
+        from scene_link import validation
         
         # Test 1: Valid metadata
         result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="Example_Plug")
@@ -192,7 +192,7 @@ def check_constants():
     print("="*60)
     
     try:
-        from space1_unity_export import constants
+        from scene_link import constants
         
         # Check ASSET_TYPES
         assert "PLUG" in constants.ASSET_TYPES

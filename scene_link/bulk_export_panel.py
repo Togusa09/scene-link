@@ -245,7 +245,7 @@ _BULK_PART_KIND_ITEMS = [
 ]
 
 # Data model for a single exportable item
-class SPACE1_BulkExportItem(PropertyGroup):
+class SCENELINK_BulkExportItem(PropertyGroup):
     include: BoolProperty(name="Include", default=True)
     name: StringProperty(name="Name")
     # Shared part kind for both spacecraft and connector export items.
@@ -260,8 +260,8 @@ class SPACE1_BulkExportItem(PropertyGroup):
     # Add more per-item settings as needed
 
 # Operator to edit per-item settings (placeholder)
-class SPACE1_OT_edit_bulk_export_item(Operator):
-    bl_idname = "space1.edit_bulk_export_item"
+class SCENELINK_OT_edit_bulk_export_item(Operator):
+    bl_idname = "scenelink.edit_bulk_export_item"
     bl_label = "Edit Export Settings"
     index: bpy.props.IntProperty()
 
@@ -340,9 +340,9 @@ class SPACE1_OT_edit_bulk_export_item(Operator):
         return {'FINISHED'}
 
 # Main panel for bulk export
-class SPACE1_PT_bulk_export_panel(Panel):
+class SCENELINK_PT_bulk_export_panel(Panel):
     bl_label = "SceneLink Bulk Export"
-    bl_idname = "SPACE1_PT_bulk_export_panel"
+    bl_idname = "SCENELINK_PT_bulk_export_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "SceneLink"
@@ -361,7 +361,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
         # Asset type selector is shared with the single export panel metadata.
         row = layout.row()
         row.label(text="Asset Type")
-        row.menu("SPACE1_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
+        row.menu("SCENELINK_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
 
         if not is_supported_bulk_type:
             info = layout.box()
@@ -378,7 +378,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
             row.label(text="Faction")
             faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
             row.menu(
-                "SPACE1_MT_faction",
+                "SCENELINK_MT_faction",
                 text=faction_values.get(_resolve_scene_faction(scene), "Select Faction..."),
             )
 
@@ -387,7 +387,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
                 row = layout.row(align=True)
                 row.label(text="Role")
                 row.menu(
-                    "SPACE1_MT_role",
+                    "SCENELINK_MT_role",
                     text=role_values.get(_resolve_scene_role(scene), "Select Role..."),
                 )
         except Exception:
@@ -405,7 +405,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
             diag_row.label(text=f"Unity Root: {unity_root}")
         else:
             diag_row.label(text="Unity Root: (not configured)")
-        diag_row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
+        diag_row.operator("scenelink.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
         scaffold = layout.box()
         scaffold_header = scaffold.row(align=True)
@@ -439,7 +439,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
                 row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
 
                 op = scaffold.operator(
-                    "space1.create_spacecraft_template",
+                    "scenelink.create_spacecraft_template",
                     text="Create Spacecraft Template",
                     icon="OUTLINER_COLLECTION",
                 )
@@ -458,7 +458,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
                 scaffold.label(text="Each connector scaffold exports one plug FBX and one socket FBX.", icon="BLANK1")
 
                 op = scaffold.operator(
-                    "space1.create_connector_template",
+                    "scenelink.create_connector_template",
                     text="Create Connector Template",
                     icon="OUTLINER_COLLECTION",
                 )
@@ -469,7 +469,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         row = layout.row()
         row.enabled = is_supported_bulk_type
-        row.operator("space1.refresh_bulk_export_list", text="Refresh List", icon="FILE_REFRESH")
+        row.operator("scenelink.refresh_bulk_export_list", text="Refresh List", icon="FILE_REFRESH")
 
         box = layout.box()
         box.enabled = is_supported_bulk_type
@@ -483,7 +483,7 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         row = box.row()
         row.template_list(
-            "SPACE1_UL_bulk_export_items",
+            "SCENELINK_UL_bulk_export_items",
             "bulk_export_items",
             scene.space1_bulk_export,
             "items",
@@ -499,11 +499,11 @@ class SPACE1_PT_bulk_export_panel(Panel):
 
         action_row = layout.row(align=True)
         action_row.enabled = is_supported_bulk_type
-        action_row.operator("space1.perform_bulk_export", text="Export All Included", icon="EXPORT")
+        action_row.operator("scenelink.perform_bulk_export", text="Export All Included", icon="EXPORT")
 
 # Property group to hold the collection of export items
-class SPACE1_BulkExportCollection(PropertyGroup):
-    items: CollectionProperty(type=SPACE1_BulkExportItem)
+class SCENELINK_BulkExportCollection(PropertyGroup):
+    items: CollectionProperty(type=SCENELINK_BulkExportItem)
     index: IntProperty(name="index", default=0)
     filter_by_visible: BoolProperty(
         name="Filter Export Set by Visible",
@@ -512,12 +512,12 @@ class SPACE1_BulkExportCollection(PropertyGroup):
     )
 
 
-class SPACE1_UL_bulk_export_items(UIList):
+class SCENELINK_UL_bulk_export_items(UIList):
     """UIList for aligned display of bulk export items"""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        # data is the collection owner (SPACE1_BulkExportCollection)
-        # item is SPACE1_BulkExportItem
+        # data is the collection owner (SCENELINK_BulkExportCollection)
+        # item is SCENELINK_BulkExportItem
         if self.layout_type in {'DEFAULT', 'COMPACT'}:
             # Use split to allocate column widths reliably: include | name | part kind | path | settings
             split = layout.split(factor=0.06)
@@ -592,15 +592,15 @@ class SPACE1_UL_bulk_export_items(UIList):
             col_path.label(text=display_path)
 
             col_ops = split4.column(align=True)
-            op = col_ops.operator("space1.edit_bulk_export_item", text="Edit")
+            op = col_ops.operator("scenelink.edit_bulk_export_item", text="Edit")
             op.index = index
         elif self.layout_type in {'GRID'}:
             layout.alignment = 'CENTER'
             layout.label(text=item.name)
 
 # Operator to refresh the exportable items list (placeholder logic)
-class SPACE1_OT_refresh_bulk_export_list(Operator):
-    bl_idname = "space1.refresh_bulk_export_list"
+class SCENELINK_OT_refresh_bulk_export_list(Operator):
+    bl_idname = "scenelink.refresh_bulk_export_list"
     bl_label = "Refresh Bulk Export List"
     def execute(self, context):
         import bpy
@@ -815,8 +815,8 @@ class SPACE1_OT_refresh_bulk_export_list(Operator):
         return {'FINISHED'}
 
 # Operator to perform the bulk export (placeholder logic)
-class SPACE1_OT_perform_bulk_export(Operator):
-    bl_idname = "space1.perform_bulk_export"
+class SCENELINK_OT_perform_bulk_export(Operator):
+    bl_idname = "scenelink.perform_bulk_export"
     bl_label = "Perform Bulk Export"
     def execute(self, context):
         import bpy
@@ -1061,7 +1061,7 @@ class SPACE1_OT_perform_bulk_export(Operator):
 
             # Call the single-item export operator
             try:
-                result = bpy.ops.space1.export_to_unity(filepath=export_path, use_visible=bulk_export.filter_by_visible)
+                result = bpy.ops.scenelink.export_to_unity(filepath=export_path, use_visible=bulk_export.filter_by_visible)
                 if 'FINISHED' in result:
                     exported += 1
                 else:
@@ -1090,14 +1090,14 @@ class SPACE1_OT_perform_bulk_export(Operator):
         return {'FINISHED'}
 
 def register():
-    bpy.utils.register_class(SPACE1_BulkExportItem)
-    bpy.utils.register_class(SPACE1_BulkExportCollection)
-    bpy.utils.register_class(SPACE1_UL_bulk_export_items)
-    bpy.utils.register_class(SPACE1_OT_edit_bulk_export_item)
-    bpy.utils.register_class(SPACE1_OT_refresh_bulk_export_list)
-    bpy.utils.register_class(SPACE1_OT_perform_bulk_export)
-    bpy.utils.register_class(SPACE1_PT_bulk_export_panel)
-    bpy.types.Scene.space1_bulk_export = PointerProperty(type=SPACE1_BulkExportCollection)
+    bpy.utils.register_class(SCENELINK_BulkExportItem)
+    bpy.utils.register_class(SCENELINK_BulkExportCollection)
+    bpy.utils.register_class(SCENELINK_UL_bulk_export_items)
+    bpy.utils.register_class(SCENELINK_OT_edit_bulk_export_item)
+    bpy.utils.register_class(SCENELINK_OT_refresh_bulk_export_list)
+    bpy.utils.register_class(SCENELINK_OT_perform_bulk_export)
+    bpy.utils.register_class(SCENELINK_PT_bulk_export_panel)
+    bpy.types.Scene.space1_bulk_export = PointerProperty(type=SCENELINK_BulkExportCollection)
     bpy.types.Scene.scenelink_connector_template_pin_count = IntProperty(
         name="Pins Per Side",
         description="Number of Pin marker empties to seed in both EXP_Plug and EXP_Socket",
@@ -1114,13 +1114,13 @@ def register():
     )
 
 def unregister():
-    bpy.utils.unregister_class(SPACE1_BulkExportItem)
-    bpy.utils.unregister_class(SPACE1_BulkExportCollection)
-    bpy.utils.unregister_class(SPACE1_UL_bulk_export_items)
-    bpy.utils.unregister_class(SPACE1_OT_edit_bulk_export_item)
-    bpy.utils.unregister_class(SPACE1_OT_refresh_bulk_export_list)
-    bpy.utils.unregister_class(SPACE1_OT_perform_bulk_export)
-    bpy.utils.unregister_class(SPACE1_PT_bulk_export_panel)
+    bpy.utils.unregister_class(SCENELINK_BulkExportItem)
+    bpy.utils.unregister_class(SCENELINK_BulkExportCollection)
+    bpy.utils.unregister_class(SCENELINK_UL_bulk_export_items)
+    bpy.utils.unregister_class(SCENELINK_OT_edit_bulk_export_item)
+    bpy.utils.unregister_class(SCENELINK_OT_refresh_bulk_export_list)
+    bpy.utils.unregister_class(SCENELINK_OT_perform_bulk_export)
+    bpy.utils.unregister_class(SCENELINK_PT_bulk_export_panel)
     if hasattr(bpy.types.Scene, "scenelink_connector_template_pin_count"):
         del bpy.types.Scene.scenelink_connector_template_pin_count
     if hasattr(bpy.types.Scene, "scenelink_show_bulk_scaffolding"):

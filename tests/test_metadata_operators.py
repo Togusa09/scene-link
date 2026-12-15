@@ -47,7 +47,7 @@ class TestMetadataOperators(unittest.TestCase):
         mock_self.include_children = True
         mock_self.append_name_token = False
         
-        operators.SPACE1_OT_apply_metadata.execute(mock_self, MagicMock())
+        operators.SCENELINK_OT_apply_metadata.execute(mock_self, MagicMock())
         
         obj.__setitem__.assert_called_once_with("scenelink_collision_domain", "INTERNAL")
 
@@ -62,7 +62,7 @@ class TestMetadataOperators(unittest.TestCase):
         mock_self.include_children = True
         mock_self.append_name_token = True
         
-        operators.SPACE1_OT_apply_metadata.execute(mock_self, MagicMock())
+        operators.SCENELINK_OT_apply_metadata.execute(mock_self, MagicMock())
         
         self.assertEqual(obj.name, "TestObj_INTERNAL")
 
@@ -77,7 +77,7 @@ class TestMetadataOperators(unittest.TestCase):
         mock_self.include_children = True
         mock_self.strip_name_tokens = False
         
-        operators.SPACE1_OT_clear_metadata.execute(mock_self, MagicMock())
+        operators.SCENELINK_OT_clear_metadata.execute(mock_self, MagicMock())
         
         obj.__delitem__.assert_called_once_with("scenelink_collision_domain")
 
@@ -92,7 +92,7 @@ class TestMetadataOperators(unittest.TestCase):
         mock_self.include_children = True
         mock_self.strip_name_tokens = True
         
-        operators.SPACE1_OT_clear_metadata.execute(mock_self, MagicMock())
+        operators.SCENELINK_OT_clear_metadata.execute(mock_self, MagicMock())
         
         self.assertEqual(obj.name, "TestObj")
 
@@ -107,7 +107,7 @@ class TestMetadataOperators(unittest.TestCase):
         mock_self.include_children = True
         mock_self.strip_name_tokens = True
         
-        operators.SPACE1_OT_clear_metadata.execute(mock_self, MagicMock())
+        operators.SCENELINK_OT_clear_metadata.execute(mock_self, MagicMock())
         
         # Should call del for properties in schema
         # We need to verify that it was called with the correct prop_key

@@ -135,10 +135,10 @@ def _on_limit_visible_changed(self, _context):
     metadata_props.set(self, "limit_visible", bool(self.space1_limit_visible), mirror_legacy=True)
 
 
-class SPACE1_PT_export_panel(bpy.types.Panel):
+class SCENELINK_PT_export_panel(bpy.types.Panel):
     """Main export panel for SceneLink Publisher"""
     bl_label = "SceneLink Publisher"
-    bl_idname = "SPACE1_PT_export_panel"
+    bl_idname = "SCENELINK_PT_export_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "SceneLink"
@@ -161,7 +161,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
 
         # Manual asset type menu (since enum props are complex in dynamic panels)
         row = layout.row()
-        row.menu("SPACE1_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
+        row.menu("SCENELINK_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
         
         # Shared metadata for all typed exports (spacecraft + splicing)
         if current_asset_type in constants.TYPED_ASSET_TYPES:
@@ -177,7 +177,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row.enabled = not is_spacecraft
             row.label(text="Faction:")
             faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
-            row.menu("SPACE1_MT_faction", text=faction_values.get(metadata.get("faction"), "Select Faction..."))
+            row.menu("SCENELINK_MT_faction", text=faction_values.get(metadata.get("faction"), "Select Faction..."))
 
             if is_spacecraft:
                 info_row = layout.row()
@@ -192,7 +192,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row = layout.row()
             row.label(text="Standard:")
             row.menu(
-                "SPACE1_MT_standard",
+                "SCENELINK_MT_standard",
                 text=path_utils.get_standard_values_for_asset_type(current_asset_type).get(metadata.get("standard"), "None"),
             )
             
@@ -200,7 +200,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
             row = layout.row()
             row.label(text="Role:")
             role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
-            row.menu("SPACE1_MT_role", text=role_values.get(metadata.get("role"), "Select Role..."))
+            row.menu("SCENELINK_MT_role", text=role_values.get(metadata.get("role"), "Select Role..."))
 
             if current_asset_type == "SPLICING_CONNECTOR":
                 info_row = layout.row()
@@ -223,9 +223,9 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
 
         # Path refresh actions
         row = layout.row(align=True)
-        preserve_op = row.operator("space1.update_export_path", text="Refresh Path", icon="FILE_REFRESH")
+        preserve_op = row.operator("scenelink.update_export_path", text="Refresh Path", icon="FILE_REFRESH")
         preserve_op.refresh_filename = False
-        regenerate_op = row.operator("space1.update_export_path", text="Refresh Path + Name", icon="FILE_TEXT")
+        regenerate_op = row.operator("scenelink.update_export_path", text="Refresh Path + Name", icon="FILE_TEXT")
         regenerate_op.refresh_filename = True
 
         row = layout.row()
@@ -291,7 +291,7 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
                     metadata.get("ship_section"),
                 )
                 op = box.operator(
-                    "space1.copy_expected_filename",
+                    "scenelink.copy_expected_filename",
                     text="Copy Expected Name",
                     icon="COPYDOWN",
                 )
@@ -306,20 +306,20 @@ class SPACE1_PT_export_panel(bpy.types.Panel):
         row.scale_y = 1.5
         if current_asset_type in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
             row.enabled = False
-            row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
+            row.operator("scenelink.export_to_unity", text="Export to Unity", icon="EXPORT")
             note_row = layout.row()
             if current_asset_type == "SPACECRAFT":
                 note_row.label(text="Spacecraft export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
             else:
                 note_row.label(text="Splicing Connector export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
         else:
-            row.operator("space1.export_to_unity", text="Export to Unity", icon="EXPORT")
+            row.operator("scenelink.export_to_unity", text="Export to Unity", icon="EXPORT")
 
 
-class SPACE1_MT_asset_type(bpy.types.Menu):
+class SCENELINK_MT_asset_type(bpy.types.Menu):
     """Menu for asset type selection"""
     bl_label = "Asset Type"
-    bl_idname = "SPACE1_MT_asset_type"
+    bl_idname = "SCENELINK_MT_asset_type"
 
     def draw(self, context):
         layout = self.layout
@@ -327,17 +327,17 @@ class SPACE1_MT_asset_type(bpy.types.Menu):
         
         for key, label in constants.ASSET_TYPES.items():
             op = layout.operator(
-                "space1.set_asset_type",
+                "scenelink.set_asset_type",
                 text=label,
                 icon="CHECKMARK" if metadata_props.get(scene, "asset_type") == key else "BLANK1",
             )
             op.asset_type = key
 
 
-class SPACE1_MT_faction(bpy.types.Menu):
+class SCENELINK_MT_faction(bpy.types.Menu):
     """Menu for faction selection"""
     bl_label = "Faction"
-    bl_idname = "SPACE1_MT_faction"
+    bl_idname = "SCENELINK_MT_faction"
 
     def draw(self, context):
         layout = self.layout
@@ -351,7 +351,7 @@ class SPACE1_MT_faction(bpy.types.Menu):
         
         for key, label in faction_values.items():
             op = layout.operator(
-                "space1.set_faction",
+                "scenelink.set_faction",
                 text=label,
                 icon="CHECKMARK" if current == key else "BLANK1",
             )
@@ -359,13 +359,13 @@ class SPACE1_MT_faction(bpy.types.Menu):
 
 
 # Legacy alias kept so any persisted bl_idname references resolve
-SPACE1_MT_family = SPACE1_MT_faction
+SCENELINK_MT_family = SCENELINK_MT_faction
 
 
-class SPACE1_MT_role(bpy.types.Menu):
+class SCENELINK_MT_role(bpy.types.Menu):
     """Menu for splicing role selection"""
     bl_label = "Role"
-    bl_idname = "SPACE1_MT_role"
+    bl_idname = "SCENELINK_MT_role"
 
     def draw(self, context):
         layout = self.layout
@@ -376,17 +376,17 @@ class SPACE1_MT_role(bpy.types.Menu):
 
         for key, label in role_values.items():
             op = layout.operator(
-                "space1.set_role",
+                "scenelink.set_role",
                 text=label,
                 icon="CHECKMARK" if current == key else "BLANK1",
             )
             op.role = key
 
 
-class SPACE1_MT_standard(bpy.types.Menu):
+class SCENELINK_MT_standard(bpy.types.Menu):
     """Menu for Corp standard selection"""
     bl_label = "Standard"
-    bl_idname = "SPACE1_MT_standard"
+    bl_idname = "SCENELINK_MT_standard"
 
     def draw(self, context):
         layout = self.layout
@@ -396,7 +396,7 @@ class SPACE1_MT_standard(bpy.types.Menu):
         standard_values = path_utils.get_standard_values_for_asset_type(current_asset_type)
 
         none_op = layout.operator(
-            "space1.set_standard",
+            "scenelink.set_standard",
             text="None",
             icon="CHECKMARK" if not current else "BLANK1",
         )
@@ -404,17 +404,17 @@ class SPACE1_MT_standard(bpy.types.Menu):
 
         for key, label in standard_values.items():
             op = layout.operator(
-                "space1.set_standard",
+                "scenelink.set_standard",
                 text=label,
                 icon="CHECKMARK" if current == key else "BLANK1",
             )
             op.standard = key
 
 
-class SPACE1_MT_ship_part_kind(bpy.types.Menu):
+class SCENELINK_MT_ship_part_kind(bpy.types.Menu):
     """Menu for spacecraft part kind selection"""
     bl_label = "Export Part Kind Filter"
-    bl_idname = "SPACE1_MT_ship_part_kind"
+    bl_idname = "SCENELINK_MT_ship_part_kind"
 
     def draw(self, context):
         layout = self.layout
@@ -424,17 +424,17 @@ class SPACE1_MT_ship_part_kind(bpy.types.Menu):
 
         for key, label in part_kind_values.items():
             op = layout.operator(
-                "space1.set_ship_part_kind",
+                "scenelink.set_ship_part_kind",
                 text=label,
                 icon="CHECKMARK" if current == key else "BLANK1",
             )
             op.ship_part_kind = key
 
 
-class SPACE1_MT_ship_section(bpy.types.Menu):
+class SCENELINK_MT_ship_section(bpy.types.Menu):
     """Menu for spacecraft section suggestions"""
     bl_label = "Ship Section"
-    bl_idname = "SPACE1_MT_ship_section"
+    bl_idname = "SCENELINK_MT_ship_section"
 
     def draw(self, context):
         layout = self.layout
@@ -451,7 +451,7 @@ class SPACE1_MT_ship_section(bpy.types.Menu):
 
         for section in section_candidates:
             op = layout.operator(
-                "space1.set_ship_section",
+                "scenelink.set_ship_section",
                 text=section,
                 icon="CHECKMARK" if current == section else "BLANK1",
             )
@@ -459,7 +459,7 @@ class SPACE1_MT_ship_section(bpy.types.Menu):
 
         layout.separator()
         custom_op = layout.operator(
-            "space1.set_ship_section",
+            "scenelink.set_ship_section",
             text="Use current manual value",
             icon="GREASEPENCIL",
         )
@@ -467,16 +467,16 @@ class SPACE1_MT_ship_section(bpy.types.Menu):
 
 
 # Operators for menu item callbacks
-class SPACE1_OT_set_asset_type(bpy.types.Operator):
+class SCENELINK_OT_set_asset_type(bpy.types.Operator):
     """Set the asset type and trigger path update"""
-    bl_idname = "space1.set_asset_type"
+    bl_idname = "scenelink.set_asset_type"
     bl_label = "Set Asset Type"
     
     asset_type: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Path refresh skipped: {exc}")
             self.report({"WARNING"}, "Path will update after required fields are selected.")
@@ -504,16 +504,16 @@ class SPACE1_OT_set_asset_type(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_set_faction(bpy.types.Operator):
+class SCENELINK_OT_set_faction(bpy.types.Operator):
     """Set the asset faction"""
-    bl_idname = "space1.set_faction"
+    bl_idname = "scenelink.set_faction"
     bl_label = "Set Faction"
     
     faction: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Path refresh skipped: {exc}")
             self.report({"WARNING"}, "Path will update after required fields are selected.")
@@ -526,20 +526,20 @@ class SPACE1_OT_set_faction(bpy.types.Operator):
         return {"FINISHED"}
 
 
-# Legacy alias so any code calling space1.set_family still works at Python level
-SPACE1_OT_set_family = SPACE1_OT_set_faction
+# Legacy alias so any code calling scenelink.set_family still works at Python level
+SCENELINK_OT_set_family = SCENELINK_OT_set_faction
 
 
-class SPACE1_OT_set_role(bpy.types.Operator):
+class SCENELINK_OT_set_role(bpy.types.Operator):
     """Set the splicing role"""
-    bl_idname = "space1.set_role"
+    bl_idname = "scenelink.set_role"
     bl_label = "Set Role"
     
     role: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Path refresh skipped: {exc}")
             self.report({"WARNING"}, "Path will update after required fields are selected.")
@@ -550,16 +550,16 @@ class SPACE1_OT_set_role(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_set_standard(bpy.types.Operator):
+class SCENELINK_OT_set_standard(bpy.types.Operator):
     """Set the Corp standard"""
-    bl_idname = "space1.set_standard"
+    bl_idname = "scenelink.set_standard"
     bl_label = "Set Standard"
 
     standard: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Path refresh skipped: {exc}")
             self.report({"WARNING"}, "Path will update after required fields are selected.")
@@ -570,16 +570,16 @@ class SPACE1_OT_set_standard(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_set_ship_part_kind(bpy.types.Operator):
+class SCENELINK_OT_set_ship_part_kind(bpy.types.Operator):
     """Set the spacecraft part kind"""
-    bl_idname = "space1.set_ship_part_kind"
+    bl_idname = "scenelink.set_ship_part_kind"
     bl_label = "Set Export Part Kind Filter"
 
     ship_part_kind: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Path refresh skipped: {exc}")
             self.report({"WARNING"}, "Path will update after required fields are selected.")
@@ -590,16 +590,16 @@ class SPACE1_OT_set_ship_part_kind(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_set_ship_section(bpy.types.Operator):
+class SCENELINK_OT_set_ship_section(bpy.types.Operator):
     """Set spacecraft section"""
-    bl_idname = "space1.set_ship_section"
+    bl_idname = "scenelink.set_ship_section"
     bl_label = "Set Section"
 
     ship_section: bpy.props.StringProperty()
 
     def _safe_refresh_path(self):
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Path refresh skipped: {exc}")
             self.report({"WARNING"}, "Path will update after required fields are selected.")
@@ -610,9 +610,9 @@ class SPACE1_OT_set_ship_section(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_copy_expected_filename(bpy.types.Operator):
+class SCENELINK_OT_copy_expected_filename(bpy.types.Operator):
     """Copy expected filename suggestion to clipboard"""
-    bl_idname = "space1.copy_expected_filename"
+    bl_idname = "scenelink.copy_expected_filename"
     bl_label = "Copy Expected Filename"
 
     expected_name: bpy.props.StringProperty()
@@ -626,20 +626,20 @@ class SPACE1_OT_copy_expected_filename(bpy.types.Operator):
 def register():
     """Register UI classes"""
     logger.debug("Registering UI classes...")
-    bpy.utils.register_class(SPACE1_PT_export_panel)
-    bpy.utils.register_class(SPACE1_MT_asset_type)
-    bpy.utils.register_class(SPACE1_MT_faction)
-    bpy.utils.register_class(SPACE1_MT_role)
-    bpy.utils.register_class(SPACE1_MT_standard)
-    bpy.utils.register_class(SPACE1_MT_ship_part_kind)
-    bpy.utils.register_class(SPACE1_MT_ship_section)
-    bpy.utils.register_class(SPACE1_OT_set_asset_type)
-    bpy.utils.register_class(SPACE1_OT_set_faction)
-    bpy.utils.register_class(SPACE1_OT_set_role)
-    bpy.utils.register_class(SPACE1_OT_set_standard)
-    bpy.utils.register_class(SPACE1_OT_set_ship_part_kind)
-    bpy.utils.register_class(SPACE1_OT_set_ship_section)
-    bpy.utils.register_class(SPACE1_OT_copy_expected_filename)
+    bpy.utils.register_class(SCENELINK_PT_export_panel)
+    bpy.utils.register_class(SCENELINK_MT_asset_type)
+    bpy.utils.register_class(SCENELINK_MT_faction)
+    bpy.utils.register_class(SCENELINK_MT_role)
+    bpy.utils.register_class(SCENELINK_MT_standard)
+    bpy.utils.register_class(SCENELINK_MT_ship_part_kind)
+    bpy.utils.register_class(SCENELINK_MT_ship_section)
+    bpy.utils.register_class(SCENELINK_OT_set_asset_type)
+    bpy.utils.register_class(SCENELINK_OT_set_faction)
+    bpy.utils.register_class(SCENELINK_OT_set_role)
+    bpy.utils.register_class(SCENELINK_OT_set_standard)
+    bpy.utils.register_class(SCENELINK_OT_set_ship_part_kind)
+    bpy.utils.register_class(SCENELINK_OT_set_ship_section)
+    bpy.utils.register_class(SCENELINK_OT_copy_expected_filename)
     
     # Register scene properties for UI display
     bpy.types.Scene.space1_limit_visible = bpy.props.BoolProperty(
@@ -724,20 +724,20 @@ def register():
 def unregister():
     """Unregister UI classes"""
     logger.debug("Unregistering UI classes...")
-    bpy.utils.unregister_class(SPACE1_OT_copy_expected_filename)
-    bpy.utils.unregister_class(SPACE1_OT_set_ship_section)
-    bpy.utils.unregister_class(SPACE1_OT_set_ship_part_kind)
-    bpy.utils.unregister_class(SPACE1_OT_set_standard)
-    bpy.utils.unregister_class(SPACE1_OT_set_role)
-    bpy.utils.unregister_class(SPACE1_OT_set_faction)
-    bpy.utils.unregister_class(SPACE1_OT_set_asset_type)
-    bpy.utils.unregister_class(SPACE1_MT_ship_section)
-    bpy.utils.unregister_class(SPACE1_MT_ship_part_kind)
-    bpy.utils.unregister_class(SPACE1_MT_standard)
-    bpy.utils.unregister_class(SPACE1_MT_role)
-    bpy.utils.unregister_class(SPACE1_MT_faction)
-    bpy.utils.unregister_class(SPACE1_MT_asset_type)
-    bpy.utils.unregister_class(SPACE1_PT_export_panel)
+    bpy.utils.unregister_class(SCENELINK_OT_copy_expected_filename)
+    bpy.utils.unregister_class(SCENELINK_OT_set_ship_section)
+    bpy.utils.unregister_class(SCENELINK_OT_set_ship_part_kind)
+    bpy.utils.unregister_class(SCENELINK_OT_set_standard)
+    bpy.utils.unregister_class(SCENELINK_OT_set_role)
+    bpy.utils.unregister_class(SCENELINK_OT_set_faction)
+    bpy.utils.unregister_class(SCENELINK_OT_set_asset_type)
+    bpy.utils.unregister_class(SCENELINK_MT_ship_section)
+    bpy.utils.unregister_class(SCENELINK_MT_ship_part_kind)
+    bpy.utils.unregister_class(SCENELINK_MT_standard)
+    bpy.utils.unregister_class(SCENELINK_MT_role)
+    bpy.utils.unregister_class(SCENELINK_MT_faction)
+    bpy.utils.unregister_class(SCENELINK_MT_asset_type)
+    bpy.utils.unregister_class(SCENELINK_PT_export_panel)
     
     # Clean up properties
     if hasattr(bpy.types.Scene, "space1_limit_visible"):

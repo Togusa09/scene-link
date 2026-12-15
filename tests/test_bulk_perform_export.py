@@ -92,10 +92,10 @@ class TestBulkPerformExport(unittest.TestCase):
         bulk_export_panel = importlib.import_module('scene_link.bulk_export_panel')
 
         with patch("scene_link.preferences.get_unity_project_path", return_value="") as _p:
-            # Patch bpy.ops.space1.export_to_unity to simulate success when called
-            with patch("bpy.ops.space1.export_to_unity", return_value={'FINISHED'}) as mock_export:
+            # Patch bpy.ops.scenelink.export_to_unity to simulate success when called
+            with patch("bpy.ops.scenelink.export_to_unity", return_value={'FINISHED'}) as mock_export:
                 # Instantiate operator and capture reports
-                op = bulk_export_panel.SPACE1_OT_perform_bulk_export()
+                op = bulk_export_panel.SCENELINK_OT_perform_bulk_export()
                 reports = []
                 def record_report(level, msg):
                     reports.append((tuple(level), msg) if isinstance(level, (list, set)) else (level, msg))

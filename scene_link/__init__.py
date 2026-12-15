@@ -18,7 +18,7 @@ Installation:
 4. Open 3D Viewport > Properties (N) > SceneLink tab to access the export panel
 
 Documentation:
-https://github.com/Space1Team/Space1/blob/main/Documentation/Technical/blender-export-standard.md
+https://github.com/Togusa09/scene-link#readme
 """
 
 import sys
@@ -34,7 +34,7 @@ bl_info = {
     "location": "View3D > UI > SceneLink",
     "description": "Blender-driven asset publishing with metadata validation and auto-path generation",
     "warning": "",
-    "doc_url": "https://github.com/Space1Team/Space1/blob/main/Documentation/Technical/blender-export-standard.md",
+    "doc_url": "https://github.com/Togusa09/scene-link#readme",
     "tracker_url": "",
     "support": "COMMUNITY",
     "category": "Import-Export",

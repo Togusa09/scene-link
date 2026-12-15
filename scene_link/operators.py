@@ -960,9 +960,9 @@ def _select_export_objects(context, objects):
     return selected_count
 
 
-class SPACE1_OT_export_to_unity(bpy.types.Operator):
+class SCENELINK_OT_export_to_unity(bpy.types.Operator):
     """Export FBX to Unity with auto-configured settings and path"""
-    bl_idname = "space1.export_to_unity"
+    bl_idname = "scenelink.export_to_unity"
     bl_label = "Export to Unity FBX"
     bl_options = {"REGISTER"}
 
@@ -1379,9 +1379,9 @@ class SPACE1_OT_export_to_unity(bpy.types.Operator):
                     pass
 
 
-class SPACE1_OT_update_export_path(bpy.types.Operator):
+class SCENELINK_OT_update_export_path(bpy.types.Operator):
     """Regenerate export path based on current metadata"""
-    bl_idname = "space1.update_export_path"
+    bl_idname = "scenelink.update_export_path"
     bl_label = "Update Export Path"
     bl_options = {"REGISTER"}
 
@@ -1470,9 +1470,9 @@ class SPACE1_OT_update_export_path(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
+class SCENELINK_OT_create_spacecraft_template(bpy.types.Operator):
     """Create Space1 spacecraft collection and marker scaffold in the active scene"""
-    bl_idname = "space1.create_spacecraft_template"
+    bl_idname = "scenelink.create_spacecraft_template"
     bl_label = "Create Spacecraft Template"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1563,7 +1563,7 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
             _meta_set(scene, "template_create_blockout", bool(self.create_blockout_example))
 
             try:
-                bpy.ops.space1.update_export_path()
+                bpy.ops.scenelink.update_export_path()
             except RuntimeError as exc:
                 logger.warning(f"Export path refresh skipped after template creation: {exc}")
 
@@ -1580,9 +1580,9 @@ class SPACE1_OT_create_spacecraft_template(bpy.types.Operator):
             return {"CANCELLED"}
 
 
-class SPACE1_OT_create_connector_template(bpy.types.Operator):
+class SCENELINK_OT_create_connector_template(bpy.types.Operator):
     """Create split splicing connector scaffold units under 90_Export."""
-    bl_idname = "space1.create_connector_template"
+    bl_idname = "scenelink.create_connector_template"
     bl_label = "Create Connector Template"
     bl_options = {"REGISTER", "UNDO"}
     pin_count: bpy.props.IntProperty(
@@ -1749,7 +1749,7 @@ class SPACE1_OT_create_connector_template(bpy.types.Operator):
         _meta_set(scene, "template_connector_pin_count", target_pin_count)
 
         try:
-            bpy.ops.space1.update_export_path()
+            bpy.ops.scenelink.update_export_path()
         except RuntimeError as exc:
             logger.warning(f"Export path refresh skipped after connector template creation: {exc}")
 
@@ -1822,9 +1822,9 @@ def _append_domain_token_to_name(name, token, known_tokens):
     return f"{base}{token}{suffix}"
 
 
-class SPACE1_OT_apply_metadata(bpy.types.Operator):
+class SCENELINK_OT_apply_metadata(bpy.types.Operator):
     """Apply SceneLink metadata to selected objects."""
-    bl_idname = "space1.apply_metadata"
+    bl_idname = "scenelink.apply_metadata"
     bl_label = "Apply SceneLink Metadata"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1877,9 +1877,9 @@ class SPACE1_OT_apply_metadata(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_clear_metadata(bpy.types.Operator):
+class SCENELINK_OT_clear_metadata(bpy.types.Operator):
     """Clear SceneLink metadata from selected objects."""
-    bl_idname = "space1.clear_metadata"
+    bl_idname = "scenelink.clear_metadata"
     bl_label = "Clear SceneLink Metadata"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1949,9 +1949,9 @@ class SPACE1_OT_clear_metadata(bpy.types.Operator):
 _MENU_BASE = getattr(bpy.types, "Menu", object)
 
 
-class SPACE1_MT_metadata_main(_MENU_BASE):
+class SCENELINK_MT_metadata_main(_MENU_BASE):
     bl_label = "SceneLink Metadata"
-    bl_idname = "SPACE1_MT_metadata_main"
+    bl_idname = "SCENELINK_MT_metadata_main"
 
     def draw(self, context):
         layout = self.layout
@@ -1959,15 +1959,15 @@ class SPACE1_MT_metadata_main(_MENU_BASE):
         metadata_definitions = registry.get("metadata_definitions", {})
 
         for key, definition in metadata_definitions.items():
-            layout.menu(f"SPACE1_MT_metadata_submenu_{key}", text=definition.get("name", key))
+            layout.menu(f"SCENELINK_MT_metadata_submenu_{key}", text=definition.get("name", key))
 
         layout.separator()
-        layout.operator("space1.clear_metadata", text="Clear All SceneLink Values").metadata_key = ""
+        layout.operator("scenelink.clear_metadata", text="Clear All SceneLink Values").metadata_key = ""
 
 
 def _draw_metadata_menu(self, _context):
     self.layout.separator()
-    self.layout.menu("SPACE1_MT_metadata_main", icon="MOD_PHYSICS")
+    self.layout.menu("SCENELINK_MT_metadata_main", icon="MOD_PHYSICS")
 
 
 def persist_metadata(
@@ -2055,22 +2055,22 @@ _DYNAMIC_SUBMENU_CLASSES = []
 def register():
     """Register operator classes"""
     logger.debug("Registering operators...")
-    bpy.utils.register_class(SPACE1_OT_export_to_unity)
-    bpy.utils.register_class(SPACE1_OT_update_export_path)
-    bpy.utils.register_class(SPACE1_OT_create_spacecraft_template)
-    bpy.utils.register_class(SPACE1_OT_create_connector_template)
+    bpy.utils.register_class(SCENELINK_OT_export_to_unity)
+    bpy.utils.register_class(SCENELINK_OT_update_export_path)
+    bpy.utils.register_class(SCENELINK_OT_create_spacecraft_template)
+    bpy.utils.register_class(SCENELINK_OT_create_connector_template)
 
-    bpy.utils.register_class(SPACE1_OT_apply_metadata)
-    bpy.utils.register_class(SPACE1_OT_clear_metadata)
+    bpy.utils.register_class(SCENELINK_OT_apply_metadata)
+    bpy.utils.register_class(SCENELINK_OT_clear_metadata)
 
     if hasattr(bpy.types, "Menu"):
-        bpy.utils.register_class(SPACE1_MT_metadata_main)
+        bpy.utils.register_class(SCENELINK_MT_metadata_main)
 
         # Dynamic submenus
         registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
         metadata_definitions = registry.get("metadata_definitions", {})
         for key, definition in metadata_definitions.items():
-            idname = f"SPACE1_MT_metadata_submenu_{key}"
+            idname = f"SCENELINK_MT_metadata_submenu_{key}"
 
             # Draw function factory
             def make_draw(k, d):
@@ -2078,12 +2078,12 @@ def register():
                     layout = self.layout
                     values = d.get("values", {})
                     for val_key, val_label in values.items():
-                        op = layout.operator("space1.apply_metadata", text=f"Set {val_label}")
+                        op = layout.operator("scenelink.apply_metadata", text=f"Set {val_label}")
                         op.metadata_key = k
                         op.value = val_key
 
                     layout.separator()
-                    op = layout.operator("space1.clear_metadata", text=f"Clear {d.get('name', k)}")
+                    op = layout.operator("scenelink.clear_metadata", text=f"Clear {d.get('name', k)}")
                     op.metadata_key = k
                 return draw
 
@@ -2111,14 +2111,14 @@ def unregister():
     _DYNAMIC_SUBMENU_CLASSES.clear()
 
     if hasattr(bpy.types, "Menu"):
-        bpy.utils.unregister_class(SPACE1_MT_metadata_main)
+        bpy.utils.unregister_class(SCENELINK_MT_metadata_main)
 
-    bpy.utils.unregister_class(SPACE1_OT_clear_metadata)
-    bpy.utils.unregister_class(SPACE1_OT_apply_metadata)
+    bpy.utils.unregister_class(SCENELINK_OT_clear_metadata)
+    bpy.utils.unregister_class(SCENELINK_OT_apply_metadata)
 
-    bpy.utils.unregister_class(SPACE1_OT_create_connector_template)
-    bpy.utils.unregister_class(SPACE1_OT_create_spacecraft_template)
-    bpy.utils.unregister_class(SPACE1_OT_update_export_path)
-    bpy.utils.unregister_class(SPACE1_OT_export_to_unity)
+    bpy.utils.unregister_class(SCENELINK_OT_create_connector_template)
+    bpy.utils.unregister_class(SCENELINK_OT_create_spacecraft_template)
+    bpy.utils.unregister_class(SCENELINK_OT_update_export_path)
+    bpy.utils.unregister_class(SCENELINK_OT_export_to_unity)
     logger.debug("Operators unregistered")
 

@@ -15,7 +15,7 @@ A complete Blender add-on (plugin) that simplifies exporting FBX models to the U
 - **Full error handling** with color-coded logging
 - **Complete documentation** for installation and testing
 
-**Location:** `Tools/Blender/space1_unity_export/`
+**Location:** `scene_link/`
 
 ---
 
@@ -124,7 +124,7 @@ A complete Blender add-on (plugin) that simplifies exporting FBX models to the U
 ### Code Structure
 
 ```
-space1_unity_export/
+scene_link/
 ├── __init__.py              # Plugin entry point (163 lines)
 ├── constants.py             # Configuration & enums (74 lines)
 ├── path_utils.py            # Path generation (183 lines)
@@ -204,14 +204,14 @@ Assets/_Game/Splicing/Families/Corp/Core/Models/[filename].fbx
 ```powershell
 # Copy method (simplest)
 cd "C:\Users\YourUserName\AppData\Roaming\Blender\X.X\scripts\addons"
-xcopy /S /I "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export" "space1_unity_export"
+xcopy /S /I "C:\Source\scene-link\scene_link" "scene_link"
 ```
 
 ### For macOS/Linux Artists:
 
 ```bash
 # Copy method
-cp -r ~/Space1/Tools/Blender/space1_unity_export \
+cp -r ~/scene-link/scene_link \
       ~/Library/Application\ Support/Blender/X.X/scripts/addons/
 ```
 
@@ -219,8 +219,8 @@ cp -r ~/Space1/Tools/Blender/space1_unity_export \
 
 ```bash
 # Symlink method (active development)
-mklink /D "C:\Users\...\Blender\X.X\scripts\addons\space1_unity_export" \
-         "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
+mklink /D "C:\Users\...\Blender\X.X\scripts\addons\scene_link" \
+         "C:\Source\scene-link\scene_link"
 ```
 
 See **INSTALLATION.md** for complete OS-specific instructions.

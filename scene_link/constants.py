@@ -287,7 +287,7 @@ BL_INFO = {
     "location": "File > Export > SceneLink FBX (.fbx)",
     "description": "Blender-driven asset publishing with metadata validation and auto-path generation",
     "warning": "",
-    "doc_url": "https://github.com/Space1Team/Space1/blob/main/Documentation/Technical/blender-export-standard.md",
+    "doc_url": "https://github.com/Togusa09/scene-link#readme",
     "tracker_url": "",
     "support": "COMMUNITY",
     "category": "Import-Export",

@@ -13,7 +13,14 @@ from . import constants
 
 logger = logging_utils.get_logger("Space1")
 
-ENV_UNITY_PROJECT_PATH = "SPACE1_UNITY_PROJECT_PATH"
+ENV_UNITY_PROJECT_PATH = "SCENELINK_UNITY_PROJECT_PATH"
+# Legacy name, still honoured so existing setups keep working.
+LEGACY_ENV_UNITY_PROJECT_PATH = "SPACE1_UNITY_PROJECT_PATH"
+
+
+def _env_unity_project_path() -> str:
+    """Return the Unity project path from the environment, preferring the current name."""
+    return (os.getenv(ENV_UNITY_PROJECT_PATH) or os.getenv(LEGACY_ENV_UNITY_PROJECT_PATH) or "").strip()
 
 
 def _addon_module_name() -> str:
@@ -165,7 +172,7 @@ def _refresh_schema_tree(prefs) -> None:
         prefs.schema_tree_index = max(0, len(items) - 1)
 
 
-class SPACE1_SchemaTreeItem(bpy.types.PropertyGroup):
+class SCENELINK_SchemaTreeItem(bpy.types.PropertyGroup):
     """UI row model used to approximate a collapsible schema tree via UIList."""
 
     node_id: bpy.props.StringProperty(name="Node ID")
@@ -185,10 +192,10 @@ class SPACE1_SchemaTreeItem(bpy.types.PropertyGroup):
     is_expanded: bpy.props.BoolProperty(name="Expanded", default=False)
 
 
-class SPACE1_OT_toggle_schema_tree_node(bpy.types.Operator):
+class SCENELINK_OT_toggle_schema_tree_node(bpy.types.Operator):
     """Toggle schema node expand/collapse state for preferences tree."""
 
-    bl_idname = "space1.toggle_schema_tree_node"
+    bl_idname = "scenelink.toggle_schema_tree_node"
     bl_label = "Toggle Schema Tree Node"
     bl_options = {"INTERNAL"}
 
@@ -206,7 +213,7 @@ class SPACE1_OT_toggle_schema_tree_node(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_UL_schema_tree(bpy.types.UIList):
+class SCENELINK_UL_schema_tree(bpy.types.UIList):
     """UIList-based approximation of a collapsible tree for bulk asset schemas."""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
@@ -221,7 +228,7 @@ class SPACE1_UL_schema_tree(bpy.types.UIList):
 
         if item.has_children:
             op = row.operator(
-                "space1.toggle_schema_tree_node",
+                "scenelink.toggle_schema_tree_node",
                 text="",
                 icon="TRIA_DOWN" if item.is_expanded else "TRIA_RIGHT",
                 emboss=False,
@@ -233,7 +240,7 @@ class SPACE1_UL_schema_tree(bpy.types.UIList):
             row.label(text=f"{item.label}: {item.value}", icon="DOT")
 
 
-class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
+class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
     """Add-on preferences panel"""
 
     bl_idname = _addon_module_name()
@@ -267,7 +274,7 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         default=True,
     )
 
-    schema_tree_items: bpy.props.CollectionProperty(type=SPACE1_SchemaTreeItem)
+    schema_tree_items: bpy.props.CollectionProperty(type=SCENELINK_SchemaTreeItem)
     schema_tree_index: bpy.props.IntProperty(name="Schema Tree Index", default=0)
     schema_tree_expand_state: bpy.props.StringProperty(name="Schema Tree Expand State", default="")
 
@@ -285,9 +292,9 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         row.label(text="Unity Project Root:")
         row.prop(self, "unity_project_path", text="")
         row = layout.row()
-        row.operator("space1.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
+        row.operator("scenelink.detect_unity_project", text="Auto-Detect", icon="FILE_REFRESH")
 
-        env_override = os.getenv(ENV_UNITY_PROJECT_PATH, "").strip()
+        env_override = _env_unity_project_path()
         if env_override:
             layout.label(text=f"Env override detected: {ENV_UNITY_PROJECT_PATH}", icon="INFO")
 
@@ -329,10 +336,10 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         # Asset Type Configuration section
         layout.label(text="Asset Type Configuration", icon="PRESET")
         row = layout.row(align=True)
-        row.operator("space1.export_asset_type_config", text="Export Config", icon="EXPORT")
+        row.operator("scenelink.export_asset_type_config", text="Export Config", icon="EXPORT")
         import_row = row.row(align=True)
         import_row.enabled = False
-        import_row.operator("space1.import_asset_type_config", text="Import Config", icon="IMPORT")
+        import_row.operator("scenelink.import_asset_type_config", text="Import Config", icon="IMPORT")
 
         _refresh_schema_tree(self)
         tree_box = layout.box()
@@ -340,7 +347,7 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         tree_box.label(text="Displaying BULK_ASSET_SCHEMAS metadata definitions and asset types", icon="INFO")
         tree_row = tree_box.row()
         tree_row.template_list(
-            "SPACE1_UL_schema_tree",
+            "SCENELINK_UL_schema_tree",
             "asset_schema_tree",
             self,
             "schema_tree_items",
@@ -359,9 +366,9 @@ class SPACE1_AddonPreferences(bpy.types.AddonPreferences):
         box.label(text="4. path auto-generates; adjust if needed")
         box.label(text="5. Click 'Export to Unity'")
 
-class SPACE1_OT_export_asset_type_config(bpy.types.Operator):
+class SCENELINK_OT_export_asset_type_config(bpy.types.Operator):
     """Export BULK_ASSET_SCHEMAS to a JSON file."""
-    bl_idname = "space1.export_asset_type_config"
+    bl_idname = "scenelink.export_asset_type_config"
     bl_label = "Export Asset Type Config"
     bl_options = {"REGISTER"}
 
@@ -390,9 +397,9 @@ class SPACE1_OT_export_asset_type_config(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SPACE1_OT_import_asset_type_config(bpy.types.Operator):
+class SCENELINK_OT_import_asset_type_config(bpy.types.Operator):
     """Import is currently disabled for asset type configuration."""
-    bl_idname = "space1.import_asset_type_config"
+    bl_idname = "scenelink.import_asset_type_config"
     bl_label = "Import Asset Type Config"
     bl_options = {"REGISTER"}
 
@@ -412,9 +419,9 @@ class SPACE1_OT_import_asset_type_config(bpy.types.Operator):
         return {"CANCELLED"}
 
 
-class SPACE1_OT_detect_unity_project(bpy.types.Operator):
+class SCENELINK_OT_detect_unity_project(bpy.types.Operator):
     """Operator to auto-detect Unity project path"""
-    bl_idname = "space1.detect_unity_project"
+    bl_idname = "scenelink.detect_unity_project"
     bl_label = "Auto-Detect Unity Project"
     bl_options = {"REGISTER"}
 
@@ -461,7 +468,7 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
         return prefs.unity_project_path
 
     # Optional global override outside blend-file metadata.
-    env_path = os.getenv(ENV_UNITY_PROJECT_PATH, "").strip()
+    env_path = _env_unity_project_path()
     if env_path and os.path.isdir(env_path):
         return env_path
     
@@ -488,24 +495,24 @@ def get_use_synthetic_root_for_hull_exports(context: bpy.types.Context) -> bool:
 def register():
     """Register preferences classes"""
     logger.debug("Registering preferences...")
-    bpy.utils.register_class(SPACE1_SchemaTreeItem)
-    bpy.utils.register_class(SPACE1_OT_toggle_schema_tree_node)
-    bpy.utils.register_class(SPACE1_UL_schema_tree)
-    bpy.utils.register_class(SPACE1_AddonPreferences)
-    bpy.utils.register_class(SPACE1_OT_export_asset_type_config)
-    bpy.utils.register_class(SPACE1_OT_import_asset_type_config)
-    bpy.utils.register_class(SPACE1_OT_detect_unity_project)
+    bpy.utils.register_class(SCENELINK_SchemaTreeItem)
+    bpy.utils.register_class(SCENELINK_OT_toggle_schema_tree_node)
+    bpy.utils.register_class(SCENELINK_UL_schema_tree)
+    bpy.utils.register_class(SCENELINK_AddonPreferences)
+    bpy.utils.register_class(SCENELINK_OT_export_asset_type_config)
+    bpy.utils.register_class(SCENELINK_OT_import_asset_type_config)
+    bpy.utils.register_class(SCENELINK_OT_detect_unity_project)
     logger.debug("Preferences registered")
 
 
 def unregister():
     """Unregister preferences classes"""
     logger.debug("Unregistering preferences...")
-    bpy.utils.unregister_class(SPACE1_OT_detect_unity_project)
-    bpy.utils.unregister_class(SPACE1_OT_import_asset_type_config)
-    bpy.utils.unregister_class(SPACE1_OT_export_asset_type_config)
-    bpy.utils.unregister_class(SPACE1_AddonPreferences)
-    bpy.utils.unregister_class(SPACE1_UL_schema_tree)
-    bpy.utils.unregister_class(SPACE1_OT_toggle_schema_tree_node)
-    bpy.utils.unregister_class(SPACE1_SchemaTreeItem)
+    bpy.utils.unregister_class(SCENELINK_OT_detect_unity_project)
+    bpy.utils.unregister_class(SCENELINK_OT_import_asset_type_config)
+    bpy.utils.unregister_class(SCENELINK_OT_export_asset_type_config)
+    bpy.utils.unregister_class(SCENELINK_AddonPreferences)
+    bpy.utils.unregister_class(SCENELINK_UL_schema_tree)
+    bpy.utils.unregister_class(SCENELINK_OT_toggle_schema_tree_node)
+    bpy.utils.unregister_class(SCENELINK_SchemaTreeItem)
     logger.debug("Preferences unregistered")

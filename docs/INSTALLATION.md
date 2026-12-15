@@ -48,7 +48,7 @@ Examples:
 
 #### Step 2: Copy Plugin Folder
 
-1. **From:** `Tools/Blender/space1_unity_export/` (repository root)
+1. **From:** `scene_link/` (repository root)
 2. **To:** Your Blender add-ons directory (from Step 1)
 
 **Via Command Line:**
@@ -56,7 +56,7 @@ Examples:
 Windows (PowerShell):
 
 ```powershell
-$SourcePath = "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
+$SourcePath = "C:\Source\scene-link\scene_link"
 $DestPath = "$env:APPDATA\Blender\4.1\scripts\addons"
 Copy-Item -Path $SourcePath -Destination $DestPath -Recurse -Force
 ```
@@ -64,7 +64,7 @@ Copy-Item -Path $SourcePath -Destination $DestPath -Recurse -Force
 macOS/Linux (Bash):
 
 ```bash
-SOURCE="$HOME/Space1/Tools/Blender/space1_unity_export"
+SOURCE="$HOME/scene-link/scene_link"
 DEST="$HOME/.config/blender/4.1/scripts/addons"
 cp -r "$SOURCE" "$DEST"
 ```
@@ -74,7 +74,7 @@ cp -r "$SOURCE" "$DEST"
 After copying, verify the structure exists:
 
 ```
-{BLENDER_ADDONS}/space1_unity_export/
+{BLENDER_ADDONS}/scene_link/
 ├── __init__.py
 ├── constants.py
 ├── path_utils.py
@@ -98,8 +98,8 @@ If you're actively developing the plugin, create a symbolic link instead of copy
 **Windows (PowerShell, Admin Required):**
 
 ```powershell
-$SourcePath = "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
-$LinkPath = "$env:APPDATA\Blender\4.1\scripts\addons\space1_unity_export"
+$SourcePath = "C:\Source\scene-link\scene_link"
+$LinkPath = "$env:APPDATA\Blender\4.1\scripts\addons\scene_link"
 
 # Remove existing folder if present
 if (Test-Path $LinkPath) {
@@ -113,8 +113,8 @@ New-Item -ItemType SymbolicLink -Path $LinkPath -Target $SourcePath
 **macOS/Linux (Bash):**
 
 ```bash
-SOURCE="$HOME/Space1/Tools/Blender/space1_unity_export"
-DEST="$HOME/.config/blender/4.1/scripts/addons/space1_unity_export"
+SOURCE="$HOME/scene-link/scene_link"
+DEST="$HOME/.config/blender/4.1/scripts/addons/scene_link"
 
 rm -rf "$DEST"
 ln -s "$SOURCE" "$DEST"
@@ -194,14 +194,14 @@ Test the path generation logic:
 Windows (PowerShell):
 
 ```powershell
-cd "C:\Source\Unity\Space1\Tools\Blender\space1_unity_export"
+cd "C:\Source\scene-link"
 pytest tests/test_path_generation.py -v
 ```
 
 macOS/Linux (Bash):
 
 ```bash
-cd ~/Space1/Tools/Blender/space1_unity_export
+cd ~/scene-link
 pytest tests/test_path_generation.py -v
 ```
 
@@ -223,9 +223,9 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 **Solutions:**
 
 1. Verify folder structure is correct (check Step 3 above)
-2. Check folder name is exactly `space1_unity_export` (lowercase, underscores)
+2. Check folder name is exactly `scene_link` (lowercase, underscores)
 3. Verify `__init__.py` exists in the plugin folder
-4. Check that files are **not** in a subfolder (e.g., `space1_unity_export\space1_unity_export\` is wrong)
+4. Check that files are **not** in a subfolder (e.g., `scene_link\scene_link\` is wrong)
 5. Restart Blender completely
 6. On Windows, check that antivirus isn't blocking the folder
 

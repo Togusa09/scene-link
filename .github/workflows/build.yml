@@ -1,0 +1,83 @@
+# Runs the unit tests and packages the scene_link Blender add-on as a
+# downloadable zip artifact (equivalent to the local build.ps1 script).
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PLUGIN_DIR: scene_link
+  PLUGIN_NAME: scene_link
+
+jobs:
+  build:
+    name: Test and package add-on
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: dev-requirements.txt
+
+      - name: Install test dependencies
+        run: pip install -r dev-requirements.txt
+
+      - name: Run unit tests
+        run: python -m pytest tests/ -q --tb=short
+
+      - name: Read plugin version
+        id: version
+        run: |
+          version=$(python - <<'PY'
+          import re, pathlib
+          text = pathlib.Path("scene_link/__init__.py").read_text()
+          m = re.search(r'"version"\s*:\s*\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)\)', text)
+          print(f"{m.group(1)}.{m.group(2)}.{m.group(3)}")
+          PY
+          )
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Stage and package add-on
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          STAGING=$(mktemp -d)
+          DEST="$STAGING/$PLUGIN_NAME"
+          mkdir -p "$DEST"
+
+          rsync -a \
+            --exclude='__pycache__/' \
+            --exclude='*.pyc' \
+            --exclude='*.pyo' \
+            "$PLUGIN_DIR/" "$DEST/"
+
+          ZIP_NAME="${PLUGIN_NAME}-v${VERSION}-blender5.zip"
+          (cd "$STAGING" && zip -r "$GITHUB_WORKSPACE/$ZIP_NAME" "$PLUGIN_NAME")
+
+          SHA256=$(sha256sum "$GITHUB_WORKSPACE/$ZIP_NAME" | awk '{print $1}')
+          echo "${SHA256}  ${ZIP_NAME}" > "$GITHUB_WORKSPACE/${ZIP_NAME}-sha256.txt"
+
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_ENV"
+
+      - name: Upload add-on artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN_NAME }}-v${{ steps.version.outputs.version }}
+          path: |
+            ${{ env.zip_name }}
+            ${{ env.zip_name }}-sha256.txt
+          retention-days: 30
+          if-no-files-found: error
