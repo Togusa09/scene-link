@@ -1,0 +1,165 @@
+{
+  "description": "Export paths for the space1.json config, from today's path_utils behaviour (tests/test_path_generation.py). export 'single' is one asset of assetType; export 'bulk' is one part kind of assetType from the bulk export panel. expected is relative to engineRoot; null means the metadata is not enough to build a path. fileName null asks for the folder only.",
+  "config": "space1.json",
+  "engineRoot": "/home/user/Space1/Unity-Project",
+  "cases": [
+    {
+      "id": "single-general",
+      "export": "single", "assetType": "GENERAL", "partKind": null,
+      "metadata": {}, "fileName": "Battery",
+      "expected": "Assets/_Game/Models/Battery.fbx"
+    },
+    {
+      "id": "single-general-folder",
+      "export": "single", "assetType": "GENERAL", "partKind": null,
+      "metadata": {}, "fileName": null,
+      "expected": "Assets/_Game/Models/"
+    },
+    {
+      "id": "single-general-fbx-extension-not-doubled",
+      "export": "single", "assetType": "GENERAL", "partKind": null,
+      "metadata": {}, "fileName": "Battery.fbx",
+      "expected": "Assets/_Game/Models/Battery.fbx"
+    },
+    {
+      "id": "single-general-windows-root",
+      "export": "single", "assetType": "GENERAL", "partKind": null,
+      "engineRoot": "C:\\Users\\Artist\\Space1\\Unity-Project",
+      "metadata": {}, "fileName": "Model",
+      "expected": "Assets/_Game/Models/Model.fbx"
+    },
+    {
+      "id": "single-spacecraft-hull",
+      "export": "single", "assetType": "SPACECRAFT", "partKind": "HULL",
+      "metadata": { "faction": "ARES", "name": "Example_UtilityShuttle" },
+      "fileName": "Model_Example_UtilityShuttle_Hull",
+      "expected": "Assets/_Game/Spacecraft/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+    },
+    {
+      "id": "single-spacecraft-missing-name",
+      "export": "single", "assetType": "SPACECRAFT", "partKind": "HULL",
+      "metadata": { "faction": "ARES" }, "fileName": "Model_Test_Hull",
+      "expected": null
+    },
+    {
+      "id": "single-spacecraft-missing-faction",
+      "export": "single", "assetType": "SPACECRAFT", "partKind": "HULL",
+      "metadata": { "name": "Example_UtilityShuttle" }, "fileName": "Model_Test_Hull",
+      "expected": null
+    },
+    {
+      "id": "single-spacecraft-missing-part-kind",
+      "note": "From path_utils.generate_export_path, not test_path_generation.py.",
+      "export": "single", "assetType": "SPACECRAFT", "partKind": null,
+      "metadata": { "faction": "ARES", "name": "Example_UtilityShuttle" }, "fileName": "Model_Test_Hull",
+      "expected": null
+    },
+    {
+      "id": "single-plug-corp-without-standard",
+      "export": "single", "assetType": "PLUG", "partKind": null,
+      "metadata": { "faction": "CORP", "role": "CORE" }, "fileName": "Plug_Corp_SecureLink_Core",
+      "expected": "Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx"
+    },
+    {
+      "id": "single-plug-corp-with-standard",
+      "export": "single", "assetType": "PLUG", "partKind": null,
+      "metadata": { "faction": "CORP", "role": "CORE", "standard": "SECURLINK" }, "fileName": "Plug_Corp_SecureLink_Core",
+      "expected": "Assets/_Game/Splicing/Factions/Corp/SecureLink/Core/Models/Plug_Corp_SecureLink_Core.fbx"
+    },
+    {
+      "id": "single-plug-standard-ignored-outside-corp",
+      "note": "From path_utils.generate_export_path, not test_path_generation.py.",
+      "export": "single", "assetType": "PLUG", "partKind": null,
+      "metadata": { "faction": "LEGACY", "role": "CORE", "standard": "SECURLINK" }, "fileName": "Plug_Legacy_Core",
+      "expected": "Assets/_Game/Splicing/Factions/Legacy/Core/Models/Plug_Legacy_Core.fbx"
+    },
+    {
+      "id": "single-socket",
+      "export": "single", "assetType": "SOCKET", "partKind": null,
+      "metadata": { "faction": "ARES", "role": "POWERHV" }, "fileName": "Socket_Ares_Power",
+      "expected": "Assets/_Game/Splicing/Factions/Ares/PowerHV/Models/Socket_Ares_Power.fbx"
+    },
+    {
+      "id": "single-control",
+      "export": "single", "assetType": "CONTROL", "partKind": null,
+      "metadata": { "faction": "LEGACY", "role": "DATADIGITAL" }, "fileName": "Switch_Legacy_Data",
+      "expected": "Assets/_Game/Splicing/Factions/Legacy/DataDigital/Models/Switch_Legacy_Data.fbx"
+    },
+    {
+      "id": "single-plug-missing-faction",
+      "export": "single", "assetType": "PLUG", "partKind": null,
+      "metadata": { "role": "CORE" }, "fileName": "Plug_Test",
+      "expected": null
+    },
+    {
+      "id": "single-socket-missing-role",
+      "export": "single", "assetType": "SOCKET", "partKind": null,
+      "metadata": { "faction": "CORP" }, "fileName": "Socket_Test",
+      "expected": null
+    },
+    {
+      "id": "bulk-spacecraft-hull",
+      "export": "bulk", "assetType": "SPACECRAFT", "partKind": "HULL",
+      "metadata": { "faction": "ARES", "name": "Example_UtilityShuttle" },
+      "fileName": "Model_Example_UtilityShuttle_Hull",
+      "expected": "Assets/_Game/Spacecraft/Ares/Example_UtilityShuttle/Models/Model_Example_UtilityShuttle_Hull.fbx"
+    },
+    {
+      "id": "bulk-spacecraft-hull-missing-name",
+      "export": "bulk", "assetType": "SPACECRAFT", "partKind": "HULL",
+      "metadata": { "faction": "ARES" }, "fileName": "Model_Test_Hull",
+      "expected": null
+    },
+    {
+      "id": "bulk-spacecraft-deck",
+      "export": "bulk", "assetType": "SPACECRAFT", "partKind": "DECK",
+      "metadata": { "faction": "LEGACY", "name": "Example_Station" },
+      "fileName": "Model_Example_Station_Deck_Alpha",
+      "expected": "Assets/_Game/Spacecraft/Legacy/Example_Station/Models/Model_Example_Station_Deck_Alpha.fbx"
+    },
+    {
+      "id": "bulk-spacecraft-folder",
+      "note": "From path_utils.generate_bulk_export_path, not test_path_generation.py.",
+      "export": "bulk", "assetType": "SPACECRAFT", "partKind": "MODULE",
+      "metadata": { "faction": "ARES", "name": "Example_UtilityShuttle", "section": "Airlock" },
+      "fileName": null,
+      "expected": "Assets/_Game/Spacecraft/Ares/Example_UtilityShuttle/Models/"
+    },
+    {
+      "id": "bulk-plug-legacy",
+      "export": "bulk", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
+      "metadata": { "faction": "LEGACY", "role": "CORE" }, "fileName": "Plug_Legacy_Core",
+      "expected": "Assets/_Game/Splicing/Factions/Legacy/Core/Models/Plug_Legacy_Core.fbx"
+    },
+    {
+      "id": "bulk-socket-legacy",
+      "export": "bulk", "assetType": "SPLICING_CONNECTOR", "partKind": "SOCKET",
+      "metadata": { "faction": "LEGACY", "role": "POWERHV" }, "fileName": "Socket_Legacy_PowerHV",
+      "expected": "Assets/_Game/Splicing/Factions/Legacy/PowerHV/Models/Socket_Legacy_PowerHV.fbx"
+    },
+    {
+      "id": "bulk-plug-corp-with-standard",
+      "export": "bulk", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
+      "metadata": { "faction": "CORP", "role": "CORE", "standard": "SECURLINK" }, "fileName": "Plug_Corp_SecureLink_Core",
+      "expected": "Assets/_Game/Splicing/Factions/Corp/SecureLink/Core/Models/Plug_Corp_SecureLink_Core.fbx"
+    },
+    {
+      "id": "bulk-plug-corp-without-standard",
+      "export": "bulk", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
+      "metadata": { "faction": "CORP", "role": "CORE" }, "fileName": "Plug_Corp_Core",
+      "expected": "Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_Core.fbx"
+    },
+    {
+      "id": "bulk-plug-missing-role",
+      "export": "bulk", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
+      "metadata": { "faction": "LEGACY" }, "fileName": "Plug_Test",
+      "expected": null
+    },
+    {
+      "id": "bulk-unknown-asset-type",
+      "export": "bulk", "assetType": "GENERAL", "partKind": "HULL",
+      "metadata": {}, "fileName": "Model",
+      "expected": null
+    }
+  ]
+}

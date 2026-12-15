@@ -1,0 +1,215 @@
+{
+  "$schema": "../../../schema/scenelink.config.schema.json",
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Space1",
+    "engine": "unity",
+    "engineRoot": "Unity-Project"
+  },
+  "metadata": {
+    "propertyPrefix": "scenelink_",
+    "legacyPrefixes": ["space1_"],
+    "definitions": {
+      "faction": {
+        "label": "Faction",
+        "description": "Grouping faction used for bulk export paths and filenames.",
+        "values": {
+          "LEGACY": "Legacy",
+          "ARES": "Ares",
+          "CORP": "Corp"
+        },
+        "aliases": {
+          "NASA": "LEGACY"
+        }
+      },
+      "role": {
+        "label": "Role",
+        "description": "Connector role used for bulk export paths and filenames.",
+        "values": {
+          "CORE": "Core",
+          "POWERHV": "PowerHV",
+          "DATADIGITAL": "DataDigital",
+          "CONTROLANALOG": "ControlAnalog",
+          "SUITUMBILICAL": "SuitUmbilical"
+        }
+      },
+      "standard": {
+        "label": "Standard",
+        "description": "Optional Corp connector standard used in CORP bulk export paths and filenames.",
+        "values": {
+          "SECURLINK": "SecureLink",
+          "MANIFOLD": "Manifold",
+          "HVDEADBOLT": "HVDeadbolt"
+        }
+      },
+      "collision_domain": {
+        "label": "Collision Domain",
+        "description": "Optional collider-domain metadata for objects in exported FBX files.",
+        "values": {
+          "INTERNAL": "Internal",
+          "EXTERNAL_LOFI": "External LoFi",
+          "EXTERNAL_HIFI": "External HiFi",
+          "MOVABLE": "Movable"
+        },
+        "nameTokens": {
+          "INTERNAL": "_INTERNAL",
+          "EXTERNAL_LOFI": "_EXTERNAL_LOFI",
+          "EXTERNAL_HIFI": "_EXTERNAL_HIFI",
+          "MOVABLE": "_MOVABLE"
+        }
+      }
+    }
+  },
+  "assetTypes": {
+    "GENERAL": {
+      "label": "General Model",
+      "pathTemplate": "Assets/_Game/Models"
+    },
+    "SPACECRAFT": {
+      "label": "Spacecraft",
+      "requiredMetadata": ["faction", "name"],
+      "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+      "requiresPartKind": true,
+      "partKinds": {
+        "HULL": {
+          "label": "Hull",
+          "collectionPath": "90_Export/EXP_Hull",
+          "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requiresSection": false,
+          "exportChildren": true
+        },
+        "DECK": {
+          "label": "Deck",
+          "collectionPath": "90_Export/EXP_Deck",
+          "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requiresSection": true,
+          "exportChildren": true
+        },
+        "MODULE": {
+          "label": "Module",
+          "collectionPath": "90_Export/EXP_Module",
+          "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requiresSection": true,
+          "exportChildren": true
+        },
+        "BLOCKOUT": {
+          "label": "Blockout",
+          "collectionPath": "90_Export/EXP_Blockout",
+          "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requiresSection": false,
+          "exportChildren": true
+        }
+      },
+      "assembly": {
+        "enabled": true,
+        "modulePrefix": "Module_"
+      }
+    },
+    "SPLICING_CONNECTOR": {
+      "label": "Splicing Connector",
+      "requiredMetadata": ["faction", "role"],
+      "conditionalMetadata": {
+        "standard": { "when": { "faction": "CORP" } }
+      },
+      "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+      "pathTemplateOverrides": [
+        {
+          "when": { "faction": "CORP" },
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+        }
+      ],
+      "partKinds": {
+        "PLUG": {
+          "label": "Plug",
+          "collectionPath": "90_Export/EXP_Plug",
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+          "pathTemplateOverrides": [
+            {
+              "when": { "faction": "CORP" },
+              "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+            }
+          ]
+        },
+        "SOCKET": {
+          "label": "Socket",
+          "collectionPath": "90_Export/EXP_Socket",
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+          "pathTemplateOverrides": [
+            {
+              "when": { "faction": "CORP" },
+              "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+            }
+          ]
+        }
+      }
+    },
+    "PLUG": {
+      "label": "Plug (Splicing)",
+      "requiredMetadata": ["faction", "name", "role"],
+      "conditionalMetadata": {
+        "standard": { "when": { "faction": "CORP" } }
+      },
+      "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+      "pathTemplateOverrides": [
+        {
+          "when": { "faction": "CORP" },
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+        }
+      ]
+    },
+    "SOCKET": {
+      "label": "Socket (Splicing)",
+      "requiredMetadata": ["faction", "name", "role"],
+      "conditionalMetadata": {
+        "standard": { "when": { "faction": "CORP" } }
+      },
+      "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+      "pathTemplateOverrides": [
+        {
+          "when": { "faction": "CORP" },
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+        }
+      ]
+    },
+    "CONTROL": {
+      "label": "Control (Splicing)",
+      "requiredMetadata": ["faction", "name", "role"],
+      "conditionalMetadata": {
+        "standard": { "when": { "faction": "CORP" } }
+      },
+      "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+      "pathTemplateOverrides": [
+        {
+          "when": { "faction": "CORP" },
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+        }
+      ]
+    },
+    "OTHER": {
+      "label": "Other",
+      "pathTemplate": "Assets/_Game/Models"
+    }
+  },
+  "conventions": {
+    "prefabMarkerPrefix": "Prefab_",
+    "pinMarkerPrefix": "Pin_",
+    "colliders": {
+      "mesh": ["UCX_", "MCDCX_"],
+      "box": ["UBX_"],
+      "sphere": ["USP_"],
+      "capsule": ["UCP_"]
+    },
+    "textureSuffixes": {
+      "albedo": "_Albedo",
+      "normal": "_Normal",
+      "mask": "_Mask"
+    },
+    "upAxis": "Z"
+  },
+  "customProperties": {
+    "collision_domain": {
+      "definition": "collision_domain",
+      "description": "Collider domain of an object, read by the engine on import."
+    }
+  }
+}

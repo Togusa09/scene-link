@@ -1,0 +1,17 @@
+{
+  "description": "Expected result for each invalid-*.json fixture. layer 'schema': the JSON Schema rejects it. layer 'semantic': the JSON Schema accepts it and the cross-reference checks reject it. errorPath is the single JSON path reported.",
+  "cases": [
+    { "file": "invalid-missing-project.json", "layer": "schema", "errorPath": "$.project", "rule": "project is required" },
+    { "file": "invalid-schema-version.json", "layer": "schema", "errorPath": "$.schemaVersion", "rule": "schemaVersion must be a known version" },
+    { "file": "invalid-unknown-key.json", "layer": "schema", "errorPath": "$.assetTypes.GENERAL.collectionPath", "rule": "unknown keys are rejected" },
+    { "file": "invalid-asset-type-without-path.json", "layer": "schema", "errorPath": "$.assetTypes.GENERAL", "rule": "an asset type needs pathTemplate or partKinds" },
+    { "file": "invalid-path-template-parent-segment.json", "layer": "schema", "errorPath": "$.assetTypes.GENERAL.pathTemplate", "rule": "path templates cannot leave the engine root" },
+    { "file": "invalid-value-key-case.json", "layer": "schema", "errorPath": "$.metadata.definitions.faction.values.ares", "rule": "value keys are upper case" },
+    { "file": "invalid-reserved-definition-key.json", "layer": "schema", "errorPath": "$.metadata.definitions.name", "rule": "built-in fields cannot be redefined" },
+    { "file": "invalid-alias-target.json", "layer": "semantic", "errorPath": "$.metadata.definitions.faction.aliases.NASA", "rule": "aliases map to an existing value" },
+    { "file": "invalid-unknown-placeholder.json", "layer": "semantic", "errorPath": "$.assetTypes.SPACECRAFT.pathTemplate", "rule": "placeholders name a definition or a built-in field" },
+    { "file": "invalid-condition-value.json", "layer": "semantic", "errorPath": "$.assetTypes.CONNECTOR.pathTemplateOverrides[0].when.faction", "rule": "conditions use an existing value" },
+    { "file": "invalid-required-metadata-field.json", "layer": "semantic", "errorPath": "$.assetTypes.GENERAL.requiredMetadata[0]", "rule": "required fields are definitions or built-in fields" },
+    { "file": "invalid-custom-property-definition.json", "layer": "semantic", "errorPath": "$.customProperties.collision_domain.definition", "rule": "custom properties reference an existing definition" }
+  ]
+}
