@@ -6,7 +6,6 @@ never imports ``jsonschema``.
 """
 
 import json
-import re
 import tempfile
 import unittest
 from copy import deepcopy
@@ -15,6 +14,8 @@ from pathlib import Path
 import pytest
 
 from scene_link import path_utils, project_config
+
+from . import config_mutations
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "schema" / "scenelink.config.schema.json"
@@ -107,78 +108,9 @@ def test_schema_verdict_matches_layer(case):
     assert schema_valid == (case["layer"] == "semantic")
 
 
-# Values swapped in for every node of a valid config. Together they hit each
-# type check, pattern and enum in the schema.
-_SUBSTITUTES = [
-    None, True, 0, 1.5, "", "x", "UPPER_KEY", "lower_key", "Prefix_", "_Suffix",
-    "Assets/{faction}/Models", "Assets/../Out", "/abs", "Assets/{bad key}",
-    "Z", "1.0", "name", [], ["UCX_"], ["UCX_", "UCX_"], {}, {"when": {"faction": "CORP"}},
-]
-
-
-_MAP_KEY = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-
-
-def _fixed_schema_keys(node, found):
-    """Collect every property name the schema fixes, so they are not treated as map entries."""
-    if isinstance(node, dict):
-        found.update(node.get("properties", {}))
-        for value in node.values():
-            _fixed_schema_keys(value, found)
-    elif isinstance(node, list):
-        for value in node:
-            _fixed_schema_keys(value, found)
-    return found
-
-
-_FIXED_KEYS = frozenset(_fixed_schema_keys(_read_json(SCHEMA_PATH), set()))
-
-
-def _mutations(document):
-    """Yield (description, mutated document) for single edits to ``document``."""
-
-    def walk(node, path):
-        if isinstance(node, dict):
-            yield path + ("<add zzUnknown>",), lambda parent: parent.__setitem__("zzUnknown", "x")
-            yield path + ("<add BAD KEY>",), lambda parent: parent.__setitem__("BAD KEY", {})
-            for key in list(node):
-                yield path + (key, "<delete>"), (lambda k: lambda parent: parent.pop(k))(key)
-                for index, substitute in enumerate(_SUBSTITUTES):
-                    yield (
-                        path + (key, f"<set {index}>"),
-                        (lambda k, s: lambda parent: parent.__setitem__(k, deepcopy(s)))(key, substitute),
-                    )
-                yield from walk(node[key], path + (key,))
-        elif isinstance(node, list):
-            yield path + ("<append dup>",), lambda parent: parent.append(deepcopy(parent[0])) if parent else None
-            for index in range(len(node)):
-                for sub_index, substitute in enumerate(_SUBSTITUTES):
-                    yield (
-                        path + (index, f"<set {sub_index}>"),
-                        (lambda i, s: lambda parent: parent.__setitem__(i, deepcopy(s)))(index, substitute),
-                    )
-                yield from walk(node[index], path + (index,))
-
-    seen = set()
-    for description, edit in walk(document, ()):
-        # Entries of one map (e.g. every part kind) share a schema location:
-        # mutate only the first entry at each location to keep the test fast.
-        location = tuple(
-            "<item>" if isinstance(step, int)
-            else "<entry>" if _MAP_KEY.match(step) and step not in _FIXED_KEYS
-            else step
-            for step in description
-        )
-        if location in seen:
-            continue
-        seen.add(location)
-        mutated = deepcopy(document)
-        parent = mutated
-        for step in description[:-2] if not str(description[-1]).startswith(("<add", "<append")) else description[:-1]:
-            parent = parent[step]
-        edit(parent)
-        yield description, mutated
-
+# Single edits that hit each type check, pattern and enum in the schema. The
+# same edits, with the Python validator's verdicts, are written to
+# fixtures/config/validation-cases.json for the engine packages.
 
 @pytest.mark.parametrize("name", ["minimal.json", "space1.json"])
 def test_python_validator_agrees_with_schema_on_mutations(name):
@@ -186,14 +118,23 @@ def test_python_validator_agrees_with_schema_on_mutations(name):
     document = _read_json(FIXTURES / name)
     disagreements = []
     checked = 0
-    for description, mutated in _mutations(document):
+    for edit in config_mutations.mutations(document):
         checked += 1
+        mutated = config_mutations.apply_edit(document, edit)
         schema_valid = validator.is_valid(mutated)
         python_valid = project_config.validate_structure(mutated) == []
         if schema_valid != python_valid:
-            disagreements.append((description, schema_valid, python_valid))
+            disagreements.append((edit, schema_valid, python_valid))
     assert checked > 100
     assert disagreements == []
+
+
+def test_validation_cases_fixture_is_current():
+    """validation-cases.json must match the Python validator. Regenerate with
+    'python -m tests.config_mutations' after changing the schema or validator."""
+    expected = config_mutations.format_validation_cases(config_mutations.build_validation_cases())
+    actual = config_mutations.VALIDATION_CASES.read_text(encoding="utf-8")
+    assert actual == expected
 
 
 def test_schema_defaults_match_python_defaults():
