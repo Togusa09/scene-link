@@ -1,6 +1,6 @@
 import unittest
-from space1_unity_export import operators
-from .. import validation
+from scene_link import operators
+from scene_link import validation
 
 class MockCollection:
     def __init__(self, name):

@@ -1,5 +1,5 @@
 import unittest
-from ..marker_utils import marker_utils
+from scene_link.marker_utils import marker_utils
 
 class MockCollection:
     """Mock Blender collection supporting both attribute and dict-like custom property access."""
@@ -21,7 +21,7 @@ class MockCollection:
 class TestMarkerNameGeneration(unittest.TestCase):
     def test_module_marker_name(self):
         # Simulate a module collection instance
-        from ..marker_utils import marker_utils
+        from scene_link.marker_utils import marker_utils
         instanced_collection = MockCollection("Engine_Bell_Vacuum")
         part_kind = "MODULE"
         marker_name = marker_utils.get_prefab_marker_name(instanced_collection, part_kind, 1)

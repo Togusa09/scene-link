@@ -1,5 +1,5 @@
 """
-pytest configuration for space1_unity_export unit tests.
+pytest configuration for scene_link unit tests.
 
 ``fake-bpy-module`` (installed in site-packages) is a type-stubs-only package
 (.pyi files). It provides the ``bpy`` namespace package for IDE type-checking

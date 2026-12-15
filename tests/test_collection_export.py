@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 import sys
 import os
-from space1_unity_export import blender_context, operators
+from scene_link import blender_context, operators
 
 class TestSynthesizePrefabMarkerEmpties(unittest.TestCase):
 
@@ -529,7 +529,7 @@ class TestResolveCollectionExportObjects(unittest.TestCase):
         collection = make_collection("ExportRoot")
         export_objects = [make_object("VisiblePart")]
 
-        with patch("space1_unity_export.operators._collect_collection_objects", return_value=export_objects) as mock_collect:
+        with patch("scene_link.operators._collect_collection_objects", return_value=export_objects) as mock_collect:
             objects, err = operators._resolve_collection_export_objects(context, collection, use_visible=True)
 
         self.assertEqual(objects, export_objects)
@@ -541,7 +541,7 @@ class TestResolveCollectionExportObjects(unittest.TestCase):
         collection = make_collection("ExportRoot")
         export_objects = [make_object("HiddenPart")]
 
-        with patch("space1_unity_export.operators._collect_collection_objects", return_value=export_objects) as mock_collect:
+        with patch("scene_link.operators._collect_collection_objects", return_value=export_objects) as mock_collect:
             objects, err = operators._resolve_collection_export_objects(context, collection, use_visible=False)
 
         self.assertEqual(objects, export_objects)
@@ -552,7 +552,7 @@ class TestResolveCollectionExportObjects(unittest.TestCase):
         context = MagicMock()
         collection = make_collection("ExportRoot")
 
-        with patch("space1_unity_export.operators._collect_collection_objects", return_value=[]) as mock_collect:
+        with patch("scene_link.operators._collect_collection_objects", return_value=[]) as mock_collect:
             objects, err = operators._resolve_collection_export_objects(context, collection, use_visible=False)
 
         self.assertEqual(objects, [])

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .. import asset_type_config_io, constants
+from scene_link import asset_type_config_io, constants
 
 
 class TestAssetTypeConfigIO(unittest.TestCase):

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from space1_unity_export import blender_context
+from scene_link import blender_context
 
 from .test_collection_export import make_collection, make_object, make_scene
 
@@ -76,7 +76,7 @@ class TestVisibilityOverrideHelpers(unittest.TestCase):
         context.view_layer.layer_collection.collection = make_collection("Scene")
         context.view_layer.layer_collection.children = [layer_collection]
 
-        with patch("space1_unity_export.blender_context._find_layer_collection_recursive", return_value=layer_collection):
+        with patch("scene_link.blender_context._find_layer_collection_recursive", return_value=layer_collection):
             backup = blender_context._override_visibility_for_export(context, export_root)
 
         self.assertFalse(layer_collection.exclude)

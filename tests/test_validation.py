@@ -6,7 +6,7 @@ Run with:
 """
 
 import unittest
-from .. import constants, validation
+from scene_link import constants, validation
 
 
 class TestMetadataValidation(unittest.TestCase):

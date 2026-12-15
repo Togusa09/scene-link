@@ -8,7 +8,7 @@ Run with:
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from .. import path_utils
+from scene_link import path_utils
 
 
 class TestUnityProjectDetection(unittest.TestCase):

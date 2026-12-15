@@ -1,12 +1,12 @@
 """Unit tests for spacecraft template operator input helpers.
 
 Run with:
-    python -m unittest space1_unity_export.tests.test_spacecraft_template_operator
+    python -m unittest scene_link.tests.test_spacecraft_template_operator
 """
 
 import unittest
 
-from .. import template_input
+from scene_link import template_input
 
 
 class TestTemplateInput(unittest.TestCase):

@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 from .test_collection_export import make_collection, make_scene
 
-from space1_unity_export import operators
+from scene_link import operators
 
 import bpy
 

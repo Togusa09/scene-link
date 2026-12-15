@@ -64,7 +64,7 @@ def test_inference_prefers_leaf_marker(monkeypatch):
     monkeypatch.setitem(sys.modules, "bpy", fake_bpy)
 
     # import the operators module after inserting fake bpy
-    operators = importlib.import_module("space1_unity_export.operators")
+    operators = importlib.import_module("scene_link.operators")
     importlib.reload(operators)
 
     # Create an object that instances the leaf collection

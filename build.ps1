@@ -9,13 +9,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$packageName = Split-Path -Leaf $scriptDir
+$packageName = "scene_link"
+$packageDir = Join-Path $scriptDir $packageName
 $outputDir = Join-Path $scriptDir $OutputDirectory
 $tempRoot = Join-Path $scriptDir ".build_tmp"
 $stagingDir = Join-Path $tempRoot $packageName
 
 Write-Host "=== SceneLink Publisher Blender Add-on Build ===" -ForegroundColor Cyan
-Write-Host "Plugin directory: $scriptDir"
+Write-Host "Package directory: $packageDir"
 Write-Host "Output directory: $outputDir"
 
 if ($Clean) {
@@ -47,7 +48,7 @@ function Get-PythonExe {
     $py = Get-Command python -ErrorAction SilentlyContinue
     if ($py) { return $py.Path }
 
-    throw "Could not locate a Python executable. Ensure 'python' is on PATH or create a .venv in the plugin folder."
+    throw "Could not locate a Python executable. Ensure 'python' is on PATH or create a .venv in the repository root."
 }
 
 function Run-Tests {
@@ -73,7 +74,7 @@ function Run-Tests {
 }
 
 function Get-PluginVersion {
-    $initPath = Join-Path $scriptDir "__init__.py"
+    $initPath = Join-Path $packageDir "__init__.py"
     $content = Get-Content -Path $initPath -Raw
 
     $versionMatch = [regex]::Match($content, '"version"\s*:\s*\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)\)')
@@ -104,10 +105,10 @@ function Stage-Files {
 
     New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
 
-    $sourceFiles = Get-ChildItem -Path $scriptDir -Recurse -File
+    $sourceFiles = Get-ChildItem -Path $packageDir -Recurse -File
 
     foreach ($file in $sourceFiles) {
-        $relative = $file.FullName.Substring($scriptDir.Length).TrimStart([char[]]"\\/")
+        $relative = $file.FullName.Substring($packageDir.Length).TrimStart([char[]]"\\/")
         $normalized = $relative -replace '/', '\\'
 
         $skip = (

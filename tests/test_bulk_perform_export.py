@@ -89,9 +89,9 @@ class TestBulkPerformExport(unittest.TestCase):
         # Import module now that fake bpy exists
         import importlib, os
         # sys.path hack removed; use package import
-        bulk_export_panel = importlib.import_module('space1_unity_export.bulk_export_panel')
+        bulk_export_panel = importlib.import_module('scene_link.bulk_export_panel')
 
-        with patch("space1_unity_export.preferences.get_unity_project_path", return_value="") as _p:
+        with patch("scene_link.preferences.get_unity_project_path", return_value="") as _p:
             # Patch bpy.ops.space1.export_to_unity to simulate success when called
             with patch("bpy.ops.space1.export_to_unity", return_value={'FINISHED'}) as mock_export:
                 # Instantiate operator and capture reports

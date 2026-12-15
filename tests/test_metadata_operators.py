@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 import bpy
-from space1_unity_export import operators, constants
+from scene_link import operators, constants
 
 def make_object(name):
     obj = MagicMock()
@@ -36,7 +36,7 @@ class TestMetadataOperators(unittest.TestCase):
     def tearDown(self):
         constants.BULK_ASSET_SCHEMAS = self.registry_backup
 
-    @patch("space1_unity_export.operators._iter_selected_with_optional_children")
+    @patch("scene_link.operators._iter_selected_with_optional_children")
     def test_apply_metadata_sets_property(self, mock_iter):
         obj = make_object("TestObj")
         mock_iter.return_value = [obj]
@@ -51,7 +51,7 @@ class TestMetadataOperators(unittest.TestCase):
         
         obj.__setitem__.assert_called_once_with("scenelink_collision_domain", "INTERNAL")
 
-    @patch("space1_unity_export.operators._iter_selected_with_optional_children")
+    @patch("scene_link.operators._iter_selected_with_optional_children")
     def test_apply_metadata_appends_token(self, mock_iter):
         obj = make_object("TestObj")
         mock_iter.return_value = [obj]
@@ -66,7 +66,7 @@ class TestMetadataOperators(unittest.TestCase):
         
         self.assertEqual(obj.name, "TestObj_INTERNAL")
 
-    @patch("space1_unity_export.operators._iter_selected_with_optional_children")
+    @patch("scene_link.operators._iter_selected_with_optional_children")
     def test_clear_metadata_removes_property(self, mock_iter):
         obj = make_object("TestObj")
         obj.__contains__.side_effect = lambda k: k == "scenelink_collision_domain"
@@ -81,7 +81,7 @@ class TestMetadataOperators(unittest.TestCase):
         
         obj.__delitem__.assert_called_once_with("scenelink_collision_domain")
 
-    @patch("space1_unity_export.operators._iter_selected_with_optional_children")
+    @patch("scene_link.operators._iter_selected_with_optional_children")
     def test_clear_metadata_strips_token(self, mock_iter):
         obj = make_object("TestObj_INTERNAL")
         obj.__contains__.side_effect = lambda k: k == "scenelink_collision_domain"
@@ -96,7 +96,7 @@ class TestMetadataOperators(unittest.TestCase):
         
         self.assertEqual(obj.name, "TestObj")
 
-    @patch("space1_unity_export.operators._iter_selected_with_optional_children")
+    @patch("scene_link.operators._iter_selected_with_optional_children")
     def test_clear_all_metadata(self, mock_iter):
         obj = make_object("TestObj_INTERNAL")
         obj.__contains__.side_effect = lambda k: k in ["scenelink_collision_domain", "scenelink_faction"]

@@ -1,6 +1,6 @@
 import unittest
 
-from space1_unity_export import fbx_settings
+from scene_link import fbx_settings
 
 
 class TestBuildExportSettings(unittest.TestCase):

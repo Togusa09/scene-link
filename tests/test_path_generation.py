@@ -13,7 +13,7 @@ Or in Blender Python console:
 
 import unittest
 from pathlib import Path
-from .. import path_utils, constants
+from scene_link import path_utils, constants
 
 
 class TestPathGeneration(unittest.TestCase):
@@ -215,7 +215,7 @@ class TestPathGeneration(unittest.TestCase):
         """If unity_project_root is empty, generation should fail for spacecraft exports."""
         # Simulate auto-detect failing by patching find_unity_project_root
         from unittest.mock import patch
-        with patch('space1_unity_export.path_utils.find_unity_project_root', return_value=None):
+        with patch('scene_link.path_utils.find_unity_project_root', return_value=None):
             path, is_valid = path_utils.generate_export_path(
                 asset_type="SPACECRAFT",
                 faction="ARES",
