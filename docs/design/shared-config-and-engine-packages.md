@@ -1,6 +1,6 @@
 # Shared project config and engine packages
 
-**Status:** Draft, 2026-12-15. Not yet implemented. Revised 2026-12-15: Unity-side settings and extension points are a ScriptableObject subclassed by each project.
+**Status:** Draft, 2026-12-15. Revised 2026-12-15: Unity-side settings and extension points are a ScriptableObject subclassed by each project. S1 (schema, fixtures, loader) implemented 2026-12-15; see [Roadmap](#roadmap).
 **First consumer:** Space1 (tracked in Space1's `Documentation/Planning/Active/scene-link-adoption/`).
 
 ## Problem
@@ -33,48 +33,93 @@ A consuming project describes its domain in **one committed JSON file**. The Ble
 
 - **Name and location:** `scenelink.config.json`, committed in the consuming repository. The default location is the repository root. Both sides can be pointed at another path.
 - **Contract:** a JSON Schema at `schema/scenelink.config.schema.json` in this repository, versioned with a top-level `"schemaVersion"`. Breaking changes bump the major version, and each side ships a migration from the previous version.
-- **Sections (v1 draft):**
+- **Sections (v1):** abridged from `tests/fixtures/config/space1.json`, which holds all of Space1's current domain. The schema is the reference for every field and default.
 
 ```jsonc
 {
   "schemaVersion": "1.0",
-  "project": { "name": "Space1", "engine": "unity", "assetsRoot": "Unity-Project" },
+  "project": { "name": "Space1", "engine": "unity", "engineRoot": "Unity-Project" },  // engineRoot: relative to this file
   "metadata": {
     "propertyPrefix": "scenelink_",          // key prefix for custom props written to .blend and FBX
     "legacyPrefixes": ["space1_"],           // read-only fallbacks
     "definitions": {                         // today's BULK_ASSET_SCHEMAS.metadata_definitions
-      "faction": { "name": "Faction", "values": { "ARES": "Ares", "CORP": "Corp", "LEGACY": "Legacy" }, "aliases": { "NASA": "LEGACY" } }
-    }
-  },
-  "assetTypes": {                            // today's BULK_ASSET_SCHEMAS.asset_types, plus engine import rules
-    "SPACECRAFT": {
-      "requiredMetadata": ["faction", "name"],
-      "partKinds": {
-        "HULL": { "collectionPath": "Spacecraft/Hull", "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models/{file}.fbx" }
+      "faction": {
+        "label": "Faction",
+        "values": { "LEGACY": "Legacy", "ARES": "Ares", "CORP": "Corp" },   // key -> display name used in paths
+        "aliases": { "NASA": "LEGACY" }
       },
-      "assembly": {                          // consumed by the engine package
-        "enabled": true,
-        "prefabFolder": "Prefabs",
-        "authoredFolder": "Authored",
-        "sharedModulesRoot": "Assets/_Game/Spacecraft/Shared",
-        "modulePrefix": "Module_"
+      "collision_domain": {
+        "label": "Collision Domain",
+        "values": { "INTERNAL": "Internal", "MOVABLE": "Movable" },
+        "nameTokens": { "INTERNAL": "_INTERNAL", "MOVABLE": "_MOVABLE" }   // object-name suffix fallback
       }
     }
   },
-  "conventions": {
+  "assetTypes": {                            // every asset type, not only the bulk-exportable ones
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/_Game/Models" },
+    "SPACECRAFT": {
+      "label": "Spacecraft",
+      "requiredMetadata": ["faction", "name"],
+      "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",    // single export
+      "requiresPartKind": true,
+      "partKinds": {                         // bulk export
+        "DECK": {
+          "label": "Deck",
+          "collectionPath": "90_Export/EXP_Deck",
+          "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requiresSection": true,
+          "exportChildren": true
+        }
+      },
+      "assembly": { "enabled": true, "modulePrefix": "Module_" }          // consumed by the engine package
+    },
+    "SPLICING_CONNECTOR": {
+      "label": "Splicing Connector",
+      "requiredMetadata": ["faction", "role"],
+      "conditionalMetadata": { "standard": { "when": { "faction": "CORP" } } },
+      "partKinds": {
+        "PLUG": {
+          "collectionPath": "90_Export/EXP_Plug",
+          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+          "pathTemplateOverrides": [
+            { "when": { "faction": "CORP" }, "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models" }
+          ]
+        }
+      }
+    }
+  },
+  "conventions": {                           // all optional; these are the defaults
     "prefabMarkerPrefix": "Prefab_",
     "pinMarkerPrefix": "Pin_",
-    "colliders": { "mesh": ["UCX_", "MCDCX_"], "box": "UBX_", "sphere": "USP_", "capsule": "UCP_" },
+    "colliders": { "mesh": ["UCX_", "MCDCX_"], "box": ["UBX_"], "sphere": ["USP_"], "capsule": ["UCP_"] },
     "textureSuffixes": { "albedo": "_Albedo", "normal": "_Normal", "mask": "_Mask" },
     "upAxis": "Z"
   },
   "customProperties": {                      // FBX custom properties the engine side receives
-    "collision_domain": { "values": ["INTERNAL", "EXTERNAL_LOFI", "EXTERNAL_HIFI", "MOVABLE"] }
+    "collision_domain": { "definition": "collision_domain" }
   }
 }
 ```
 
 - **Path templates are the single source** for export paths. The engine package matches imported assets by turning the same template into a pattern, so Blender writes and Unity recognises the same layout. This replaces the hand-written `SpacecraftModelPath` regex.
+- **A path template is a folder**, relative to `project.engineRoot`. The add-on appends `/<file>.fbx`; the file name is not part of the template. Placeholders are metadata definition keys, which receive the value's display name (`ARES` → `Ares`), and the built-in free-text fields `{name}` and `{section}`. A path can't be built while any placeholder is empty. Templates use forward slashes only and can't be absolute or contain a `..` segment, so a config can't write outside the engine project.
+- **Overrides** replace today's `path_template_corp`. Overrides are tried in order. An override is used when every field in its `when` has the given value and all of its placeholders are filled; otherwise `pathTemplate` is used. So "CORP with a standard" is `when: {faction: CORP}` plus a template that uses `{standard}`.
+- **Validation layers.** The JSON Schema covers structure: types, required keys, key and value patterns, and no unknown keys. A second layer checks cross-references the schema can't express: aliases and `nameTokens` point at existing values; `requiredMetadata`, conditions and placeholders name existing definitions or built-in fields; `customProperties.*.definition` exists; and no legacy prefix equals the current one. The second layer runs only on a structurally valid file. Every error has a JSON path, e.g. `$.assetTypes.SPACECRAFT.partKinds.HULL.pathTemplate`.
+- **Versioning.** `schemaVersion` is an enum of the versions a reader knows, and unknown keys are errors, so typos are caught. A minor version adds fields and extends the enum; a reader rejects a newer version rather than ignore fields it doesn't know.
+
+#### Changes from the first draft (made in S1)
+
+The first draft's example was illustrative. Where it differed from how `constants.py` and `path_utils.py` work, v1 follows the code:
+
+- `pathTemplate` is a folder template, not a full file path with `{file}.fbx`, matching today's `path_template`.
+- `project.assetsRoot` is now `engineRoot`, the engine project folder relative to the config file. Templates already start with `Assets/`, so "assets root" was misleading.
+- Labels are `label` everywhere. The draft used `name` for definitions, which clashed with the built-in `{name}` field.
+- `path_template_corp` and the hard-coded `faction == "CORP"` check became general `pathTemplateOverrides`. `conditionalMetadata` uses the same structured `when` instead of an expression string.
+- `assetTypes` lists all seven of today's types, each with a `label` (today's `ASSET_TYPES`). Types that export singly carry the `pathTemplate` that `generate_export_path` hard-codes today. `requiresPartKind` captures its "spacecraft needs a part kind" check.
+- `assembly` keeps only `enabled` and `modulePrefix`. `prefabFolder`, `authoredFolder` and `sharedModulesRoot` are output folders, which [What goes where](#what-goes-where) assigns to the Unity settings asset.
+- Every collider shape takes a list of prefixes, not only `mesh`.
+- `customProperties` names a metadata definition instead of repeating its values. Definitions gained `nameTokens` (today's `tokens`).
+- `metadata`, `conventions` and `customProperties` are optional, with schema defaults. The smallest valid config is `schemaVersion`, `project.name` and one asset type.
 
 ### 2. Editing and syncing
 
@@ -120,7 +165,7 @@ The JSON file is canonical. Each side can load it, edit it in its own UI, and wr
 
 ### 4. Shared test fixtures
 
-`tests/fixtures/config/` holds sample configs (minimal, Space1-like, invalid cases), and a table of `{ metadata → expected export path }` cases. pytest uses them for the add-on. The Unity package's EditMode tests load the same files (copied into the package's test folder by the build script). That way, path generation and path matching are checked against one source.
+`tests/fixtures/config/` holds sample configs (`minimal.json`, `space1.json` and `invalid-*.json`), and a table of `{ metadata → expected export path }` cases (`path-cases.json`). `invalid-cases.json` records, for each invalid file, the rule it breaks, which validation layer catches it and the expected error path. pytest uses them for the add-on. The Unity package's EditMode tests load the same files (copied into the package's test folder by the build script). That way, path generation and path matching are checked against one source.
 
 ## Compatibility
 
@@ -132,7 +177,7 @@ The JSON file is canonical. Each side can load it, edit it in its own UI, and wr
 
 | # | Step | Depends on |
 | :---: | --- | :---: |
-| S1 | JSON Schema v1 and fixtures. Export Space1's current constants as the reference config. Add a Python loader and validator with tests. | — |
+| S1 | JSON Schema v1 and fixtures. Export Space1's current constants as the reference config. Add a Python loader and validator with tests. **Done 2026-12-15:** `schema/scenelink.config.schema.json`, `scene_link/project_config.py`, `tests/fixtures/config/`. Verified by `tests/test_project_config.py`: the fixtures pass or fail as listed; `jsonschema` and the Python validator agree on the fixtures and on about 1,900 single-edit mutations of the valid ones; `space1.json` converts to exactly today's `BULK_ASSET_SCHEMAS`, `ASSET_TYPES`, value tables and property-key maps; and every `path-cases.json` row matches both today's `path_utils` and a resolver that reads only the config. | — |
 | S2 | The add-on reads the config instead of `constants.py` domain tables. Preferences path and auto-detect; load/save operators; generic default. Fix the leftovers listed above. | S1 |
 | S3 | Unity package skeleton: UPM layout, asmdef and a `com.unity.nuget.newtonsoft-json` dependency (`JsonUtility` can't read dictionaries). Add `SceneLinkUnitySettings`, the Project Settings page, the config loader and validator, fixture-driven EditMode tests and a CI job. **Spike:** settings and config load correctly on a clean `Library/` import. | S1 |
 | S4 | Move the generic processors into the package and call the settings hooks. Path matching comes from templates. Register the custom dependency for reimport on change. | S3 |
