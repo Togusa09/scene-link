@@ -452,7 +452,7 @@ Issues and improvements:
 
 ## License
 
-License to be decided.
+SceneLink is licensed under the [GNU General Public License v3.0](LICENSE).
 
 ---
 
