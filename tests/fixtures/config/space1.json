@@ -143,34 +143,6 @@
         }
       }
     },
-    "PLUG": {
-      "label": "Plug (Splicing)",
-      "requiredMetadata": ["faction", "name", "role"],
-      "conditionalMetadata": {
-        "standard": { "when": { "faction": "CORP" } }
-      },
-      "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
-      "pathTemplateOverrides": [
-        {
-          "when": { "faction": "CORP" },
-          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
-        }
-      ]
-    },
-    "SOCKET": {
-      "label": "Socket (Splicing)",
-      "requiredMetadata": ["faction", "name", "role"],
-      "conditionalMetadata": {
-        "standard": { "when": { "faction": "CORP" } }
-      },
-      "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
-      "pathTemplateOverrides": [
-        {
-          "when": { "faction": "CORP" },
-          "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
-        }
-      ]
-    },
     "CONTROL": {
       "label": "Control (Splicing)",
       "requiredMetadata": ["faction", "name", "role"],

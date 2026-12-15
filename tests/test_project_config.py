@@ -306,8 +306,14 @@ class TestSpace1Conversion(unittest.TestCase):
         cls.config = project_config.load_config(str(FIXTURES / "space1.json"))
         cls.tables = project_config.to_internal_tables(cls.config)
 
+    # Asset types the config deliberately drops: PLUG and SOCKET are part
+    # kinds of SPLICING_CONNECTOR. The add-on still lists them until S2.
+    REMOVED_ASSET_TYPES = ("PLUG", "SOCKET")
+
     def assertSameTable(self, name):
         expected = getattr(constants, name)
+        if name == "ASSET_TYPES":
+            expected = {k: v for k, v in expected.items() if k not in self.REMOVED_ASSET_TYPES}
         actual = self.tables[name]
         self.assertEqual(actual, expected, name)
         if isinstance(expected, dict):
@@ -322,6 +328,14 @@ class TestSpace1Conversion(unittest.TestCase):
                      "ROLES", "CORP_STANDARDS", "COLLISION_DOMAIN_VALUES"):
             with self.subTest(name=name):
                 self.assertSameTable(name)
+
+    def test_plug_and_socket_are_connector_part_kinds_not_asset_types(self):
+        asset_types = self.config["assetTypes"]
+        for kind in self.REMOVED_ASSET_TYPES:
+            with self.subTest(kind=kind):
+                self.assertNotIn(kind, asset_types)
+                self.assertIn(kind, asset_types["SPLICING_CONNECTOR"]["partKinds"])
+                self.assertIn(kind, constants.ASSET_TYPES, "update REMOVED_ASSET_TYPES once S2 drops it")
 
     def test_property_keys(self):
         for name in ("COLLISION_DOMAIN_PROP", "CUSTOM_PROPS", "LEGACY_CUSTOM_PROPS"):

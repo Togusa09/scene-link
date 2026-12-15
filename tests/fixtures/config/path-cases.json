@@ -56,26 +56,26 @@
     },
     {
       "id": "single-plug-corp-without-standard",
-      "export": "single", "assetType": "PLUG", "partKind": null,
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
       "metadata": { "faction": "CORP", "role": "CORE" }, "fileName": "Plug_Corp_SecureLink_Core",
       "expected": "Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx"
     },
     {
       "id": "single-plug-corp-with-standard",
-      "export": "single", "assetType": "PLUG", "partKind": null,
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
       "metadata": { "faction": "CORP", "role": "CORE", "standard": "SECURLINK" }, "fileName": "Plug_Corp_SecureLink_Core",
       "expected": "Assets/_Game/Splicing/Factions/Corp/SecureLink/Core/Models/Plug_Corp_SecureLink_Core.fbx"
     },
     {
       "id": "single-plug-standard-ignored-outside-corp",
       "note": "From path_utils.generate_export_path, not test_path_generation.py.",
-      "export": "single", "assetType": "PLUG", "partKind": null,
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
       "metadata": { "faction": "LEGACY", "role": "CORE", "standard": "SECURLINK" }, "fileName": "Plug_Legacy_Core",
       "expected": "Assets/_Game/Splicing/Factions/Legacy/Core/Models/Plug_Legacy_Core.fbx"
     },
     {
       "id": "single-socket",
-      "export": "single", "assetType": "SOCKET", "partKind": null,
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": "SOCKET",
       "metadata": { "faction": "ARES", "role": "POWERHV" }, "fileName": "Socket_Ares_Power",
       "expected": "Assets/_Game/Splicing/Factions/Ares/PowerHV/Models/Socket_Ares_Power.fbx"
     },
@@ -87,13 +87,13 @@
     },
     {
       "id": "single-plug-missing-faction",
-      "export": "single", "assetType": "PLUG", "partKind": null,
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": "PLUG",
       "metadata": { "role": "CORE" }, "fileName": "Plug_Test",
       "expected": null
     },
     {
       "id": "single-socket-missing-role",
-      "export": "single", "assetType": "SOCKET", "partKind": null,
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": "SOCKET",
       "metadata": { "faction": "CORP" }, "fileName": "Socket_Test",
       "expected": null
     },
