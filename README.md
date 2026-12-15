@@ -438,9 +438,7 @@ Issues and improvements:
 
 ## Roadmap
 
-- Configurable metadata key prefix (stored keys still use the legacy `space1_` prefix), with migration for existing .blend files
-- Engine-agnostic export targets (Unity project detection is built in today)
-- Project "profiles" for asset schemas, so Space1's spacecraft/connector templates become one configuration among many
+The plan is a committed `scenelink.config.json` that describes a project's domain (asset types, path templates, naming conventions). The Blender add-on and engine packages (Unity first) both read it. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
 
 ## Migrating from `space1_unity_export`
 
@@ -448,7 +446,7 @@ Issues and improvements:
 - Add-on preferences (such as the Unity project path) are stored per add-on module, so set them again once.
 - Operator IDs changed from `space1.*` to `scenelink.*`. Update any scripts or keymaps that call `bpy.ops.space1.*`.
 - The `SPACE1_UNITY_PROJECT_PATH` environment variable is now `SCENELINK_UNITY_PROJECT_PATH`; the old name is still read.
-- Metadata saved in .blend files is unchanged, so existing files keep working.
+- .blend metadata is written with `scenelink_*` keys, and older `space1_*` keys are still read, so existing files keep working.
 
 ## License
 

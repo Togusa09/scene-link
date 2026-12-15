@@ -21,4 +21,5 @@ SceneLink is a Blender add-on (`scene_link/`) for publishing assets from Blender
 - Tests import the add-on as a package: `from scene_link import operators`.
 - Tests that need `bpy` should add minimal shims scoped to the test module (e.g. `bpy.types.Operator`, `bpy.types.Panel`, `bpy.props.StringProperty`) rather than a large fake `bpy` API. See `tests/test_part_kind_inference.py`.
 - Operator IDs use the `scenelink.` prefix; panel/menu classes use `SCENELINK_`.
-- Metadata keys stored in .blend files still use the legacy `space1_` prefix, so files made with earlier versions keep working. Do not rename them without a read-time migration.
+- .blend metadata keys are `scenelink_*` (`constants.CUSTOM_PROPS`); legacy `space1_*` keys are still read (`constants.LEGACY_CUSTOM_PROPS`). Keep that fallback.
+- Design direction for config-driven, multi-engine work: `docs/design/shared-config-and-engine-packages.md`.
