@@ -108,6 +108,7 @@
     "SPLICING_CONNECTOR": {
       "label": "Splicing Connector",
       "requiredMetadata": ["faction", "role"],
+      "requiresPartKind": true,
       "conditionalMetadata": {
         "standard": { "when": { "faction": "CORP" } }
       },

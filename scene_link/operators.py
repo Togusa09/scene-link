@@ -84,6 +84,7 @@ from . import logging_utils
 from . import validation
 from . import preferences
 from . import metadata_props
+from . import project_domain
 
 
 # Get logger instance
@@ -104,6 +105,34 @@ def _meta_has(scene, key):
 
 def _meta_delete(scene, key):
     metadata_props.delete(scene, key)
+
+
+def _scene_name(scene):
+    """Canonical asset name, falling back to the legacy ship_name key."""
+    return _meta_get(scene, "name", None) or _meta_get(scene, "ship_name", None)
+
+
+def _scene_faction(scene):
+    """Canonical faction, falling back to the legacy family key."""
+    return _meta_get(scene, "faction", None) or _meta_get(scene, "family", None)
+
+
+def object_metadata_definitions():
+    """Per-object metadata the object menu can set: the config's customProperties.
+
+    Returns property key -> dict(label, prop_key, values, tokens). These are
+    the FBX custom properties the engine receives.
+    """
+    result = {}
+    for key, prop in project_domain.active().get("customProperties", {}).items():
+        definition = project_domain.definition(prop.get("definition", key)) or {}
+        result[key] = {
+            "label": definition.get("label", key),
+            "prop_key": project_domain.property_key(key),
+            "values": dict(definition.get("values", {})),
+            "tokens": dict(definition.get("nameTokens", {})),
+        }
+    return result
 
 
 def _find_collection_recursive(root_collection, collection_name, visited=None):
@@ -985,10 +1014,10 @@ class SCENELINK_OT_export_to_unity(bpy.types.Operator):
 
         # --- Always initialize these variables at the top to avoid UnboundLocalError ---
         asset_type = _meta_get(scene, "asset_type", "GENERAL")
-        family = _meta_get(scene, "family", None)
+        family = _scene_faction(scene)
         standard = _meta_get(scene, "standard", None)
         role = _meta_get(scene, "role", None)
-        ship_name = _meta_get(scene, "ship_name", None)
+        ship_name = _scene_name(scene)
         ship_part_kind = _meta_get(scene, "ship_part_kind", None)
         ship_section = _meta_get(scene, "ship_section", None)
         export_path = _meta_get(scene, "export_path", "")
@@ -1397,10 +1426,10 @@ class SCENELINK_OT_update_export_path(bpy.types.Operator):
         scene = context.scene
         
         asset_type = _meta_get(scene, "asset_type", "GENERAL")
-        family = _meta_get(scene, "family", None)
+        family = _scene_faction(scene)
         standard = _meta_get(scene, "standard", None)
         role = _meta_get(scene, "role", None)
-        ship_name = _meta_get(scene, "ship_name", None)
+        ship_name = _scene_name(scene)
         ship_part_kind = _meta_get(scene, "ship_part_kind", None)
         ship_section = _meta_get(scene, "ship_section", None)
         
@@ -1448,7 +1477,7 @@ class SCENELINK_OT_update_export_path(bpy.types.Operator):
             faction=family,
             role=role,
             standard=standard,
-            ship_name=ship_name,
+            name=ship_name,
             ship_part_kind=ship_part_kind,
             ship_section=ship_section,
             unity_project_root=unity_root,
@@ -1461,10 +1490,19 @@ class SCENELINK_OT_update_export_path(bpy.types.Operator):
             self.report({"INFO"}, "Export path updated")
         else:
             logger.info("Export path not generated yet: awaiting required metadata")
-            if asset_type == "SPACECRAFT":
-                waiting_msg = "Export path not generated yet. For spacecraft assets, set Ship Name and Export Part Kind Filter."
+            result = validation.validate_metadata(
+                asset_type, family, role, standard, ship_name, ship_part_kind, ship_section
+            )
+            field_names = {"ship_part_kind": "Part Kind", "ship_section": "Section"}
+            missing = [
+                field_names.get(e.field) or project_domain.field_label(e.field)
+                for e in result.errors
+                if e.severity == "error"
+            ]
+            if missing:
+                waiting_msg = "Export path not generated yet. Set: " + ", ".join(dict.fromkeys(missing)) + "."
             else:
-                waiting_msg = "Export path not generated yet. For splicing assets, select both Family and Role."
+                waiting_msg = f"Export path not generated yet: the project config has no path for asset type {asset_type}."
             self.report({"WARNING"}, waiting_msg)
         
         return {"FINISHED"}
@@ -1842,8 +1880,7 @@ class SCENELINK_OT_apply_metadata(bpy.types.Operator):
     )
 
     def execute(self, context):
-        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
-        metadata_definitions = registry.get("metadata_definitions", {})
+        metadata_definitions = object_metadata_definitions()
         definition = metadata_definitions.get(self.metadata_key)
 
         if not definition:
@@ -1873,7 +1910,7 @@ class SCENELINK_OT_apply_metadata(bpy.types.Operator):
                 if token:
                     obj.name = _append_domain_token_to_name(obj.name, token, known_tokens)
 
-        self.report({"INFO"}, f"Set {definition.get('name')} to '{self.value}' on {changed} object(s).")
+        self.report({"INFO"}, f"Set {definition.get('label')} to '{self.value}' on {changed} object(s).")
         return {"FINISHED"}
 
 
@@ -1900,8 +1937,7 @@ class SCENELINK_OT_clear_metadata(bpy.types.Operator):
     )
 
     def execute(self, context):
-        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
-        metadata_definitions = registry.get("metadata_definitions", {})
+        metadata_definitions = object_metadata_definitions()
 
         if self.metadata_key:
             definitions_to_clear = {self.metadata_key: metadata_definitions.get(self.metadata_key)}
@@ -1938,7 +1974,7 @@ class SCENELINK_OT_clear_metadata(bpy.types.Operator):
                 cleared_count += 1
 
         if self.metadata_key:
-            name = metadata_definitions.get(self.metadata_key, {}).get("name", self.metadata_key)
+            name = metadata_definitions.get(self.metadata_key, {}).get("label", self.metadata_key)
             self.report({"INFO"}, f"Cleared {name} on {cleared_count} object(s).")
         else:
             self.report({"INFO"}, f"Cleared all SceneLink metadata on {cleared_count} object(s).")
@@ -1955,11 +1991,16 @@ class SCENELINK_MT_metadata_main(_MENU_BASE):
 
     def draw(self, context):
         layout = self.layout
-        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
-        metadata_definitions = registry.get("metadata_definitions", {})
+        metadata_definitions = object_metadata_definitions()
 
+        if not metadata_definitions:
+            layout.label(text="The project config lists no customProperties.", icon="INFO")
+
+        registered = {cls.bl_idname for cls in _DYNAMIC_SUBMENU_CLASSES}
         for key, definition in metadata_definitions.items():
-            layout.menu(f"SCENELINK_MT_metadata_submenu_{key}", text=definition.get("name", key))
+            idname = f"SCENELINK_MT_metadata_submenu_{key}"
+            if idname in registered:
+                layout.menu(idname, text=definition.get("label", key))
 
         layout.separator()
         layout.operator("scenelink.clear_metadata", text="Clear All SceneLink Values").metadata_key = ""
@@ -1987,10 +2028,10 @@ def persist_metadata(
     
     Args:
         scene: bpy.types.Scene object
-        asset_type: ASSET_TYPES key
-        family: FAMILIES key or None
-        standard: CORP_STANDARDS key or None
-        role: ROLES key or None
+        asset_type: asset type key from the project config
+        family: faction value key or None
+        standard: standard value key or None
+        role: role value key or None
         export_path: Full path to exported FBX
         limit_visible: Boolean for visible objects limitation
     """
@@ -2022,10 +2063,12 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
     try:
         metadata = {
             "asset_type": _meta_get(scene, "asset_type", "GENERAL"),
-            "family": _meta_get(scene, "family", None) or None,
+            "faction": _scene_faction(scene) or None,
+            "name": _scene_name(scene) or None,
+            "family": _scene_faction(scene) or None,
             "standard": _meta_get(scene, "standard", None) or None,
             "role": _meta_get(scene, "role", None) or None,
-            "ship_name": _meta_get(scene, "ship_name", None) or None,
+            "ship_name": _scene_name(scene) or None,
             "ship_part_kind": _meta_get(scene, "ship_part_kind", None) or None,
             "ship_section": _meta_get(scene, "ship_section", None) or None,
             "export_path": _meta_get(scene, "export_path", ""),
@@ -2038,6 +2081,8 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
         # Return sensible defaults if loading fails
         return {
             "asset_type": "GENERAL",
+            "faction": None,
+            "name": None,
             "family": None,
             "standard": None,
             "role": None,
@@ -2050,6 +2095,45 @@ def load_metadata(scene: bpy.types.Scene) -> dict:
 
 
 _DYNAMIC_SUBMENU_CLASSES = []
+
+
+def _unregister_metadata_submenus():
+    for cls in reversed(_DYNAMIC_SUBMENU_CLASSES):
+        try:
+            bpy.utils.unregister_class(cls)
+        except RuntimeError:
+            pass
+    _DYNAMIC_SUBMENU_CLASSES.clear()
+
+
+def refresh_metadata_menus():
+    """(Re)register one object-metadata submenu per config customProperty."""
+    if not hasattr(bpy.types, "Menu"):
+        return
+    _unregister_metadata_submenus()
+    for key, definition in object_metadata_definitions().items():
+        idname = f"SCENELINK_MT_metadata_submenu_{key}"
+
+        def make_draw(k, d):
+            def draw(self, context):
+                layout = self.layout
+                for val_key, val_label in d.get("values", {}).items():
+                    op = layout.operator("scenelink.apply_metadata", text=f"Set {val_label}")
+                    op.metadata_key = k
+                    op.value = val_key
+
+                layout.separator()
+                op = layout.operator("scenelink.clear_metadata", text=f"Clear {d.get('label', k)}")
+                op.metadata_key = k
+            return draw
+
+        cls = type(idname, (bpy.types.Menu,), {
+            "bl_idname": idname,
+            "bl_label": definition.get("label", key),
+            "draw": make_draw(key, definition),
+        })
+        bpy.utils.register_class(cls)
+        _DYNAMIC_SUBMENU_CLASSES.append(cls)
 
 
 def register():
@@ -2066,34 +2150,8 @@ def register():
     if hasattr(bpy.types, "Menu"):
         bpy.utils.register_class(SCENELINK_MT_metadata_main)
 
-        # Dynamic submenus
-        registry = getattr(constants, "BULK_ASSET_SCHEMAS", {})
-        metadata_definitions = registry.get("metadata_definitions", {})
-        for key, definition in metadata_definitions.items():
-            idname = f"SCENELINK_MT_metadata_submenu_{key}"
-
-            # Draw function factory
-            def make_draw(k, d):
-                def draw(self, context):
-                    layout = self.layout
-                    values = d.get("values", {})
-                    for val_key, val_label in values.items():
-                        op = layout.operator("scenelink.apply_metadata", text=f"Set {val_label}")
-                        op.metadata_key = k
-                        op.value = val_key
-
-                    layout.separator()
-                    op = layout.operator("scenelink.clear_metadata", text=f"Clear {d.get('name', k)}")
-                    op.metadata_key = k
-                return draw
-
-            cls = type(idname, (bpy.types.Menu,), {
-                "bl_idname": idname,
-                "bl_label": definition.get("name", key),
-                "draw": make_draw(key, definition)
-            })
-            bpy.utils.register_class(cls)
-            _DYNAMIC_SUBMENU_CLASSES.append(cls)
+        refresh_metadata_menus()
+        project_domain.add_listener(refresh_metadata_menus)
 
     if hasattr(bpy.types, "VIEW3D_MT_object"):
         bpy.types.VIEW3D_MT_object.append(_draw_metadata_menu)
@@ -2106,9 +2164,8 @@ def unregister():
     if hasattr(bpy.types, "VIEW3D_MT_object"):
         bpy.types.VIEW3D_MT_object.remove(_draw_metadata_menu)
 
-    for cls in reversed(_DYNAMIC_SUBMENU_CLASSES):
-        bpy.utils.unregister_class(cls)
-    _DYNAMIC_SUBMENU_CLASSES.clear()
+    project_domain.remove_listener(refresh_metadata_menus)
+    _unregister_metadata_submenus()
 
     if hasattr(bpy.types, "Menu"):
         bpy.utils.unregister_class(SCENELINK_MT_metadata_main)

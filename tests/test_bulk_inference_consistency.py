@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 from .test_collection_export import make_collection, make_scene
 
-from scene_link import operators
+from scene_link import operators, project_domain
 
 import bpy
 
@@ -43,7 +43,7 @@ class TestBulkInferenceConsistency(unittest.TestCase):
             elif "PROP" in name_upper:
                 part = "PROP"
             else:
-                for k in operators.SPACECRAFT_PART_KINDS.keys():
+                for k in project_domain.part_kinds("SPACECRAFT"):
                     if k in name_upper:
                         part = k
                         break

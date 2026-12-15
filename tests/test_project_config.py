@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scene_link import asset_type_config_io, constants, path_utils, project_config
+from scene_link import path_utils, project_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "schema" / "scenelink.config.schema.json"
@@ -296,85 +296,126 @@ class TestPathTemplateRules(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# space1.json converts to today's constants
+# Reading, writing and finding config files
 # ---------------------------------------------------------------------------
 
-class TestSpace1Conversion(unittest.TestCase):
+class TestConfigFiles(unittest.TestCase):
+
+    def test_read_config_file_returns_v1_config_without_notes(self):
+        config, notes = project_config.read_config_file(str(FIXTURES / "space1.json"))
+        self.assertEqual(config, _read_json(FIXTURES / "space1.json"))
+        self.assertEqual(notes, [])
+
+    def test_read_config_file_reports_errors_with_json_paths(self):
+        with self.assertRaises(project_config.ConfigValidationError) as raised:
+            project_config.read_config_file(str(FIXTURES / "invalid-unknown-placeholder.json"))
+        self.assertTrue(all(error.path.startswith("$") for error in raised.exception.errors))
+
+    def test_write_then_read_round_trips_and_keeps_key_order(self):
+        config = project_config.load_config(str(FIXTURES / "space1.json"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / project_config.CONFIG_FILENAME
+            project_config.write_config_file(config, str(path))
+            text = path.read_text(encoding="utf-8")
+            reread = project_config.load_config(str(path))
+        self.assertEqual(reread, config)
+        # Key order is menu order in the UI, so it must survive a save.
+        self.assertEqual(list(reread["assetTypes"]), list(config["assetTypes"]))
+        self.assertTrue(text.endswith("}\n"))
+
+    def test_write_refuses_an_invalid_config(self):
+        config = _read_json(FIXTURES / "minimal.json")
+        del config["project"]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / project_config.CONFIG_FILENAME
+            with self.assertRaises(project_config.ConfigValidationError):
+                project_config.write_config_file(config, str(path))
+            self.assertFalse(path.exists())
+
+    def test_find_config_file_searches_parent_folders(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / project_config.CONFIG_FILENAME).write_text("{}", encoding="utf-8")
+            nested = root / "Art-Source" / "Ships"
+            nested.mkdir(parents=True)
+            self.assertEqual(
+                Path(project_config.find_config_file(str(nested))),
+                root / project_config.CONFIG_FILENAME,
+            )
+
+    def test_find_config_file_returns_none_when_absent(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # A temp folder's parents can, in principle, hold a config; use a
+            # name no real project would place at a drive root.
+            self.assertIsNone(project_config.find_config_file(""))
+            found = project_config.find_config_file(tmpdir)
+            if found is not None:
+                self.assertFalse(Path(found).is_relative_to(Path(tmpdir)))
+
+
+# ---------------------------------------------------------------------------
+# Migration from the pre-v1 bulk_asset_schemas.json export
+# ---------------------------------------------------------------------------
+# legacy-bulk-asset-schemas.json is BULK_ASSET_SCHEMAS as constants.py held it
+# before S2, written the way the old "Export Config" button wrote it.
+
+class TestLegacyMigration(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.config = project_config.load_config(str(FIXTURES / "space1.json"))
-        cls.tables = project_config.to_internal_tables(cls.config)
+        cls.legacy = _read_json(FIXTURES / "legacy-bulk-asset-schemas.json")
+        cls.space1 = _read_json(FIXTURES / "space1.json")
 
-    # Asset types the config deliberately drops: PLUG and SOCKET are part
-    # kinds of SPLICING_CONNECTOR. The add-on still lists them until S2.
-    REMOVED_ASSET_TYPES = ("PLUG", "SOCKET")
+    def test_detects_legacy_format(self):
+        self.assertTrue(project_config.is_legacy_bulk_schemas(self.legacy))
+        self.assertFalse(project_config.is_legacy_bulk_schemas(self.space1))
 
-    def assertSameTable(self, name):
-        expected = getattr(constants, name)
-        if name == "ASSET_TYPES":
-            expected = {k: v for k, v in expected.items() if k not in self.REMOVED_ASSET_TYPES}
-        actual = self.tables[name]
-        self.assertEqual(actual, expected, name)
-        if isinstance(expected, dict):
-            # Dict order drives menu order in the UI.
-            self.assertEqual(list(actual), list(expected), f"{name} key order")
-
-    def test_bulk_asset_schemas(self):
-        self.assertSameTable("BULK_ASSET_SCHEMAS")
-
-    def test_value_tables(self):
-        for name in ("ASSET_TYPES", "SPACECRAFT_PART_KINDS", "FACTIONS", "FACTION_ALIASES",
-                     "ROLES", "CORP_STANDARDS", "COLLISION_DOMAIN_VALUES"):
-            with self.subTest(name=name):
-                self.assertSameTable(name)
-
-    def test_plug_and_socket_are_connector_part_kinds_not_asset_types(self):
-        asset_types = self.config["assetTypes"]
-        for kind in self.REMOVED_ASSET_TYPES:
-            with self.subTest(kind=kind):
-                self.assertNotIn(kind, asset_types)
-                self.assertIn(kind, asset_types["SPLICING_CONNECTOR"]["partKinds"])
-                self.assertIn(kind, constants.ASSET_TYPES, "update REMOVED_ASSET_TYPES once S2 drops it")
-
-    def test_property_keys(self):
-        for name in ("COLLISION_DOMAIN_PROP", "CUSTOM_PROPS", "LEGACY_CUSTOM_PROPS"):
-            with self.subTest(name=name):
-                self.assertSameTable(name)
-
-    def test_converted_bulk_schema_passes_existing_importer(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "bulk.json"
-            asset_type_config_io.export_config(self.tables["BULK_ASSET_SCHEMAS"], str(path))
-            _, errors = asset_type_config_io.import_config(str(path))
+    def test_migrated_config_is_valid(self):
+        config, errors = project_config.migrate_legacy_bulk_schemas(self.legacy)
         self.assertEqual(errors, [])
-
-    def test_custom_property_matches_collision_domain_prop(self):
-        prefix = project_config.get_property_prefix(self.config)
-        self.assertEqual(
-            [prefix + key for key in self.config["customProperties"]],
-            [constants.COLLISION_DOMAIN_PROP],
-        )
-
-    def test_minimal_converts(self):
-        config = project_config.load_config(str(FIXTURES / "minimal.json"))
-        tables = project_config.to_internal_tables(config)
-        self.assertEqual(tables["ASSET_TYPES"], {"GENERAL": "General Model"})
-        self.assertEqual(tables["BULK_ASSET_SCHEMAS"], {"metadata_definitions": {}, "asset_types": {}})
-        self.assertEqual(tables["LEGACY_CUSTOM_PROPS"], {})
-        self.assertEqual(tables["FACTIONS"], {})
-
-    def test_unrepresentable_override_is_reported(self):
-        config = deepcopy(self.config)
-        part = config["assetTypes"]["SPLICING_CONNECTOR"]["partKinds"]["PLUG"]
-        part["pathTemplateOverrides"][0]["when"] = {"faction": "ARES"}
         self.assertEqual(project_config.validate_config(config), [])
-        with self.assertRaises(project_config.ConfigConversionError) as raised:
-            project_config.to_internal_tables(config)
+
+    def test_read_config_file_migrates_with_a_note(self):
+        config, notes = project_config.read_config_file(str(FIXTURES / "legacy-bulk-asset-schemas.json"))
+        self.assertEqual(len(notes), 1)
+        self.assertIn("pre-v1", notes[0])
+        self.assertIn("SPACECRAFT", config["assetTypes"])
+
+    def test_definitions_match_space1_config(self):
+        config, _ = project_config.migrate_legacy_bulk_schemas(self.legacy)
+        expected = deepcopy(self.space1["metadata"]["definitions"])
+        # The legacy format had no aliases.
+        for definition in expected.values():
+            definition.pop("aliases", None)
+        self.assertEqual(config["metadata"]["definitions"], expected)
+        self.assertNotIn("propertyPrefix", config["metadata"])  # scenelink_ is the default
+
+    def test_bulk_asset_types_match_space1_config(self):
+        config, _ = project_config.migrate_legacy_bulk_schemas(self.legacy)
+        self.assertEqual(sorted(config["assetTypes"]), ["SPACECRAFT", "SPLICING_CONNECTOR"])
+        for type_key, migrated in config["assetTypes"].items():
+            expected = self.space1["assetTypes"][type_key]
+            with self.subTest(asset_type=type_key):
+                self.assertEqual(migrated["partKinds"], expected["partKinds"])
+                self.assertEqual(migrated["requiredMetadata"], expected["requiredMetadata"])
+                self.assertEqual(migrated.get("conditionalMetadata"), expected.get("conditionalMetadata"))
+
+    def test_unreadable_condition_is_an_error(self):
+        legacy = deepcopy(self.legacy)
+        legacy["asset_types"]["SPLICING_CONNECTOR"]["conditional_metadata"]["standard"] = "faction in (CORP, ARES)"
+        _, errors = project_config.migrate_legacy_bulk_schemas(legacy)
         self.assertEqual(
-            [e.path for e in raised.exception.errors],
-            ["$.assetTypes.SPLICING_CONNECTOR.partKinds.PLUG.pathTemplateOverrides"],
+            [error.path for error in errors],
+            ["$.asset_types.SPLICING_CONNECTOR.conditional_metadata.standard"],
         )
+
+    def test_prop_key_prefix_becomes_property_prefix(self):
+        legacy = deepcopy(self.legacy)
+        for key, definition in legacy["metadata_definitions"].items():
+            definition["prop_key"] = f"studio_{key}"
+        config, errors = project_config.migrate_legacy_bulk_schemas(legacy)
+        self.assertEqual(errors, [])
+        self.assertEqual(config["metadata"]["propertyPrefix"], "studio_")
 
 
 # ---------------------------------------------------------------------------
@@ -390,7 +431,8 @@ def _normalized_root(case):
 
 
 @pytest.mark.parametrize("case", _PATH_CASES["cases"], ids=lambda case: case["id"])
-def test_path_case_matches_current_path_utils(case):
+def test_path_case_matches_path_utils(case):
+    """path_utils, driven by the active config (space1.json), gives every expected path."""
     metadata = case["metadata"]
     kwargs = dict(
         faction=metadata.get("faction"),
@@ -421,7 +463,7 @@ def test_path_case_matches_current_path_utils(case):
 def _resolve_from_config(config, case):
     """Reference resolver: build the export path from the config alone.
 
-    Shows the config holds everything today's hard-coded path logic needs.
+    Independent of project_domain.resolve_folder, as a cross-check of it.
     """
     asset_type = config["assetTypes"].get(case["assetType"])
     if asset_type is None:

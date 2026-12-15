@@ -77,6 +77,8 @@ After copying, verify the structure exists:
 {BLENDER_ADDONS}/scene_link/
 ├── __init__.py
 ├── constants.py
+├── project_config.py
+├── project_domain.py
 ├── path_utils.py
 ├── logging_utils.py
 ├── validation.py
@@ -145,10 +147,11 @@ In the Preferences window:
 
 With the plugin enabled, click the **▼** arrow to expand the entry:
 
-- **Unity Project Path** — Path to your Space1 Unity project root
-- **Auto-Detect** button — Automatically find your Unity project
+- **Project Config** — Your project's `scenelink.config.json`. Leave it empty to find it by searching up from the .blend file. See [Project config](PROJECT_CONFIG.md).
+- **Unity Project Path** — Path to your Unity project root. Leave it empty to use the config's `engineRoot`.
+- **Auto-Detect** buttons — Find the config or the Unity project automatically
 
-**Recommended:** Click **Auto-Detect** to let the plugin find your project automatically.
+**Recommended:** Commit `scenelink.config.json` at the repository root and let the add-on find it.
 
 ### Step 5: Quit & Reopen Blender
 

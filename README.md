@@ -12,7 +12,7 @@ A Blender-driven publishing tool for complex scene assets, with automatic path g
 | --- | --- |
 | `scene_link/` | The Blender add-on package (the only folder shipped in the release zip) |
 | `tests/` | Headless pytest suite, no Blender needed |
-| `docs/` | [Installation](docs/INSTALLATION.md), [Quick start](docs/QUICK_START.md), [Testing](docs/TESTING.md), [Bulk asset schemas](docs/BULK_ASSET_SCHEMAS.md), [Project summary](docs/PROJECT_SUMMARY.md) |
+| `docs/` | [Installation](docs/INSTALLATION.md), [Quick start](docs/QUICK_START.md), [Testing](docs/TESTING.md), [Project config](docs/PROJECT_CONFIG.md), [Project summary](docs/PROJECT_SUMMARY.md) |
 | `build.ps1` | Runs tests and packages `dist/scene_link-vX.Y.Z-blender5.zip` |
 | `dev_setup.ps1` | Creates `.venv` with the dev requirements |
 
@@ -93,14 +93,16 @@ Or manually copy:
 4. Search for "SceneLink Publisher"
 5. Check the checkbox to enable
 
-### Step 4: Configure (Optional)
+### Step 4: Configure
+
+The add-on reads your project's domain (asset types, metadata values, export paths) from a committed `scenelink.config.json`. It finds the file by searching up from the .blend file's folder, so a config at the repository root needs no setup. See [Project config](docs/PROJECT_CONFIG.md).
 
 With the add-on enabled, click the expansion arrow next to the add-on entry:
 
-1. Click **"Auto-Detect"** to automatically find your Unity project
-2. Or manually set the **Unity Project Path** by clicking the folder icon
+1. Under **Project Config**, check the config that was found, or use **Load Project Config**
+2. Click **"Auto-Detect"** to find your Unity project, or set the **Unity Project Path**; the config's `engineRoot` is used when neither is set
 
-The plugin will scan up the directory tree for `Space1.slnx` or `Unity-Project.slnx`.
+Without a config, the add-on uses a generic default with one asset type, `GENERAL`.
 
 ## Quick Start
 
@@ -186,9 +188,9 @@ Filename: Battery.blend
 
 Open **Edit → Preferences → Add-ons → SceneLink Publisher**:
 
-- **Unity Project Path**: Absolute path to Space1 Unity project root
-- **Auto-Detect Button**: Automatically locate project via parent directory scan
-- **Status Indicators**: Shows if required folders (Assets/\_Game/Models, Assets/\_Game/Splicing) exist
+- **Project Config**: the project's `scenelink.config.json`. Empty means search up from the .blend file. **Load**, **Save**, **Reload** and **Auto-Detect** buttons, the config's errors if it is invalid, and its contents as a tree
+- **Unity Project Path**: Absolute path to the Unity project root. Empty means the config's `engineRoot`, then auto-detection
+- **Auto-Detect Button**: Automatically locate the Unity project via parent directory scan
 
 ## How It Works
 
@@ -343,11 +345,19 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 
 ### Key Modules
 
+**`project_domain.py`**
+
+- `asset_types()`, `values(field)`, `part_kinds(asset_type)` — The project config's domain, used for menus
+- `property_key(key)` — Scene property name for a metadata key, e.g. `scenelink_faction`
+- `resolve_folder(asset_type, part_kind, metadata)` — Export folder from the config's path templates
+
+**`metadata_props.py`**
+
+- `get(scene, key)`, `set(scene, key, value)` — Scene metadata, with legacy-key fallback and alias resolution
+
 **`constants.py`**
 
-- `ASSET_TYPES`, `FACTIONS`, `ROLES` - Define dropdown options
 - `FBX_EXPORT_SETTINGS` — Default FBX configuration
-- `CUSTOM_PROPS` — Scene property keys for metadata
 
 **`path_utils.py`**
 
@@ -364,30 +374,32 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 
 ### Example: Programmatic Export
 
+This example uses the Space1 config (`tests/fixtures/config/space1.json`). Asset types and values come from whichever project config is loaded.
+
 ```python
 import bpy
-from scene_link import operators, constants, path_utils
+from scene_link import metadata_props, path_utils
 
 scene = bpy.context.scene
 
 # Set metadata
-scene[constants.CUSTOM_PROPS["asset_type"]] = "PLUG"
-scene[constants.CUSTOM_PROPS["faction"]] = "CORP"
-scene[constants.CUSTOM_PROPS["role"]] = "CORE"
+metadata_props.set(scene, "asset_type", "CONTROL")
+metadata_props.set(scene, "faction", "CORP")
+metadata_props.set(scene, "role", "CORE")
 
 # Generate path
 path, valid = path_utils.generate_export_path(
-   asset_type="PLUG",
+   asset_type="CONTROL",
    faction="CORP",
    role="CORE",
    standard="SECURLINK",
-   name="Plug_Corp_SecureLink_Core",
+   name="Lever",
    unity_project_root="/path/to/Unity-Project",
-   filename="Plug_Corp_SecureLink_Core",
+   filename="Model_Control_Corp_Core",
 )
 
 if valid:
-    scene[constants.CUSTOM_PROPS["export_path"]] = path
+    metadata_props.set(scene, "export_path", path)
     bpy.ops.scenelink.export_to_unity()
 ```
 
@@ -438,7 +450,7 @@ Issues and improvements:
 
 ## Roadmap
 
-The plan is a committed `scenelink.config.json` that describes a project's domain (asset types, path templates, naming conventions). The Blender add-on and engine packages (Unity first) both read it. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
+A committed `scenelink.config.json` describes a project's domain (asset types, path templates, metadata values). The Blender add-on reads it now; engine packages (Unity first) will read the same file. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
 
 ## Migrating from `space1_unity_export`
 
@@ -446,7 +458,10 @@ The plan is a committed `scenelink.config.json` that describes a project's domai
 - Add-on preferences (such as the Unity project path) are stored per add-on module, so set them again once.
 - Operator IDs changed from `space1.*` to `scenelink.*`. Update any scripts or keymaps that call `bpy.ops.space1.*`.
 - The `SPACE1_UNITY_PROJECT_PATH` environment variable is now `SCENELINK_UNITY_PROJECT_PATH`; the old name is still read.
-- .blend metadata is written with `scenelink_*` keys, and older `space1_*` keys are still read, so existing files keep working.
+- .blend metadata is written with `scenelink_*` keys, and older `space1_*` keys are still read (through the config's `metadata.legacyPrefixes`), so existing files keep working.
+- Space1's asset types, factions, roles and paths are no longer built in. Use a `scenelink.config.json`; [`tests/fixtures/config/space1.json`](tests/fixtures/config/space1.json) holds Space1's.
+- `PLUG` and `SOCKET` are now part kinds of `SPLICING_CONNECTOR`. Files that stored them as the asset type are converted when opened.
+- Scene properties for scripts were renamed from `space1_*` to `scenelink_*` (for example `scene.scenelink_name`, `scene.scenelink_export_path`, `scene.scenelink_bulk_export`). A bulk export list saved in an older file is not kept: press **Refresh List**.
 
 ## License
 

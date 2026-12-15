@@ -14,9 +14,12 @@ logger = logging_utils.get_logger("Space1")
 from . import constants
 from . import connector_manifest_io
 from . import metadata_props
+from . import project_domain
 
 
-SUPPORTED_BULK_ASSET_TYPES = {"SPACECRAFT", "SPLICING_CONNECTOR"}
+def _supported_bulk_asset_types():
+    """Asset types with part kinds in the project config can be bulk exported."""
+    return project_domain.bulk_asset_types()
 
 
 def _resolve_scene_name(scene):
@@ -43,26 +46,23 @@ def _resolve_scene_role(scene):
 
 
 def _resolve_effective_role(scene, asset_type: str = None, log_missing: bool = False) -> str:
-    """Resolve role for path generation; provide connector-safe fallback when missing."""
+    """Resolve role for path generation.
+
+    When the asset type requires a role and none is set, the first role value
+    in the project config is used so that path previews still resolve.
+    """
     role = _resolve_scene_role(scene)
     if role:
         return role
 
     resolved_asset_type = (asset_type or metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
-    if resolved_asset_type != "SPLICING_CONNECTOR":
+    if "role" not in project_domain.required_metadata(resolved_asset_type):
         return ""
 
-    role_values = {}
-    try:
-        from . import path_utils
-        role_values = path_utils.get_role_values_for_asset_type(resolved_asset_type)
-    except Exception:
-        role_values = {}
-
-    fallback_role = "CORE" if "CORE" in role_values else next(iter(role_values.keys()), "")
+    fallback_role = next(iter(project_domain.values("role")), "")
     if fallback_role and log_missing:
         logger.warning(
-            "[BulkExport] Role metadata is empty for SPLICING_CONNECTOR; "
+            f"[BulkExport] Role metadata is empty for {resolved_asset_type}; "
             f"using fallback role '{fallback_role}' for path generation."
         )
     return fallback_role
@@ -87,7 +87,8 @@ def _resolve_spacecraft_faction(scene, fallback_paths=None):
     Resolution order:
     1) Scene canonical/legacy faction metadata
     2) Parse existing export paths for /Spacecraft/<Faction>/...
-    3) Default to LEGACY (keeps preview/path generation usable in older scenes)
+    3) Default to the first faction in the project config (keeps preview/path
+       generation usable in older scenes)
     """
     faction = (_resolve_scene_faction(scene) or "").strip()
     if faction:
@@ -108,15 +109,14 @@ def _resolve_spacecraft_faction(scene, fallback_paths=None):
         if match and match.group("faction"):
             return match.group("faction")
 
-    logger.debug("[BulkExport] No faction metadata found; defaulting faction to 'LEGACY' for spacecraft path preview.")
-    return "LEGACY"
+    fallback = next(iter(project_domain.values("faction")), "")
+    logger.debug(f"[BulkExport] No faction metadata found; defaulting faction to '{fallback}' for spacecraft path preview.")
+    return fallback
 
 
 def _part_kind_requires_section(asset_type: str, part_kind: str) -> bool:
-    """Return True when the schema marks this part kind as requiring a named section."""
-    from . import path_utils as _pu
-    entry = _pu.get_part_kind_schema(asset_type, part_kind)
-    return bool(entry and entry.get("requires_section", False))
+    """Return True when the project config marks this part kind as requiring a named section."""
+    return project_domain.requires_section(asset_type, part_kind)
 
 
 def _derive_ship_section(item_name, export_part_kind, asset_type="SPACECRAFT"):
@@ -151,6 +151,7 @@ def _export_collection_to_fbx(
     filepath,
     use_visible=False,
     asset_type=None,
+    part_kind=None,
     faction=None,
     role=None,
     standard=None,
@@ -202,12 +203,14 @@ def _export_collection_to_fbx(
             return False, "Could not select export objects"
         bpy.ops.export_scene.fbx(**fbx_settings)
 
-        if asset_type in {"PLUG", "SOCKET", "SPLICING_CONNECTOR"}:
+        if asset_type == "SPLICING_CONNECTOR" and part_kind:
             try:
                 manifest_source_collection = pin_source_collection or collection
                 manifest_source_objects = None if pin_source_collection is not None else export_objects
+                # The manifest's AssetType is the connector side ("PLUG" or
+                # "SOCKET"): Space1's Unity importer reads it that way.
                 manifest_info = connector_manifest_io.write_connector_sidecars(
-                    asset_type=asset_type,
+                    asset_type=part_kind,
                     export_path=filepath,
                     faction=faction or "",
                     role=role or "",
@@ -230,19 +233,18 @@ def _export_collection_to_fbx(
     finally:
         blender_context._restore_selection_state(context, selection_state)
 
-# Unified set of bulk export part kind choices: spacecraft + connector kinds.
-_BULK_PART_KIND_ITEMS = [
-    # Spacecraft
-    ("HULL",    "Hull",    ""),
-    ("DECK",    "Deck",    ""),
-    ("MODULE",  "Module",  ""),
-    ("BLOCKOUT","Blockout",""),
-    # Connector
-    ("PLUG",    "Plug",    ""),
-    ("SOCKET",  "Socket",  ""),
-    # Generic
-    ("OTHER",   "Other",   ""),
-]
+# Bulk export part kind choices: every part kind in the project config, plus
+# OTHER for items the config does not describe. Blender needs a reference to
+# the items list kept alive while the enum is in use.
+_BULK_PART_KIND_ITEMS_CACHE = []
+
+
+def _bulk_part_kind_items(_self=None, _context=None):
+    items = [(key, label, "") for key, label in project_domain.all_part_kinds().items()]
+    if not any(key == "OTHER" for key, _, _ in items):
+        items.append(("OTHER", "Other", ""))
+    _BULK_PART_KIND_ITEMS_CACHE[:] = items
+    return _BULK_PART_KIND_ITEMS_CACHE
 
 # Data model for a single exportable item
 class SCENELINK_BulkExportItem(PropertyGroup):
@@ -251,8 +253,7 @@ class SCENELINK_BulkExportItem(PropertyGroup):
     # Shared part kind for both spacecraft and connector export items.
     export_part_kind: EnumProperty(
         name="Export Part Kind",
-        items=_BULK_PART_KIND_ITEMS,
-        default="OTHER",
+        items=_bulk_part_kind_items,
     )
     export_path: StringProperty(name="Export Path")
     plug_collection: StringProperty(name="Plug Collection", default="")
@@ -269,7 +270,7 @@ class SCENELINK_OT_edit_bulk_export_item(Operator):
         # Compute and prefill export_path if possible so the dialog shows it
         try:
             scene = context.scene
-            bulk = scene.space1_bulk_export
+            bulk = scene.scenelink_bulk_export
             current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
             if 0 <= self.index < len(bulk.items):
                 item = bulk.items[self.index]
@@ -323,7 +324,7 @@ class SCENELINK_OT_edit_bulk_export_item(Operator):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        bulk = scene.space1_bulk_export
+        bulk = scene.scenelink_bulk_export
         if self.index < 0 or self.index >= len(bulk.items):
             layout.label(text="Invalid item")
             return
@@ -350,29 +351,36 @@ class SCENELINK_PT_bulk_export_panel(Panel):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
-        bulk_export = scene.space1_bulk_export
+        bulk_export = scene.scenelink_bulk_export
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         is_spacecraft = current_asset_type == "SPACECRAFT"
         is_connector = current_asset_type == "SPLICING_CONNECTOR"
-        is_supported_bulk_type = current_asset_type in SUPPORTED_BULK_ASSET_TYPES
+        is_supported_bulk_type = current_asset_type in _supported_bulk_asset_types()
 
         layout.label(text="Bulk Export Components", icon="EXPORT")
 
         # Asset type selector is shared with the single export panel metadata.
         row = layout.row()
         row.label(text="Asset Type")
-        row.menu("SCENELINK_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
+        row.menu("SCENELINK_MT_asset_type", text=project_domain.asset_types().get(current_asset_type, "Select..."))
+
+        from .ui_panel import draw_config_status
+        draw_config_status(layout)
 
         if not is_supported_bulk_type:
             info = layout.box()
-            info.label(text="Bulk export currently supports Spacecraft and Splicing Connector.", icon="INFO")
+            bulk_labels = [project_domain.asset_types()[key] for key in _supported_bulk_asset_types()]
+            if bulk_labels:
+                info.label(text=f"Bulk export supports asset types with part kinds: {', '.join(bulk_labels)}.", icon="INFO")
+            else:
+                info.label(text="The project config has no asset types with part kinds to bulk export.", icon="INFO")
             info.label(text="Set Asset Type to a supported value to enable list refresh/export actions.", icon="BLANK1")
 
         # Expose ship name here for bulk spacecraft exports
         try:
             from . import path_utils
             row = layout.row(align=True)
-            row.prop(scene, "space1_name", text="Name")
+            row.prop(scene, "scenelink_name", text=project_domain.field_label("name"))
 
             row = layout.row(align=True)
             row.label(text="Faction")
@@ -382,7 +390,7 @@ class SCENELINK_PT_bulk_export_panel(Panel):
                 text=faction_values.get(_resolve_scene_faction(scene), "Select Faction..."),
             )
 
-            if is_connector:
+            if "role" in project_domain.asset_fields(current_asset_type):
                 role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
                 row = layout.row(align=True)
                 row.label(text="Role")
@@ -424,19 +432,19 @@ class SCENELINK_PT_bulk_export_panel(Panel):
                 row.label(text=f"Uses Name: { _resolve_scene_name(scene) or 'Unnamed' }", icon="INFO")
 
                 row = scaffold.row()
-                row.prop(scene, "space1_template_deck_count", text="Deck Count")
+                row.prop(scene, "scenelink_template_deck_count", text="Deck Count")
 
                 row = scaffold.row()
-                row.prop(scene, "space1_template_deck_names", text="Deck Names")
+                row.prop(scene, "scenelink_template_deck_names", text="Deck Names")
 
                 row = scaffold.row()
-                row.prop(scene, "space1_template_include_splicing_markers", text="Include Splicing Markers")
+                row.prop(scene, "scenelink_template_include_splicing_markers", text="Include Splicing Markers")
 
                 row = scaffold.row()
-                row.prop(scene, "space1_template_seed_exports", text="Seed Export Collections")
+                row.prop(scene, "scenelink_template_seed_exports", text="Seed Export Collections")
 
                 row = scaffold.row()
-                row.prop(scene, "space1_template_create_blockout", text="Create Example Blockout")
+                row.prop(scene, "scenelink_template_create_blockout", text="Create Example Blockout")
 
                 op = scaffold.operator(
                     "scenelink.create_spacecraft_template",
@@ -444,11 +452,11 @@ class SCENELINK_PT_bulk_export_panel(Panel):
                     icon="OUTLINER_COLLECTION",
                 )
                 op.ship_name = _resolve_scene_name(scene)
-                op.deck_count = scene.space1_template_deck_count
-                op.deck_names_csv = scene.space1_template_deck_names
-                op.include_splicing_markers = scene.space1_template_include_splicing_markers
-                op.seed_exports = scene.space1_template_seed_exports
-                op.create_blockout_example = scene.space1_template_create_blockout
+                op.deck_count = scene.scenelink_template_deck_count
+                op.deck_names_csv = scene.scenelink_template_deck_names
+                op.include_splicing_markers = scene.scenelink_template_include_splicing_markers
+                op.seed_exports = scene.scenelink_template_seed_exports
+                op.create_blockout_example = scene.scenelink_template_create_blockout
             elif is_connector:
                 row = scaffold.row()
                 row.prop(scene, "scenelink_connector_template_pin_count", text="Pins Per Side")
@@ -485,9 +493,9 @@ class SCENELINK_PT_bulk_export_panel(Panel):
         row.template_list(
             "SCENELINK_UL_bulk_export_items",
             "bulk_export_items",
-            scene.space1_bulk_export,
+            scene.scenelink_bulk_export,
             "items",
-            scene.space1_bulk_export,
+            scene.scenelink_bulk_export,
             "index",
             rows=6,
         )
@@ -609,15 +617,15 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
         scene = context.scene
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         logger.info(f"[BulkExport] Refresh list start: asset_type='{current_asset_type}'")
-        if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
+        if current_asset_type not in _supported_bulk_asset_types():
             self.report({'WARNING'}, "Bulk list refresh is available only for Spacecraft or Splicing Connector.")
             logger.warning(
                 f"[BulkExport] Refresh aborted: unsupported asset type '{current_asset_type}'. "
-                f"Supported: {sorted(SUPPORTED_BULK_ASSET_TYPES)}"
+                f"Supported: {sorted(_supported_bulk_asset_types())}"
             )
             return {'CANCELLED'}
 
-        bulk_export = scene.space1_bulk_export
+        bulk_export = scene.scenelink_bulk_export
         bulk_export.items.clear()
 
         # Find the 90_Export collection (main export root)
@@ -633,20 +641,10 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
         # Schema-driven list refresh: walk each part kind in the schema,
         # find the declared collection, and register one bulk item per kind.
         # ----------------------------------------------------------------
-        bulk_schema_registry = getattr(constants, "BULK_ASSET_SCHEMAS", None)
-
-        if not isinstance(bulk_schema_registry, dict) or not bulk_schema_registry:
-            logger.warning(
-                "[BulkExport] No schema registry found in constants "
-                "(expected BULK_ASSET_SCHEMAS)."
-            )
-            self.report({'WARNING'}, "BULK_ASSET_SCHEMAS missing from constants; cannot refresh bulk list.")
-            return {'CANCELLED'}
-
         asset_type_registry = path_utils.get_bulk_asset_type_registry()
 
         logger.debug(
-            "[BulkExport] Schema registry source: BULK_ASSET_SCHEMAS; "
+            f"[BulkExport] Schema registry source: project config '{project_domain.source() or 'default'}'; "
             f"available_asset_types={list(asset_type_registry.keys())}"
         )
 
@@ -658,7 +656,7 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
             standard = _resolve_scene_standard(scene)
             asset_name = _resolve_scene_name(scene)
 
-            schema_part_kinds = list(asset_schema.get("part_kinds", {}).keys())
+            schema_part_kinds = list(asset_schema.get("partKinds", {}).keys())
             logger.info(
                 "[BulkExport] Schema refresh context: "
                 f"asset_type='{current_asset_type}', unity_root='{unity_root}', "
@@ -667,10 +665,10 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
             )
 
             count = 0
-            for part_kind_key, kind_entry in asset_schema.get("part_kinds", {}).items():
-                col_path = (kind_entry.get("collection_path") or "").strip()
-                requires_section = bool(kind_entry.get("requires_section", False))
-                export_children = bool(kind_entry.get("export_children", False))
+            for part_kind_key, kind_entry in asset_schema.get("partKinds", {}).items():
+                col_path = (kind_entry.get("collectionPath") or "").strip()
+                requires_section = bool(kind_entry.get("requiresSection", False))
+                export_children = bool(kind_entry.get("exportChildren", False))
 
                 logger.debug(
                     "[BulkExport] Processing schema part kind: "
@@ -824,11 +822,11 @@ class SCENELINK_OT_perform_bulk_export(Operator):
 
         scene = context.scene
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
-        if current_asset_type not in SUPPORTED_BULK_ASSET_TYPES:
+        if current_asset_type not in _supported_bulk_asset_types():
             self.report({'WARNING'}, "Bulk export is available only for Spacecraft or Splicing Connector.")
             return {'CANCELLED'}
 
-        bulk_export = scene.space1_bulk_export
+        bulk_export = scene.scenelink_bulk_export
         included = [item for item in bulk_export.items if item.include]
 
         if not included:
@@ -851,7 +849,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                 self.report({'ERROR'}, "Connector export requires Faction and Role metadata.")
                 return {'CANCELLED'}
 
-            original_asset_type = metadata_props.get(scene, "asset_type", "")
+            original_part_kind = metadata_props.get(scene, "ship_part_kind", "")
             original_export_path = metadata_props.get(scene, "export_path", "")
 
             exported = 0
@@ -873,12 +871,12 @@ class SCENELINK_OT_perform_bulk_export(Operator):
 
             connector_key = (name or "").strip() or None
 
-            def _export_connector_pass(*, target_collection, export_asset_type, connector_id, pin_source_collection, mirror_pin_x):
+            def _export_connector_pass(*, target_collection, part_kind, connector_id, pin_source_collection, mirror_pin_x):
                 nonlocal exported, failed
 
                 expected_head_name = path_utils.generate_bulk_expected_filename(
                     "SPLICING_CONNECTOR",
-                    export_asset_type,
+                    part_kind,
                     faction=faction,
                     role=role,
                     standard=standard,
@@ -887,7 +885,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
 
                 part_export_path, is_valid = path_utils.generate_bulk_export_path(
                     "SPLICING_CONNECTOR",
-                    export_asset_type,
+                    part_kind,
                     faction=faction,
                     role=role,
                     standard=standard,
@@ -896,18 +894,19 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                     filename=expected_head_name,
                 )
                 if not is_valid:
-                    self.report({'WARNING'}, f"Skipping '{connector_id}' {export_asset_type}: could not generate export path")
+                    self.report({'WARNING'}, f"Skipping '{connector_id}' {part_kind}: could not generate export path")
                     failed += 1
                     return
 
-                metadata_props.set(scene, "asset_type", export_asset_type, mirror_legacy=True)
+                metadata_props.set(scene, "ship_part_kind", part_kind, mirror_legacy=True)
                 metadata_props.set(scene, "export_path", part_export_path, mirror_legacy=True)
                 ok, err = _export_collection_to_fbx(
                     context,
                     target_collection,
                     part_export_path,
                     use_visible=bulk_export.filter_by_visible,
-                    asset_type=export_asset_type,
+                    asset_type="SPLICING_CONNECTOR",
+                    part_kind=part_kind,
                     faction=faction,
                     role=role,
                     standard=standard,
@@ -919,7 +918,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                 if ok:
                     exported += 1
                 else:
-                    self.report({'WARNING'}, f"Failed '{connector_id}' {export_asset_type}: {err}")
+                    self.report({'WARNING'}, f"Failed '{connector_id}' {part_kind}: {err}")
                     failed += 1
 
             try:
@@ -934,7 +933,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                             continue
                         _export_connector_pass(
                             target_collection=plug_collection,
-                            export_asset_type="PLUG",
+                            part_kind="PLUG",
                             connector_id=connector_key or item.name,
                             pin_source_collection=_resolve_pin_definition_collection(connector_key),
                             mirror_pin_x=False,
@@ -949,7 +948,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                             continue
                         _export_connector_pass(
                             target_collection=socket_collection,
-                            export_asset_type="SOCKET",
+                            part_kind="SOCKET",
                             connector_id=connector_key or item.name,
                             pin_source_collection=_resolve_pin_definition_collection(connector_key),
                             mirror_pin_x=True,
@@ -968,7 +967,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                     plug_collection = operators._find_collection_recursive(unit_collection, "EXP_Plug") or unit_collection
                     _export_connector_pass(
                         target_collection=plug_collection,
-                        export_asset_type="PLUG",
+                        part_kind="PLUG",
                         connector_id=item.name,
                         pin_source_collection=pin_definition_collection,
                         mirror_pin_x=False,
@@ -977,13 +976,13 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                     socket_collection = operators._find_collection_recursive(unit_collection, "EXP_Socket") or unit_collection
                     _export_connector_pass(
                         target_collection=socket_collection,
-                        export_asset_type="SOCKET",
+                        part_kind="SOCKET",
                         connector_id=item.name,
                         pin_source_collection=pin_definition_collection,
                         mirror_pin_x=True,
                     )
             finally:
-                metadata_props.set(scene, "asset_type", original_asset_type, mirror_legacy=True)
+                metadata_props.set(scene, "ship_part_kind", original_part_kind or "", mirror_legacy=True)
                 metadata_props.set(scene, "export_path", original_export_path, mirror_legacy=True)
 
             self.report({'INFO'}, f"Connector bulk export complete: {exported} pass(es) succeeded, {failed} failed, {warnings} warnings.")
@@ -1005,7 +1004,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
                 token = operators._strip_blender_numeric_suffix(operators._sanitize_collection_token(item.name))
             except Exception:
                 token = item.name
-            if item.export_part_kind and item.export_part_kind.upper() in {"DECK", "MODULE"}:
+            if item.export_part_kind and _part_kind_requires_section(current_asset_type, item.export_part_kind.upper()):
                 ship_section = _derive_ship_section(item.name, item.export_part_kind, current_asset_type)
                 metadata_props.set(scene, "ship_section", ship_section or "", mirror_legacy=True)
             else:
@@ -1097,7 +1096,7 @@ def register():
     bpy.utils.register_class(SCENELINK_OT_refresh_bulk_export_list)
     bpy.utils.register_class(SCENELINK_OT_perform_bulk_export)
     bpy.utils.register_class(SCENELINK_PT_bulk_export_panel)
-    bpy.types.Scene.space1_bulk_export = PointerProperty(type=SCENELINK_BulkExportCollection)
+    bpy.types.Scene.scenelink_bulk_export = PointerProperty(type=SCENELINK_BulkExportCollection)
     bpy.types.Scene.scenelink_connector_template_pin_count = IntProperty(
         name="Pins Per Side",
         description="Number of Pin marker empties to seed in both EXP_Plug and EXP_Socket",
@@ -1125,4 +1124,4 @@ def unregister():
         del bpy.types.Scene.scenelink_connector_template_pin_count
     if hasattr(bpy.types.Scene, "scenelink_show_bulk_scaffolding"):
         del bpy.types.Scene.scenelink_show_bulk_scaffolding
-    del bpy.types.Scene.space1_bulk_export
+    del bpy.types.Scene.scenelink_bulk_export

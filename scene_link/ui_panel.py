@@ -1,11 +1,14 @@
 """
-UI Panel for Space1 Blender Export Plugin.
+UI Panel for the SceneLink Blender add-on.
 Provides the main interface in the 3D Viewport for artists.
+
+Which metadata rows are shown depends on the asset type's fields in the
+project config (``project_domain.asset_fields``).
 """
 
 import bpy
-from . import constants
 from . import path_utils
+from . import project_domain
 from . import operators
 from . import preferences
 from . import logging_utils
@@ -120,19 +123,31 @@ def _set_template_create_blockout(self, value):
     metadata_props.set(self, "template_create_blockout", bool(value), mirror_legacy=True)
 
 
-def _get_show_spacecraft_scaffold(self):
-    """Read scaffold section visibility from scene custom properties."""
-    return bool(self.get("space1_show_spacecraft_scaffold", False))
+def _get_limit_visible(self):
+    """Read the visible-only export filter from scene custom properties."""
+    return bool(metadata_props.get(self, "limit_visible", True))
 
 
-def _set_show_spacecraft_scaffold(self, value):
-    """Write scaffold section visibility to scene custom properties."""
-    self["space1_show_spacecraft_scaffold"] = bool(value)
+def _set_limit_visible(self, value):
+    """Write the visible-only export filter to scene custom properties."""
+    metadata_props.set(self, "limit_visible", bool(value), mirror_legacy=True)
 
 
-def _on_limit_visible_changed(self, _context):
-    """Persist the UI checkbox value to scene custom properties."""
-    metadata_props.set(self, "limit_visible", bool(self.space1_limit_visible), mirror_legacy=True)
+def draw_config_status(layout):
+    """Show a warning box when the project config could not be loaded."""
+    config_errors = project_domain.errors()
+    if not config_errors:
+        return False
+    box = layout.box()
+    box.alert = True
+    box.label(text="Project config is invalid: export is disabled.", icon="ERROR")
+    for note in project_domain.notes():
+        box.label(text=note, icon="BLANK1")
+    for error in config_errors[:5]:
+        box.label(text=str(error), icon="BLANK1")
+    if len(config_errors) > 5:
+        box.label(text=f"... and {len(config_errors) - 5} more (see Preferences > Add-ons > SceneLink).", icon="BLANK1")
+    return True
 
 
 class SCENELINK_PT_export_panel(bpy.types.Panel):
@@ -153,63 +168,49 @@ class SCENELINK_PT_export_panel(bpy.types.Panel):
         
         # Title section
         layout.label(text="FBX Export Configuration", icon="EXPORT")
+        draw_config_status(layout)
         layout.separator()
         
         # Asset Type Selection
         layout.label(text="Asset Type:", icon="OBJECT_DATA")
         current_asset_type = metadata.get("asset_type", "GENERAL")
+        asset_type_labels = project_domain.asset_types()
+        fields = project_domain.asset_fields(current_asset_type)
+        # Asset types with part kinds are exported from the bulk export panel.
+        is_bulk_type = current_asset_type in project_domain.bulk_asset_types()
+        type_label = asset_type_labels.get(current_asset_type, current_asset_type or "Select...")
 
         # Manual asset type menu (since enum props are complex in dynamic panels)
         row = layout.row()
-        row.menu("SCENELINK_MT_asset_type", text=constants.ASSET_TYPES.get(current_asset_type, "Select..."))
+        row.menu("SCENELINK_MT_asset_type", text=type_label)
+        if current_asset_type and current_asset_type not in asset_type_labels:
+            layout.label(text=f"'{current_asset_type}' is not an asset type in the project config.", icon="ERROR")
         
-        # Shared metadata for all typed exports (spacecraft + splicing)
-        if current_asset_type in constants.TYPED_ASSET_TYPES:
+        # Metadata used by this asset type's path templates and rules
+        if any(field in fields for field in ("name", "faction", "standard", "role")):
             layout.separator()
             layout.label(text="Asset Metadata:", icon="PROPERTIES")
-            is_spacecraft = current_asset_type == "SPACECRAFT"
 
-            row = layout.row()
-            row.enabled = not is_spacecraft
-            row.prop(scene, "space1_name", text="Name")
+            if "name" in fields:
+                row = layout.row()
+                row.enabled = not is_bulk_type
+                row.prop(scene, "scenelink_name", text=project_domain.field_label("name"))
 
-            row = layout.row()
-            row.enabled = not is_spacecraft
-            row.label(text="Faction:")
-            faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
-            row.menu("SCENELINK_MT_faction", text=faction_values.get(metadata.get("faction"), "Select Faction..."))
+            for field, menu in (("faction", "SCENELINK_MT_faction"), ("standard", "SCENELINK_MT_standard"), ("role", "SCENELINK_MT_role")):
+                if field not in fields:
+                    continue
+                row = layout.row()
+                row.enabled = not is_bulk_type or field != "faction"
+                label = project_domain.field_label(field)
+                row.label(text=f"{label}:")
+                values = project_domain.values(field)
+                empty_text = "None" if field in project_domain.conditional_metadata(current_asset_type) else f"Select {label}..."
+                row.menu(menu, text=values.get(metadata.get(field), empty_text))
 
-            if is_spacecraft:
-                info_row = layout.row()
-                info_row.label(text="Spacecraft metadata is shown read-only here. Use SceneLink Bulk Export to edit/export.", icon="INFO")
-
-        # Type-specific configuration
-        if current_asset_type in constants.SPLICING_ASSET_TYPES:
+        if is_bulk_type:
             layout.separator()
-            layout.label(text="Splicing Configuration:", icon="PREFERENCES")
-
-            # Standard selection is shown for all splicing factions.
-            row = layout.row()
-            row.label(text="Standard:")
-            row.menu(
-                "SCENELINK_MT_standard",
-                text=path_utils.get_standard_values_for_asset_type(current_asset_type).get(metadata.get("standard"), "None"),
-            )
-            
-            # Role selection
-            row = layout.row()
-            row.label(text="Role:")
-            role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
-            row.menu("SCENELINK_MT_role", text=role_values.get(metadata.get("role"), "Select Role..."))
-
-            if current_asset_type == "SPLICING_CONNECTOR":
-                info_row = layout.row()
-                info_row.label(text="Splicing Connector export/scaffold workflows are handled in SceneLink Bulk Export.", icon="INFO")
-        elif current_asset_type == "SPACECRAFT":
-            layout.separator()
-            layout.label(text="Spacecraft Export Routing", icon="INFO")
-            row = layout.row()
-            row.label(text="Use SceneLink Bulk Export for Spacecraft refresh/export actions.", icon="BLANK1")
+            info_row = layout.row()
+            info_row.label(text=f"{type_label} export and scaffolding are handled in SceneLink Bulk Export.", icon="INFO")
         
         layout.separator()
         
@@ -219,7 +220,7 @@ class SCENELINK_PT_export_panel(bpy.types.Panel):
 
         # Always allow manual entry, even when project auto-detection fails.
         row = layout.row()
-        row.prop(scene, "space1_export_path", text="")
+        row.prop(scene, "scenelink_export_path", text="")
 
         # Path refresh actions
         row = layout.row(align=True)
@@ -230,29 +231,25 @@ class SCENELINK_PT_export_panel(bpy.types.Panel):
 
         row = layout.row()
         open_op = row.operator("wm.url_open", text="Open Location", icon="FILEBROWSER")
-        open_op.url = "file:///" + scene.space1_export_path.replace("/", "\\") if scene.space1_export_path else ""
+        open_op.url = "file:///" + scene.scenelink_export_path.replace("/", "\\") if scene.scenelink_export_path else ""
         
         layout.separator()
         
-        if current_asset_type not in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
+        if not is_bulk_type:
             # Export Options
             layout.label(text="Export Options:", icon="SETTINGS")
 
-            limit_visible = metadata.get("limit_visible", True)
             row = layout.row()
-            row.prop(scene, "space1_limit_visible", text="Filter Export Set by Visible")
+            row.prop(scene, "scenelink_limit_visible", text="Filter Export Set by Visible")
         else:
             info_row = layout.row()
-            if current_asset_type == "SPACECRAFT":
-                info_row.label(text="Spacecraft export set is driven by 90_Export collection membership in bulk export.", icon="INFO")
-            else:
-                info_row.label(text="Splicing Connector bulk export creates separate plug/socket files per connector unit.", icon="INFO")
+            info_row.label(text="The export set comes from the 90_Export collections in bulk export.", icon="INFO")
         
         layout.separator()
         
         # Status/Info Box
         box = layout.box()
-        effective_path = scene.space1_export_path or export_path
+        effective_path = scene.scenelink_export_path or export_path
         validation_result = validation.validate_export_config(
             asset_type=current_asset_type,
             faction=metadata.get("faction"),
@@ -264,7 +261,9 @@ class SCENELINK_PT_export_panel(bpy.types.Panel):
             ship_section=metadata.get("ship_section"),
         )
 
-        if not effective_path:
+        if project_domain.errors():
+            box.label(text="Fix the project config to enable export.", icon="ERROR")
+        elif not effective_path:
             box.label(text="⚠ Path is incomplete. You can set it manually.", icon="ERROR")
         elif validation_result.errors:
             has_filename_warning = any(
@@ -304,14 +303,12 @@ class SCENELINK_PT_export_panel(bpy.types.Panel):
         # Export Button (prominent)
         row = layout.row(align=True)
         row.scale_y = 1.5
-        if current_asset_type in {"SPACECRAFT", "SPLICING_CONNECTOR"}:
+        if is_bulk_type or project_domain.errors():
             row.enabled = False
             row.operator("scenelink.export_to_unity", text="Export to Unity", icon="EXPORT")
-            note_row = layout.row()
-            if current_asset_type == "SPACECRAFT":
-                note_row.label(text="Spacecraft export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
-            else:
-                note_row.label(text="Splicing Connector export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
+            if is_bulk_type:
+                note_row = layout.row()
+                note_row.label(text=f"{type_label} export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
         else:
             row.operator("scenelink.export_to_unity", text="Export to Unity", icon="EXPORT")
 
@@ -325,7 +322,7 @@ class SCENELINK_MT_asset_type(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         
-        for key, label in constants.ASSET_TYPES.items():
+        for key, label in project_domain.asset_types().items():
             op = layout.operator(
                 "scenelink.set_asset_type",
                 text=label,
@@ -346,8 +343,7 @@ class SCENELINK_MT_faction(bpy.types.Menu):
             metadata_props.get(scene, "faction")
             or metadata_props.get(scene, "family")
         )
-        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
-        faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
+        faction_values = project_domain.values("faction")
         
         for key, label in faction_values.items():
             op = layout.operator(
@@ -371,8 +367,7 @@ class SCENELINK_MT_role(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = metadata_props.get(scene, "role")
-        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
-        role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
+        role_values = project_domain.values("role")
 
         for key, label in role_values.items():
             op = layout.operator(
@@ -392,8 +387,7 @@ class SCENELINK_MT_standard(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = metadata_props.get(scene, "standard")
-        current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
-        standard_values = path_utils.get_standard_values_for_asset_type(current_asset_type)
+        standard_values = project_domain.values("standard")
 
         none_op = layout.operator(
             "scenelink.set_standard",
@@ -420,7 +414,8 @@ class SCENELINK_MT_ship_part_kind(bpy.types.Menu):
         layout = self.layout
         scene = context.scene
         current = metadata_props.get(scene, "ship_part_kind")
-        part_kind_values = path_utils.get_part_kind_values_for_asset_type("SPACECRAFT", include_other=True)
+        current_asset_type = metadata_props.get(scene, "asset_type", "GENERAL")
+        part_kind_values = path_utils.get_part_kind_values_for_asset_type(current_asset_type)
 
         for key, label in part_kind_values.items():
             op = layout.operator(
@@ -482,23 +477,29 @@ class SCENELINK_OT_set_asset_type(bpy.types.Operator):
             self.report({"WARNING"}, "Path will update after required fields are selected.")
 
     def execute(self, context):
-        metadata_props.set(context.scene, "asset_type", self.asset_type, mirror_legacy=True)
-        
-        # When switching TO quick-export types, clear name/faction so the fields aren't stale
-        if self.asset_type in constants.QUICK_EXPORT_TYPES:
-            for key in ("name", "faction", "family", "ship_name"):
-                if metadata_props.has(context.scene, key):
-                    metadata_props.set(context.scene, key, "", mirror_legacy=True)
-        
-        # Clear splicing-specific fields when switching away from splicing types
-        if self.asset_type not in constants.SPLICING_ASSET_TYPES:
-            metadata_props.set(context.scene, "standard", "", mirror_legacy=True)
-            metadata_props.set(context.scene, "role", "", mirror_legacy=True)
-        
-        # Clear spacecraft-specific fields when switching away from spacecraft
-        if self.asset_type != "SPACECRAFT":
-            metadata_props.set(context.scene, "ship_part_kind", "", mirror_legacy=True)
-            metadata_props.set(context.scene, "ship_section", "", mirror_legacy=True)
+        scene = context.scene
+        metadata_props.set(scene, "asset_type", self.asset_type, mirror_legacy=True)
+        fields = project_domain.asset_fields(self.asset_type)
+
+        # Clear metadata the new asset type does not use, so it isn't stale.
+        stale_keys = {
+            "name": ("name", "ship_name"),
+            "faction": ("faction", "family"),
+            "standard": ("standard",),
+            "role": ("role",),
+        }
+        for field, keys in stale_keys.items():
+            if field in fields:
+                continue
+            for key in keys:
+                if metadata_props.has(scene, key):
+                    metadata_props.set(scene, key, "", mirror_legacy=True)
+
+        # Clear the part kind unless the new type has that part kind.
+        part_kind = metadata_props.get(scene, "ship_part_kind")
+        if not project_domain.part_kind(self.asset_type, part_kind):
+            metadata_props.set(scene, "ship_part_kind", "", mirror_legacy=True)
+            metadata_props.set(scene, "ship_section", "", mirror_legacy=True)
         # Trigger path update
         self._safe_refresh_path()
         return {"FINISHED"}
@@ -623,6 +624,82 @@ class SCENELINK_OT_copy_expected_filename(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _scene_properties():
+    """Scene RNA properties, by name. Each is backed by a metadata custom property."""
+    return {
+        "scenelink_limit_visible": bpy.props.BoolProperty(
+            name="Limit to Visible Objects",
+            description="Only export visible objects in the scene",
+            default=True,
+            get=_get_limit_visible,
+            set=_set_limit_visible,
+        ),
+        "scenelink_export_path": bpy.props.StringProperty(
+            name="Export Path",
+            description="Manual FBX export path (can be used when Unity project detection is unavailable)",
+            subtype="FILE_PATH",
+            get=_get_export_path,
+            set=_set_export_path,
+        ),
+        "scenelink_name": bpy.props.StringProperty(
+            name="Name",
+            description="Asset name used for typed exports (the {name} path placeholder)",
+            get=_get_name,
+            set=_set_name,
+        ),
+        "scenelink_ship_name": bpy.props.StringProperty(
+            name="Ship Name",
+            description="Ship identifier used for spacecraft exports",
+            get=_get_ship_name,
+            set=_set_ship_name,
+        ),
+        "scenelink_ship_section": bpy.props.StringProperty(
+            name="Ship Section",
+            description="Optional section name for deck or module exports",
+            get=_get_ship_section,
+            set=_set_ship_section,
+        ),
+        "scenelink_template_ship_name": bpy.props.StringProperty(
+            name="Template Ship Name",
+            description="Ship name used when scaffolding a new spacecraft scene",
+            get=_get_template_ship_name,
+            set=_set_template_ship_name,
+        ),
+        "scenelink_template_deck_count": bpy.props.IntProperty(
+            name="Template Deck Count",
+            description="Number of deck collections to scaffold",
+            min=1,
+            max=10,
+            get=_get_template_deck_count,
+            set=_set_template_deck_count,
+        ),
+        "scenelink_template_deck_names": bpy.props.StringProperty(
+            name="Template Deck Names",
+            description="Comma-separated deck names for scaffold generation",
+            get=_get_template_deck_names,
+            set=_set_template_deck_names,
+        ),
+        "scenelink_template_include_splicing_markers": bpy.props.BoolProperty(
+            name="Template Include Splicing Markers",
+            description="Create PlugOriginMarker and CableConnectMarker during scaffold generation",
+            get=_get_template_include_splicing_markers,
+            set=_set_template_include_splicing_markers,
+        ),
+        "scenelink_template_seed_exports": bpy.props.BoolProperty(
+            name="Template Seed Exports",
+            description="Create default EXP_* collections under 90_Export",
+            get=_get_template_seed_exports,
+            set=_set_template_seed_exports,
+        ),
+        "scenelink_template_create_blockout": bpy.props.BoolProperty(
+            name="Template Create Blockout",
+            description="Generate primitive example blockout meshes after scaffold creation",
+            get=_get_template_create_blockout,
+            set=_set_template_create_blockout,
+        ),
+    }
+
+
 def register():
     """Register UI classes"""
     logger.debug("Registering UI classes...")
@@ -641,83 +718,10 @@ def register():
     bpy.utils.register_class(SCENELINK_OT_set_ship_section)
     bpy.utils.register_class(SCENELINK_OT_copy_expected_filename)
     
-    # Register scene properties for UI display
-    bpy.types.Scene.space1_limit_visible = bpy.props.BoolProperty(
-        name="Limit to Visible Objects",
-        description="Only export visible objects in the scene",
-        default=True,
-        update=_on_limit_visible_changed,
-    )
-    bpy.types.Scene.space1_export_path = bpy.props.StringProperty(
-        name="Export Path",
-        description="Manual FBX export path (can be used when Unity project detection is unavailable)",
-        subtype="FILE_PATH",
-        get=_get_export_path,
-        set=_set_export_path,
-    )
-    bpy.types.Scene.space1_name = bpy.props.StringProperty(
-        name="Name",
-        description="Asset name used for typed exports (spacecraft and splicing)",
-        get=_get_name,
-        set=_set_name,
-    )
-    bpy.types.Scene.space1_ship_name = bpy.props.StringProperty(
-        name="Ship Name",
-        description="Ship identifier used for spacecraft exports",
-        get=_get_ship_name,
-        set=_set_ship_name,
-    )
-    bpy.types.Scene.space1_ship_section = bpy.props.StringProperty(
-        name="Ship Section",
-        description="Optional section name for deck or module exports",
-        get=_get_ship_section,
-        set=_set_ship_section,
-    )
-    bpy.types.Scene.space1_show_spacecraft_scaffold = bpy.props.BoolProperty(
-        name="Show Shuttle Scaffold Tools",
-        description="Show/hide rarely used spacecraft scaffold controls",
-        default=False,
-        get=_get_show_spacecraft_scaffold,
-        set=_set_show_spacecraft_scaffold,
-    )
-    bpy.types.Scene.space1_template_ship_name = bpy.props.StringProperty(
-        name="Template Ship Name",
-        description="Ship name used when scaffolding a new spacecraft scene",
-        get=_get_template_ship_name,
-        set=_set_template_ship_name,
-    )
-    bpy.types.Scene.space1_template_deck_count = bpy.props.IntProperty(
-        name="Template Deck Count",
-        description="Number of deck collections to scaffold",
-        min=1,
-        max=10,
-        get=_get_template_deck_count,
-        set=_set_template_deck_count,
-    )
-    bpy.types.Scene.space1_template_deck_names = bpy.props.StringProperty(
-        name="Template Deck Names",
-        description="Comma-separated deck names for scaffold generation",
-        get=_get_template_deck_names,
-        set=_set_template_deck_names,
-    )
-    bpy.types.Scene.space1_template_include_splicing_markers = bpy.props.BoolProperty(
-        name="Template Include Splicing Markers",
-        description="Create PlugOriginMarker and CableConnectMarker during scaffold generation",
-        get=_get_template_include_splicing_markers,
-        set=_set_template_include_splicing_markers,
-    )
-    bpy.types.Scene.space1_template_seed_exports = bpy.props.BoolProperty(
-        name="Template Seed Exports",
-        description="Create default EXP_* collections under 90_Export",
-        get=_get_template_seed_exports,
-        set=_set_template_seed_exports,
-    )
-    bpy.types.Scene.space1_template_create_blockout = bpy.props.BoolProperty(
-        name="Template Create Blockout",
-        description="Generate primitive example blockout meshes after scaffold creation",
-        get=_get_template_create_blockout,
-        set=_set_template_create_blockout,
-    )
+    # Register scene properties for UI display. All of them read and write
+    # scene custom properties through metadata_props (prefixed keys).
+    for name, prop in _scene_properties().items():
+        setattr(bpy.types.Scene, name, prop)
     logger.debug("UI classes and scene properties registered")
 
 
@@ -740,28 +744,7 @@ def unregister():
     bpy.utils.unregister_class(SCENELINK_PT_export_panel)
     
     # Clean up properties
-    if hasattr(bpy.types.Scene, "space1_limit_visible"):
-        del bpy.types.Scene.space1_limit_visible
-    if hasattr(bpy.types.Scene, "space1_export_path"):
-        del bpy.types.Scene.space1_export_path
-    if hasattr(bpy.types.Scene, "space1_name"):
-        del bpy.types.Scene.space1_name
-    if hasattr(bpy.types.Scene, "space1_ship_name"):
-        del bpy.types.Scene.space1_ship_name
-    if hasattr(bpy.types.Scene, "space1_ship_section"):
-        del bpy.types.Scene.space1_ship_section
-    if hasattr(bpy.types.Scene, "space1_show_spacecraft_scaffold"):
-        del bpy.types.Scene.space1_show_spacecraft_scaffold
-    if hasattr(bpy.types.Scene, "space1_template_ship_name"):
-        del bpy.types.Scene.space1_template_ship_name
-    if hasattr(bpy.types.Scene, "space1_template_deck_count"):
-        del bpy.types.Scene.space1_template_deck_count
-    if hasattr(bpy.types.Scene, "space1_template_deck_names"):
-        del bpy.types.Scene.space1_template_deck_names
-    if hasattr(bpy.types.Scene, "space1_template_include_splicing_markers"):
-        del bpy.types.Scene.space1_template_include_splicing_markers
-    if hasattr(bpy.types.Scene, "space1_template_seed_exports"):
-        del bpy.types.Scene.space1_template_seed_exports
-    if hasattr(bpy.types.Scene, "space1_template_create_blockout"):
-        del bpy.types.Scene.space1_template_create_blockout
+    for name in _scene_properties():
+        if hasattr(bpy.types.Scene, name):
+            delattr(bpy.types.Scene, name)
     logger.debug("UI classes unregistered")

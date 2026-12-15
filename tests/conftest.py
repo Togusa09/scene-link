@@ -38,3 +38,33 @@ class _FakeMatrix:
 mathutils_stub.Matrix = _FakeMatrix
 sys.modules["mathutils"] = mathutils_stub
 
+
+
+# ---------------------------------------------------------------------------
+# Project config
+# ---------------------------------------------------------------------------
+# The add-on's domain comes from a project config. Most tests describe Space1's
+# behaviour, so each test starts with tests/fixtures/config/space1.json active.
+# Tests of other configs activate their own; this fixture resets it afterwards.
+
+import copy
+from pathlib import Path
+
+import pytest
+
+SPACE1_CONFIG_PATH = Path(__file__).resolve().parent / "fixtures" / "config" / "space1.json"
+
+from scene_link import project_config, project_domain  # noqa: E402  (after the bpy stub)
+
+_SPACE1_CONFIG = project_config.load_config(str(SPACE1_CONFIG_PATH))
+
+
+def activate_space1_config():
+	project_domain.activate(copy.deepcopy(_SPACE1_CONFIG), str(SPACE1_CONFIG_PATH))
+
+
+@pytest.fixture(autouse=True)
+def space1_project_config():
+	activate_space1_config()
+	yield
+	activate_space1_config()

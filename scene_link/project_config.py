@@ -14,15 +14,15 @@ Validation runs in two layers:
 
 Every error carries a JSON path such as ``$.assetTypes.SPACECRAFT.label``.
 
-``to_internal_tables`` converts a valid config into the dict shapes the add-on
-uses today (``constants.BULK_ASSET_SCHEMAS`` and related tables), so the
-hard-coded tables can later be replaced by loaded ones. Nothing in the add-on
-calls this module yet.
+``read_config_file`` also accepts the add-on's older ``bulk_asset_schemas.json``
+export and migrates it to v1 (``migrate_legacy_bulk_schemas``).
+``project_domain`` holds the config the add-on is using.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 from copy import deepcopy
 from typing import Any, Callable, Iterable, NamedTuple, Optional
@@ -81,14 +81,6 @@ ADDON_PROPERTY_KEYS = (
 # Keys added after the space1_ -> scenelink_ rename have no legacy spelling.
 ADDON_KEYS_WITHOUT_LEGACY = frozenset({"show_bulk_scaffolding"})
 
-# Today's constants tables that hold one metadata definition's values.
-_VALUE_TABLES = {
-    "FACTIONS": "faction",
-    "ROLES": "role",
-    "CORP_STANDARDS": "standard",
-    "COLLISION_DOMAIN_VALUES": "collision_domain",
-}
-
 _PLACEHOLDER_RE = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 
 # Patterns: keep in step with the schema's $defs.
@@ -128,15 +120,6 @@ class ConfigValidationError(ValueError):
         super().__init__(f"Invalid SceneLink config{where}:\n{lines}")
 
 
-class ConfigConversionError(ValueError):
-    """Raised when a valid config uses something today's internal tables cannot hold."""
-
-    def __init__(self, errors: list[ConfigError]):
-        self.errors = list(errors)
-        lines = "\n".join(f"  {error}" for error in self.errors)
-        super().__init__(f"Config cannot be converted to the current internal tables:\n{lines}")
-
-
 # ---------------------------------------------------------------------------
 # Loading
 # ---------------------------------------------------------------------------
@@ -157,18 +140,83 @@ def load_config(filepath: str) -> dict:
 
 def parse_config(text: str, source: str = "") -> dict:
     """Parse and validate config JSON text. See ``load_config``."""
+    data = _parse_json(text, source)
+    errors = validate_config(data)
+    if errors:
+        raise ConfigValidationError(errors, source)
+    return data
+
+
+def read_config_file(filepath: str) -> tuple[dict, list[str]]:
+    """Load a config file, migrating the pre-v1 format. Returns ``(config, notes)``.
+
+    A file in the older ``bulk_asset_schemas.json`` format (the add-on's old
+    "Export Config" output) is converted with ``migrate_legacy_bulk_schemas``
+    and then validated as v1; ``notes`` then says so. Raises
+    ``ConfigValidationError`` like ``load_config``.
+    """
     try:
-        data = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+        with open(filepath, "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError as exc:
+        raise ConfigValidationError([ConfigError("$", f"cannot read file: {exc.strerror or exc}")], filepath) from exc
+    data = _parse_json(text, filepath)
+    if not is_legacy_bulk_schemas(data):
+        errors = validate_config(data)
+        if errors:
+            raise ConfigValidationError(errors, filepath)
+        return data, []
+
+    config, errors = migrate_legacy_bulk_schemas(data)
+    if errors:
+        raise ConfigValidationError(errors, filepath)
+    errors = validate_config(config)
+    if errors:
+        raise ConfigValidationError(errors, filepath)
+    note = (
+        "Migrated from the pre-v1 bulk_asset_schemas.json format. It held only bulk part kinds: "
+        "add single-export asset types, aliases and legacyPrefixes, then save it as "
+        f"{CONFIG_FILENAME}."
+    )
+    return config, [note]
+
+
+def find_config_file(start_dir: str) -> Optional[str]:
+    """Search ``start_dir`` and its parents for ``scenelink.config.json``."""
+    if not start_dir:
+        return None
+    current = os.path.abspath(start_dir)
+    while True:
+        candidate = os.path.join(current, CONFIG_FILENAME)
+        if os.path.isfile(candidate):
+            return candidate
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def write_config_file(config: dict, filepath: str) -> None:
+    """Write ``config`` as JSON. Key order is kept: it is the UI's menu order.
+
+    Refuses (``ConfigValidationError``) to write a config that is not valid.
+    """
+    errors = validate_config(config)
+    if errors:
+        raise ConfigValidationError(errors, filepath)
+    text = json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+    with open(filepath, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def _parse_json(text: str, source: str) -> Any:
+    try:
+        return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
     except _DuplicateKeyError as exc:
         raise ConfigValidationError([ConfigError("$", str(exc))], source) from None
     except json.JSONDecodeError as exc:
         message = f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
         raise ConfigValidationError([ConfigError("$", message)], source) from None
-
-    errors = validate_config(data)
-    if errors:
-        raise ConfigValidationError(errors, source)
-    return data
 
 
 class _DuplicateKeyError(ValueError):
@@ -534,145 +582,134 @@ def get_conventions(config: dict) -> dict:
     return merged
 
 
-# ---------------------------------------------------------------------------
-# Conversion to today's internal tables
-# ---------------------------------------------------------------------------
-
-def to_internal_tables(config: dict) -> dict:
-    """Convert a valid config into the shapes ``constants.py`` holds today.
-
-    Returns a dict keyed by constant name: ``BULK_ASSET_SCHEMAS``,
-    ``ASSET_TYPES``, ``SPACECRAFT_PART_KINDS``, ``FACTIONS``,
-    ``FACTION_ALIASES``, ``ROLES``, ``CORP_STANDARDS``,
-    ``COLLISION_DOMAIN_PROP``, ``COLLISION_DOMAIN_VALUES``, ``CUSTOM_PROPS``,
-    ``LEGACY_CUSTOM_PROPS``, plus ``METADATA_ALIASES`` (aliases of every
-    definition, which today's tables only hold for factions).
-
-    Raises ``ConfigConversionError`` for valid configs that today's shapes
-    cannot represent (see ``_legacy_corp_template``).
-    """
-    errors: list[ConfigError] = []
-    prefix = get_property_prefix(config)
-    legacy_prefixes = get_legacy_prefixes(config)
-    definitions: dict = config.get("metadata", {}).get("definitions", {})
-    asset_types: dict = config["assetTypes"]
-
-    metadata_definitions = {}
-    for def_key, definition in definitions.items():
-        entry = {
-            "name": definition["label"],
-            "prop_key": f"{prefix}{def_key}",
-            "description": definition.get("description", ""),
-            "values": dict(definition["values"]),
-        }
-        if "nameTokens" in definition:
-            entry["tokens"] = dict(definition["nameTokens"])
-        metadata_definitions[def_key] = entry
-
-    bulk_asset_types = {}
-    for type_key, asset_type in asset_types.items():
-        if "partKinds" not in asset_type:
-            continue
-        type_path = _child("$.assetTypes", type_key)
-        entry: dict = {"required_metadata": list(asset_type.get("requiredMetadata", []))}
-        if "conditionalMetadata" in asset_type:
-            entry["conditional_metadata"] = {
-                field: " and ".join(f"{key} == {value}" for key, value in rule["when"].items())
-                for field, rule in asset_type["conditionalMetadata"].items()
-            }
-        part_kinds = {}
-        for kind_key, part_kind in asset_type["partKinds"].items():
-            kind_path = _child(_child(type_path, "partKinds"), kind_key)
-            kind_entry: dict = {}
-            if "label" in part_kind:
-                kind_entry["label"] = part_kind["label"]
-            kind_entry["collection_path"] = part_kind["collectionPath"]
-            kind_entry["path_template"] = part_kind["pathTemplate"]
-            corp_template = _legacy_corp_template(part_kind, kind_path, errors)
-            if corp_template is not None:
-                kind_entry["path_template_corp"] = corp_template
-            if "requiresSection" in part_kind:
-                kind_entry["requires_section"] = part_kind["requiresSection"]
-            if "exportChildren" in part_kind:
-                kind_entry["export_children"] = part_kind["exportChildren"]
-            part_kinds[kind_key] = kind_entry
-        entry["part_kinds"] = part_kinds
-        bulk_asset_types[type_key] = entry
-
-    if errors:
-        raise ConfigConversionError(errors)
-
-    tables: dict = {
-        "BULK_ASSET_SCHEMAS": {
-            "metadata_definitions": metadata_definitions,
-            "asset_types": bulk_asset_types,
-        },
-        "ASSET_TYPES": {key: asset_type["label"] for key, asset_type in asset_types.items()},
-        "SPACECRAFT_PART_KINDS": _part_kind_labels(asset_types.get("SPACECRAFT"), include_other=True),
-        "METADATA_ALIASES": {key: dict(d.get("aliases", {})) for key, d in definitions.items()},
-        "COLLISION_DOMAIN_PROP": f"{prefix}collision_domain",
-        "CUSTOM_PROPS": {key: f"{prefix}{key}" for key in ADDON_PROPERTY_KEYS},
-        "LEGACY_CUSTOM_PROPS": (
-            {
-                key: f"{legacy_prefixes[0]}{key}"
-                for key in ADDON_PROPERTY_KEYS
-                if key not in ADDON_KEYS_WITHOUT_LEGACY
-            }
-            if legacy_prefixes
-            else {}
-        ),
-    }
-    tables["FACTION_ALIASES"] = dict(tables["METADATA_ALIASES"].get("faction", {}))
-    for table_name, def_key in _VALUE_TABLES.items():
-        tables[table_name] = dict(definitions.get(def_key, {}).get("values", {}))
-    return tables
-
-
-def _legacy_corp_template(part_kind: dict, path: str, errors: list) -> Optional[str]:
-    """Map pathTemplateOverrides onto today's single ``path_template_corp`` slot.
-
-    ``path_utils`` picks ``path_template_corp`` when faction is CORP and a
-    standard is set. That is exactly one override with ``when: {faction:
-    CORP}`` whose template uses ``{standard}``. Anything else needs the
-    config-driven path code planned for S2.
-    """
-    overrides = part_kind.get("pathTemplateOverrides", [])
-    if not overrides:
-        return None
-    override = overrides[0]
-    representable = (
-        len(overrides) == 1
-        and override["when"] == {"faction": "CORP"}
-        and "standard" in _PLACEHOLDER_RE.findall(override["pathTemplate"])
-    )
-    if not representable:
-        errors.append(
-            ConfigError(
-                _child(path, "pathTemplateOverrides"),
-                "only a single override with when {faction: CORP} using {standard} maps to path_template_corp",
-            )
-        )
-        return None
-    return override["pathTemplate"]
-
-
-def _part_kind_labels(asset_type: Optional[dict], include_other: bool) -> dict:
-    """Mirror ``path_utils.get_part_kind_values_for_asset_type``."""
-    if not asset_type:
-        return {}
-    labels = {
-        key: part_kind.get("label") or _default_display_value(key)
-        for key, part_kind in asset_type.get("partKinds", {}).items()
-    }
-    if include_other and "OTHER" not in labels:
-        labels["OTHER"] = "Other"
-    return labels
-
-
-def _default_display_value(key: str) -> str:
-    return str(key).replace("_", " ").title().replace(" ", "")
-
-
 def placeholders(template: str) -> list[str]:
     """Return the placeholder names used in a path template, in order."""
     return _PLACEHOLDER_RE.findall(template)
+
+
+# ---------------------------------------------------------------------------
+# Migration from the pre-v1 bulk_asset_schemas.json format
+# ---------------------------------------------------------------------------
+
+_LEGACY_CONDITION_RE = re.compile(r"^\s*([a-z][a-z0-9_]*)\s*==\s*['\"]?([A-Z][A-Z0-9_]*)['\"]?\s*$")
+
+
+def is_legacy_bulk_schemas(data: Any) -> bool:
+    """True for the add-on's older ``BULK_ASSET_SCHEMAS`` export."""
+    return (
+        isinstance(data, dict)
+        and "schemaVersion" not in data
+        and ("metadata_definitions" in data or "asset_types" in data)
+    )
+
+
+def migrate_legacy_bulk_schemas(data: dict, project_name: str = "Migrated") -> tuple[dict, list[ConfigError]]:
+    """Convert a ``BULK_ASSET_SCHEMAS``-shaped dict to a v1 config.
+
+    That format described bulk export only, so the result has the metadata
+    definitions and the asset types with part kinds, and nothing else:
+
+    * ``name`` becomes ``label``; ``tokens`` becomes ``nameTokens``;
+      ``prop_key`` sets ``metadata.propertyPrefix`` (all must share one).
+    * ``conditional_metadata`` strings such as ``"faction == CORP"`` (joined
+      by ``and``) become structured ``when`` conditions.
+    * ``path_template_corp`` becomes a ``pathTemplateOverrides`` entry
+      ``when {faction: CORP}``: the old exporter used it when the faction was
+      CORP and a standard was set, and an override applies only when its
+      placeholders are filled.
+    * Asset type labels default to the key, title-cased.
+
+    Returns ``(config, errors)``; the config is not validated here.
+    """
+    errors: list[ConfigError] = []
+    config: dict = {"schemaVersion": SUPPORTED_SCHEMA_VERSIONS[-1], "project": {"name": project_name}}
+
+    definitions: dict = {}
+    prefixes: set = set()
+    for key, legacy in (data.get("metadata_definitions") or {}).items():
+        path = _child("$.metadata_definitions", key)
+        if not isinstance(legacy, dict):
+            errors.append(ConfigError(path, "must be an object"))
+            continue
+        entry: dict = {"label": legacy.get("name") or legacy.get("label") or _title(key)}
+        if legacy.get("description"):
+            entry["description"] = legacy["description"]
+        entry["values"] = dict(legacy.get("values") or {})
+        if legacy.get("aliases"):
+            entry["aliases"] = dict(legacy["aliases"])
+        if legacy.get("tokens"):
+            entry["nameTokens"] = dict(legacy["tokens"])
+        prop_key = legacy.get("prop_key")
+        if isinstance(prop_key, str) and prop_key.endswith(key) and len(prop_key) > len(key):
+            prefixes.add(prop_key[: -len(key)])
+        definitions[key] = entry
+    if len(prefixes) > 1:
+        errors.append(ConfigError("$.metadata_definitions", f"prop_key values use more than one prefix: {sorted(prefixes)}"))
+    metadata: dict = {}
+    if prefixes and len(prefixes) == 1:
+        prefix = prefixes.pop()
+        if prefix != DEFAULT_PROPERTY_PREFIX:
+            metadata["propertyPrefix"] = prefix
+    if definitions:
+        metadata["definitions"] = definitions
+    if metadata:
+        config["metadata"] = metadata
+
+    asset_types: dict = {}
+    for type_key, legacy in (data.get("asset_types") or {}).items():
+        type_path = _child("$.asset_types", type_key)
+        if not isinstance(legacy, dict):
+            errors.append(ConfigError(type_path, "must be an object"))
+            continue
+        entry = {"label": legacy.get("label") or _title(type_key)}
+        if legacy.get("required_metadata"):
+            entry["requiredMetadata"] = list(legacy["required_metadata"])
+        conditional = {}
+        for field, rule in (legacy.get("conditional_metadata") or {}).items():
+            when = _parse_legacy_condition(rule)
+            if when is None:
+                errors.append(ConfigError(_child(_child(type_path, "conditional_metadata"), field), f"cannot read condition {rule!r}"))
+                continue
+            conditional[field] = {"when": when}
+        if conditional:
+            entry["conditionalMetadata"] = conditional
+        kinds = {}
+        for kind_key, kind in (legacy.get("part_kinds") or {}).items():
+            kind_path = _child(_child(type_path, "part_kinds"), kind_key)
+            if not isinstance(kind, dict):
+                errors.append(ConfigError(kind_path, "must be an object"))
+                continue
+            kind_entry: dict = {}
+            if kind.get("label"):
+                kind_entry["label"] = kind["label"]
+            kind_entry["collectionPath"] = kind.get("collection_path", "")
+            kind_entry["pathTemplate"] = kind.get("path_template") or kind.get("path_template_corp") or ""
+            if kind.get("path_template_corp") and kind.get("path_template"):
+                kind_entry["pathTemplateOverrides"] = [
+                    {"when": {"faction": "CORP"}, "pathTemplate": kind["path_template_corp"]}
+                ]
+            if "requires_section" in kind:
+                kind_entry["requiresSection"] = bool(kind["requires_section"])
+            if "export_children" in kind:
+                kind_entry["exportChildren"] = bool(kind["export_children"])
+            kinds[kind_key] = kind_entry
+        entry["partKinds"] = kinds
+        asset_types[type_key] = entry
+    config["assetTypes"] = asset_types
+    return config, errors
+
+
+def _parse_legacy_condition(rule: Any) -> Optional[dict]:
+    if not isinstance(rule, str) or not rule.strip():
+        return None
+    when = {}
+    for part in re.split(r"\s+and\s+", rule.strip()):
+        match = _LEGACY_CONDITION_RE.match(part)
+        if not match:
+            return None
+        when[match.group(1)] = match.group(2)
+    return when
+
+
+def _title(key: str) -> str:
+    return str(key).replace("_", " ").title()

@@ -98,6 +98,13 @@
       "expected": null
     },
     {
+      "id": "single-connector-missing-part-kind",
+      "note": "SPLICING_CONNECTOR has requiresPartKind: a single export must say PLUG or SOCKET, because the file name depends on it.",
+      "export": "single", "assetType": "SPLICING_CONNECTOR", "partKind": null,
+      "metadata": { "faction": "ARES", "role": "POWERHV" }, "fileName": "Model_Plug_Ares_PowerHV",
+      "expected": null
+    },
+    {
       "id": "bulk-spacecraft-hull",
       "export": "bulk", "assetType": "SPACECRAFT", "partKind": "HULL",
       "metadata": { "faction": "ARES", "name": "Example_UtilityShuttle" },

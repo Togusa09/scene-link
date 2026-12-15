@@ -6,7 +6,7 @@ Run with:
 """
 
 import unittest
-from scene_link import constants, validation
+from scene_link import validation
 
 
 class TestMetadataValidation(unittest.TestCase):
@@ -114,20 +114,21 @@ class TestMetadataValidation(unittest.TestCase):
     
     def test_splicing_asset_missing_faction(self):
         """Test that splicing assets require faction"""
-        result = validation.validate_metadata("PLUG", faction=None, role="CORE")
+        result = validation.validate_metadata("SPLICING_CONNECTOR", ship_part_kind="PLUG", faction=None, role="CORE")
         self.assertFalse(result.is_valid)
         self.assertTrue(any(e.field == "faction" for e in result.errors))
     
     def test_splicing_asset_missing_role(self):
         """Test that splicing assets require role"""
-        result = validation.validate_metadata("SOCKET", faction="CORP", role=None, name="SomePlug")
+        result = validation.validate_metadata("SPLICING_CONNECTOR", ship_part_kind="SOCKET", faction="CORP", role=None, name="SomePlug")
         self.assertFalse(result.is_valid)
         self.assertTrue(any(e.field == "role" for e in result.errors))
     
     def test_valid_plug_asset(self):
         """Test validation of valid Plug asset"""
         result = validation.validate_metadata(
-            "PLUG",
+            "SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
             standard="SECURLINK",
@@ -138,19 +139,19 @@ class TestMetadataValidation(unittest.TestCase):
     
     def test_valid_socket_asset(self):
         """Test validation of valid Socket asset"""
-        result = validation.validate_metadata("SOCKET", faction="LEGACY", role="POWERHV", name="MySocket")
+        result = validation.validate_metadata("SPLICING_CONNECTOR", ship_part_kind="SOCKET", faction="LEGACY", role="POWERHV", name="MySocket")
         self.assertTrue(result.is_valid)
         self.assertEqual(len(result.errors), 0)
 
     def test_corp_asset_requires_standard_from_schema_rule(self):
         """Corp splicing assets require standard when conditional schema rule evaluates true."""
-        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="MyPlug")
+        result = validation.validate_metadata("SPLICING_CONNECTOR", ship_part_kind="PLUG", faction="CORP", role="CORE", name="MyPlug")
         self.assertFalse(result.is_valid)
         self.assertTrue(any(e.field == "standard" and e.severity == "error" for e in result.errors))
 
     def test_corp_asset_accepts_valid_standard(self):
         """Corp splicing assets should accept known standard keys."""
-        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", standard="SECURLINK", name="MyPlug")
+        result = validation.validate_metadata("SPLICING_CONNECTOR", ship_part_kind="PLUG", faction="CORP", role="CORE", standard="SECURLINK", name="MyPlug")
         self.assertTrue(result.is_valid)
         self.assertFalse(any(e.field == "standard" and e.severity == "error" for e in result.errors))
     
@@ -211,7 +212,8 @@ class TestPathValidation(unittest.TestCase):
         result = validation.validate_export_path(
             path,
             check_exists=False,
-            asset_type="PLUG",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
         )
@@ -224,7 +226,8 @@ class TestPathValidation(unittest.TestCase):
         result = validation.validate_export_path(
             path,
             check_exists=False,
-            asset_type="PLUG",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
         )
@@ -266,15 +269,15 @@ class TestExpectedFilename(unittest.TestCase):
     """Test expected filename suggestions used by UI copy action"""
 
     def test_expected_plug_name_uses_selected_faction_role(self):
-        expected = validation.get_expected_filename("PLUG", "ARES", "CORE")
+        expected = validation.get_expected_filename("SPLICING_CONNECTOR", "ARES", "CORE", ship_part_kind="PLUG")
         self.assertEqual(expected, "Model_Plug_Ares_Core")
 
     def test_expected_socket_name_uses_selected_faction_role(self):
-        expected = validation.get_expected_filename("SOCKET", "CORP", "POWERHV", "SECURLINK")
+        expected = validation.get_expected_filename("SPLICING_CONNECTOR", "CORP", "POWERHV", "SECURLINK", ship_part_kind="SOCKET")
         self.assertEqual(expected, "Model_Socket_Corp_SecureLink_PowerHV")
 
     def test_expected_socket_name_omits_standard_when_corp_standard_missing(self):
-        expected = validation.get_expected_filename("SOCKET", "CORP", "POWERHV")
+        expected = validation.get_expected_filename("SPLICING_CONNECTOR", "CORP", "POWERHV", ship_part_kind="SOCKET")
         self.assertEqual(expected, "Model_Socket_Corp_PowerHV")
 
     def test_expected_spacecraft_hull_name(self):
@@ -301,7 +304,8 @@ class TestComprehensiveValidation(unittest.TestCase):
     def test_valid_export_config(self):
         """Test comprehensive validation with valid config"""
         result = validation.validate_export_config(
-            "PLUG",
+            "SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
             standard="SECURLINK",
@@ -314,7 +318,8 @@ class TestComprehensiveValidation(unittest.TestCase):
     def test_invalid_metadata_fails_validation(self):
         """Test that invalid metadata makes config invalid"""
         result = validation.validate_export_config(
-            "PLUG",
+            "SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction=None,  # Missing faction
             role="CORE",
             export_path="/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx",
@@ -325,7 +330,8 @@ class TestComprehensiveValidation(unittest.TestCase):
     def test_invalid_path_fails_validation(self):
         """Test that invalid path makes config invalid"""
         result = validation.validate_export_config(
-            "PLUG",
+            "SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
             export_path="/invalid/path",  # Invalid path

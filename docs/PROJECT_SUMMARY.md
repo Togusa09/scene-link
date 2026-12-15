@@ -37,7 +37,8 @@ A complete Blender add-on (plugin) that simplifies exporting FBX models to the U
 **Key Files:**
 
 - `__init__.py` — Plugin entry point
-- `constants.py` — Asset types, families, roles, FBX settings
+- `constants.py` — FBX settings and plugin metadata
+- `project_config.py`, `project_domain.py` — The project config (`scenelink.config.json`): asset types, metadata values, path templates
 - `path_utils.py` — Path generation and validation
 - `operators.py` — Export operations and metadata handling
 - `preferences.py` — Add-on settings panel
@@ -373,7 +374,7 @@ No performance impact on normal Blender usage.
 2. Run unit tests: `pytest tests/ -v`
 3. Run verification script: `python verify_installation.py`
 4. Extend validation or operators as needed
-5. Add or modify asset types/families in constants.py
+5. Add or modify asset types and metadata values in the project config (`scenelink.config.json`)
 
 ### For Integration:
 
