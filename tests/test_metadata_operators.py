@@ -1,5 +1,6 @@
 
 import unittest
+from copy import deepcopy
 from unittest.mock import MagicMock, patch
 import bpy
 from scene_link import operators, constants
@@ -17,7 +18,7 @@ def make_object(name):
 class TestMetadataOperators(unittest.TestCase):
 
     def setUp(self):
-        self.registry_backup = constants.BULK_ASSET_SCHEMAS.copy()
+        self.registry_backup = deepcopy(constants.BULK_ASSET_SCHEMAS)
         
         # Ensure collision_domain is in the schema for tests
         constants.BULK_ASSET_SCHEMAS["metadata_definitions"]["collision_domain"] = {
