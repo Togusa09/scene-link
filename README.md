@@ -12,6 +12,8 @@ A Blender-driven publishing tool for complex scene assets, with automatic path g
 | --- | --- |
 | `scene_link/` | The Blender add-on package (the only folder shipped in the release zip) |
 | `tests/` | Headless pytest suite, no Blender needed |
+| `unity/com.anarks2.scenelink/` | The Unity package (editor only): reads the same config, holds a project's Unity settings and import hooks. See its [README](unity/com.anarks2.scenelink/README.md) |
+| `unity/SceneLinkTestProject/` | A minimal Unity project that runs the package's EditMode tests |
 | `docs/` | [Installation](docs/INSTALLATION.md), [Quick start](docs/QUICK_START.md), [Testing](docs/TESTING.md), [Project config](docs/PROJECT_CONFIG.md), [Project summary](docs/PROJECT_SUMMARY.md) |
 | `build.ps1` | Runs tests and packages `dist/scene_link-vX.Y.Z-blender5.zip` |
 | `dev_setup.ps1` | Creates `.venv` with the dev requirements |
@@ -450,7 +452,7 @@ Issues and improvements:
 
 ## Roadmap
 
-A committed `scenelink.config.json` describes a project's domain (asset types, path templates, metadata values). The Blender add-on reads it now; engine packages (Unity first) will read the same file. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
+A committed `scenelink.config.json` describes a project's domain (asset types, path templates, metadata values). The Blender add-on reads it now. The Unity package (`unity/com.anarks2.scenelink`) loads and validates the same file; its import processors are the next step. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
 
 ## Migrating from `space1_unity_export`
 
