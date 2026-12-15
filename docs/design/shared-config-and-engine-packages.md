@@ -1,6 +1,6 @@
 # Shared project config and engine packages
 
-**Status:** Draft, 2026-12-15. Not yet implemented.
+**Status:** Draft, 2026-12-15. Not yet implemented. Revised 2026-12-15: Unity-side settings and extension points are a ScriptableObject subclassed by each project.
 **First consumer:** Space1 (tracked in Space1's `Documentation/Planning/Active/scene-link-adoption/`).
 
 ## Problem
@@ -68,8 +68,8 @@ A consuming project describes its domain in **one committed JSON file**. The Ble
     "textureSuffixes": { "albedo": "_Albedo", "normal": "_Normal", "mask": "_Mask" },
     "upAxis": "Z"
   },
-  "propertyMappings": {                      // FBX custom property -> engine-side handler id
-    "collision_domain": { "values": ["INTERNAL", "EXTERNAL_LOFI", "EXTERNAL_HIFI", "MOVABLE"], "handler": "space1.collisionDomain" }
+  "customProperties": {                      // FBX custom properties the engine side receives
+    "collision_domain": { "values": ["INTERNAL", "EXTERNAL_LOFI", "EXTERNAL_HIFI", "MOVABLE"] }
   }
 }
 ```
@@ -81,18 +81,42 @@ A consuming project describes its domain in **one committed JSON file**. The Ble
 The JSON file is canonical. Each side can load it, edit it in its own UI, and write it back.
 
 - **Blender:** the add-on preferences hold the config path, with auto-detection from the project root. The schema is loaded when a file opens and when the config changes. The existing `asset_type_config_io.py` export/import operators grow into "Load/Save project config". With no config, a minimal generic default is used. Space1's schemas stop being built in.
-- **Unity:** a project setting (`ProjectSettings/SceneLinkSettings.asset`) points at the config file. A settings page shows and validates the config, can save it back, and offers "Reimport affected assets" when it changes.
+- **Unity:** the project's settings asset (see §3) references the config file. Its inspector, also shown on a **Project Settings → SceneLink** page, displays and validates the shared config and saves edits straight back to the JSON. The asset keeps no copy of the shared data. It also offers "Reimport affected assets" when the config changes.
 - **Validation:** both sides validate against the same JSON Schema, and both report errors with a JSON path. An invalid config never silently falls back to defaults.
 
 ### 3. Engine packages
 
 - **Layout:** `unity/com.togusa09.scenelink/` in this repository: an editor-only UPM package (`SceneLink.Editor` asmdef), installed by a `file:` path into a submodule or a git URL with `?path=/unity/com.togusa09.scenelink`.
 - **Generic processors moved out of Space1:** custom-property capture, collider-prefix conventions and OBB fitting, texture-suffix assignment, marker-driven prefab spawning with axis compensation, and part/assembly prefab generation driven by `assetTypes.*.assembly`.
-- **Extension points**, so project code stays in the project:
-  - `ISceneLinkPropertyHandler`: registered by handler id from `propertyMappings`. It receives the GameObject and the raw value. Space1 implements `space1.collisionDomain` to set its `InteractionClassification` data.
-  - `ISceneLinkImportCallbacks`: hooks before and after model processing and after assembly generation, for anything else a project needs.
+- **Settings and extension points: a ScriptableObject.** The package defines `SceneLinkUnitySettings : ScriptableObject`. Each project creates one settings asset under `Assets/`, either of that class or of its own subclass, and the Project Settings page finds it. The asset holds:
+  - **The location of the shared config:** a path relative to the Unity project, set with a file picker, e.g. `../scenelink.config.json`. It's a path, not a `TextAsset`, because the file usually sits outside `Assets/` beside the Blender sources, and it's read with plain file IO anyway. Shared data is never copied into the asset (see [What goes where](#what-goes-where)).
+  - **Unity-only settings:**
+    - texture slot property names per render pipeline (today `_BaseMap`, `_BumpMap`, `_MaskMap` and `_MetallicGlossMap` are hard-coded)
+    - collider layers
+    - generated prefab and assembly folders, and the shared-module root, as asset references rather than strings
+    - postprocess orders
+  - **Virtual hooks** that a project overrides in its subclass, for example:
+    - `OnCustomProperty(GameObject target, string key, object value)`
+    - `OnModelImported(GameObject root, AssetImportContext context)`
+    - `OnAssemblyBuilt(GameObject assemblyRoot)`
+
+  The default implementations do nothing. A subclass can add typed, inspector-edited fields. Space1's `Space1SceneLinkSettings` holds a table from `collision_domain` values to its own `InteractionClassification.CollisionDomain` enum, and applies it in `OnCustomProperty`.
+- **Composition later, if needed.** Subclassing gives one class per project, which is enough while a project has one set of hooks. If projects need several independent handlers, add a `[SerializeReference] List<SceneLinkHandler>` to the base class, with a small type-picker drawer. The virtual hooks stay, so existing subclasses keep working.
 - **Ordering:** collider and property processing run early (today `-200`) and assembly late (today `200`), keeping the current behaviour.
+- **Loading settings during import.** A postprocessor that loads another asset depends on import order. On a fresh clone, or after deleting `Library/`, the settings asset may not be loaded yet when the first model imports. Mitigations:
+  - read the shared JSON with plain file IO, never through `AssetDatabase`
+  - locate the settings asset by a known GUID or path, and fail loudly (no silent defaults) if it can't be loaded
+  - register a custom dependency (a hash of the JSON and the settings asset) on every SceneLink-processed import, so a settings change reimports the affected models
+
+  S3 includes a spike that confirms this on a clean `Library/` before the processors move.
 - **Other engines:** a Godot or Unreal package would sit alongside in `godot/` or `unreal/`, reading the same file. Engine-specific fields live under an engine key (e.g. `"unity": { ... }`) only when they cannot be expressed generically.
+
+#### What goes where
+
+| Data | Lives in | Why |
+| --- | --- | --- |
+| Asset types, part kinds, metadata definitions, path templates, marker and collider prefixes, texture suffixes, custom-property value lists | `scenelink.config.json` | Blender and the engine must agree on it, and both can edit it |
+| Render-pipeline property names, layers, output folders, import order, project hooks and typed value mappings | The Unity settings asset (subclass) | Only Unity uses it, and it benefits from asset references, typed enums and code |
 
 ### 4. Shared test fixtures
 
@@ -110,9 +134,9 @@ The JSON file is canonical. Each side can load it, edit it in its own UI, and wr
 | :---: | --- | :---: |
 | S1 | JSON Schema v1 and fixtures. Export Space1's current constants as the reference config. Add a Python loader and validator with tests. | — |
 | S2 | The add-on reads the config instead of `constants.py` domain tables. Preferences path and auto-detect; load/save operators; generic default. Fix the leftovers listed above. | S1 |
-| S3 | Unity package skeleton: UPM layout, asmdef, settings asset, config loader and validator, fixture-driven EditMode tests, CI job. | S1 |
-| S4 | Move the generic processors into the package with the extension points. Path matching comes from templates. | S3 |
-| S5 | Unity config editor and save-back; reimport on change. | S4 |
+| S3 | Unity package skeleton: UPM layout, asmdef and a `com.unity.nuget.newtonsoft-json` dependency (`JsonUtility` can't read dictionaries). Add `SceneLinkUnitySettings`, the Project Settings page, the config loader and validator, fixture-driven EditMode tests and a CI job. **Spike:** settings and config load correctly on a clean `Library/` import. | S1 |
+| S4 | Move the generic processors into the package and call the settings hooks. Path matching comes from templates. Register the custom dependency for reimport on change. | S3 |
+| S5 | Inspector editing of the shared config with save-back to JSON; the "Reimport affected assets" action. | S4 |
 | S6 | Project profiles: spacecraft and connector scene templates become config-driven, not built in. | S2 |
 
 ## Open questions
