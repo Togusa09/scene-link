@@ -250,7 +250,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 **Solutions:**
 
 1. The project config has no `project.engineRoot`. Set it to the Unity project folder, relative to the config file; this is the recommended fix.
-2. **Auto-Detect** only looks for `Space1.slnx` or `Unity-Project.slnx` above the .blend file, so it doesn't find other projects.
+2. **Auto-Detect** searches up from the .blend file for a Unity project (a folder with `ProjectSettings/ProjectVersion.txt`, `Assets` and `Packages`), checking each folder and its child folders. It stops after the folder holding `.git` or `scenelink.config.json`, and finds nothing when two Unity projects sit side by side.
 3. **Or** set the path in Preferences:
    - Edit → Preferences → Add-ons → SceneLink Publisher
    - Click folder icon next to "Unity Project Path"

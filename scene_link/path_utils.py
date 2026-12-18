@@ -11,45 +11,49 @@ from typing import Optional, Tuple
 from . import project_domain
 
 
-UNITY_PROJECT_ROOT_MARKERS = ("Space1.slnx", "Unity-Project.slnx")
+# A folder holding either of these ends the upward search: it is the top of the
+# project (or repository) the .blend belongs to.
+SEARCH_BOUNDARY_MARKERS = (".git", "scenelink.config.json")
 
 
 def _is_unity_project_root(candidate: Path) -> bool:
-    """Return True when a path looks like the Space1 Unity project root."""
+    """Return True when a folder looks like a Unity project root."""
     if not candidate or not candidate.is_dir():
         return False
+    return (
+        (candidate / "ProjectSettings" / "ProjectVersion.txt").is_file()
+        and (candidate / "Assets").is_dir()
+        and (candidate / "Packages").is_dir()
+    )
 
-    # Primary marker files used in this repository.
-    for marker in UNITY_PROJECT_ROOT_MARKERS:
-        if (candidate / marker).exists():
-            return True
 
-    # Fallback Unity markers for environments where solution files are absent.
-    has_project_version = (candidate / "ProjectSettings" / "ProjectVersion.txt").exists()
-    has_assets = (candidate / "Assets").is_dir()
-    has_packages = (candidate / "Packages").is_dir()
-    return has_project_version and has_assets and has_packages
+def _unity_child_projects(folder: Path) -> list:
+    try:
+        children = sorted(child for child in folder.iterdir() if child.is_dir())
+    except OSError:
+        return []
+    return [child for child in children if _is_unity_project_root(child)]
 
 
 def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
     """
-    Auto-detect the Unity project root by scanning for Space1.slnx or Unity-Project.slnx.
-    
-    Search strategy:
-    1. Start from start_path (or current working directory)
-    2. Scan up the directory tree until root
-    3. Look for files: Space1.slnx, Unity-Project.slnx
-    4. Return parent directory of the found .slnx file
-    
-    Args:
-        start_path: Starting directory (default: current working directory)
-    
-    Returns:
-        String path to Unity project root, or None if not found
-    
+    Auto-detect the Unity project root from a path inside or beside it.
+
+    A Unity project root holds ``ProjectSettings/ProjectVersion.txt``,
+    ``Assets/`` and ``Packages/``. Starting at ``start_path`` (a .blend file
+    or folder; default: the current working directory), each folder up the
+    tree is checked, then its child folders, so a Unity project beside the
+    art folder is found. Several Unity projects among one folder's children
+    are ambiguous: nothing is detected, and the config's ``engineRoot`` or the
+    preference has to name one.
+
+    The search stops after a folder holding ``.git`` or
+    ``scenelink.config.json``, so a .blend is never matched to an unrelated
+    project higher up.
+
     Example:
-        find_unity_project_root("C:\\Source\\Unity\\Space1\\Art-Source")
-        -> "C:\\Source\\Unity\\Space1\\Unity-Project"
+        find_unity_project_root("C:/Source/Game/Art-Source/Ship.blend")
+        -> "C:/Source/Game/Unity-Project"
     """
     if start_path is None:
         start_path = os.getcwd()
@@ -57,32 +61,26 @@ def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
     current = Path(start_path).resolve()
 
     # If a file path is passed (e.g., .blend path), scan from its directory.
-    if current.exists() and current.is_file():
+    if current.is_file() or (not current.exists() and current.suffix):
         current = current.parent
-    elif current.suffix:
-        current = current.parent
-    
-    # Scan up the tree
-    while True:
-        # Check the current path and common sibling project folder names.
-        candidates = [
-            current,
-            current / "Unity-Project",
-            current / "Engine",
-        ]
 
-        for candidate in candidates:
-            if _is_unity_project_root(candidate):
-                return str(candidate)
-        
-        # Move to parent directory
+    while True:
+        if _is_unity_project_root(current):
+            return str(current)
+
+        children = _unity_child_projects(current)
+        if len(children) == 1:
+            return str(children[0])
+        if len(children) > 1:
+            return None
+
+        if any((current / marker).exists() for marker in SEARCH_BOUNDARY_MARKERS):
+            return None
+
         parent = current.parent
         if parent == current:
-            # Reached filesystem root
-            break
+            return None
         current = parent
-    
-    return None
 
 
 def _metadata(faction=None, role=None, standard=None, name=None, section=None, extra=None) -> dict:

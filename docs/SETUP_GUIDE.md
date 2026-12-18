@@ -247,7 +247,6 @@ These come from the add-on still carrying some of the conventions of Space1, the
 - **File names.** The add-on suggests file names only for asset types keyed `SPACECRAFT`, `SPLICING_CONNECTOR` and `CONTROL`. Every other type suggests `Model_Name`, so type the file name into the export path field. Schema v1 has no field for file-name patterns.
 - **Bulk export** names every item of another asset type `Model_Name`, so items overwrite each other. Use single exports for your own asset types until file names are configurable.
 - **Export panel rows.** The panel can set Name, Faction, Standard and Role. Other definitions are valid in the config, and usable as custom properties, but the panel can't set them as scene metadata yet. Name your grouping field `faction` if it should appear in paths.
-- **Auto-Detect** for the Unity project looks for `Space1.slnx` or `Unity-Project.slnx`. Use `engineRoot` or the **Unity Project Path** preference instead.
 - **Scaffolding** (the spacecraft and connector scene templates) is built in. Step S6 makes it config-driven.
 - **Assembly part names** use the built-in `Model_<Name>_<Token>` pattern.
 
