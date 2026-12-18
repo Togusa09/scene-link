@@ -2,7 +2,7 @@
 
 The engine side of SceneLink. It reads the shared project config, `scenelink.config.json`, which the Blender add-on also reads, and it holds the project's Unity-only settings and import hooks. Editor only.
 
-Status: the package skeleton from roadmap step S3 of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and displays the config, and holds the settings and hooks. The import processors arrive in S4: until then, nothing calls the hooks.
+Status: roadmap steps S3 (skeleton) and S4 (import processors) of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and displays the config, holds the settings and hooks, and processes imported models: colliders, textures, custom properties, and part and assembly prefabs. Editing the config from the inspector arrives in S5.
 
 ## Install
 
@@ -35,7 +35,31 @@ The chosen asset's GUID is stored in `ProjectSettings/SceneLinkSettings.json`. C
 | Data | Lives in |
 | --- | --- |
 | Asset types, part kinds, metadata values, path templates, marker and collider prefixes, texture suffixes | `scenelink.config.json`, shared with Blender. Never copied into the asset. |
-| Material texture properties per render pipeline, collider layer, prefab folder names, shared-module folder, postprocess orders, project hooks | The settings asset (`SceneLinkUnitySettings` or a subclass) |
+| Model scope, material texture properties per render pipeline, collider layer, prefab folder names, shared folders, postprocess orders, project hooks | The settings asset (`SceneLinkUnitySettings` or a subclass) |
+
+## What an import does
+
+Two `AssetPostprocessor`s run on imported models.
+
+**`SceneLinkModelPostprocessor`** (order `-200` by default) processes each model in scope. **Model Scope** in the settings is either *Config Paths* (the default: only FBX files in a folder that one of the config's path templates gives, optionally one subfolder below it) or *All Models*. For each model it:
+
+1. Reads the SceneLink custom properties (`customProperties` in the config) from each object's FBX user properties. A property is named with the config's `propertyPrefix` plus its key, e.g. `scenelink_collision_domain`; the `legacyPrefixes` are read too.
+2. Builds colliders from objects named with the `conventions.colliders` prefixes. A mesh prefix (`UCX_`, `MCDCX_`) gives a convex `MeshCollider` on the object. Box, sphere and capsule prefixes (`UBX_`, `USP_`, `UCP_`) give a primitive fitted to the vertices as an oriented box, on a child named `__SL_PrimitiveCollider`. The object's renderers are disabled. **Collider Layer**, when set, goes on both.
+3. Assigns textures named `<Model><Suffix>` (`conventions.textureSuffixes`) to the model's materials, from the model's folder, a sibling `Textures` folder or a child `Textures` folder. The material properties come from the settings for the active render pipeline.
+4. Calls the hooks: `OnColliderBuilt` for each collider, `OnCustomProperty` for each property, then `OnModelImported`.
+
+**`SceneLinkAssemblyPostprocessor`** (order `200`) handles asset types with `"assembly": { "enabled": true }`. When a part file of one is imported, it regenerates that asset's prefabs once the import finishes:
+
+- The asset's folder is the parent of the template's folder, e.g. `Assets/_Game/Spacecraft/Ares/Shuttle` for `.../Shuttle/Models`. Its name is the template's `{name}`, or the folder's name.
+- Each part file `Model_<Name>_<Token>.fbx` gets `Model_<Name>_<Token>.prefab` in the **Generated Prefab Folder** beside the models folder. A prefab of the same name in its **Authored** subfolder replaces the generated one wherever it is placed.
+- `<Name>_Assembly.prefab` holds every part that is neither a module (its token starts with `assembly.modulePrefix`) nor placed by a marker. `OnAssemblyBuilt` is called before it is saved.
+- Every `Prefab_<Token>[_<Index>]` marker (`conventions.prefabMarkerPrefix`) in a placed part gets that token's prefab at the marker's position and rotation, recursively. The rotation is corrected for `conventions.upAxis` (`Z` or `Y`). A token is looked up in the asset's own parts, then in the **Group Shared Folder** beside the asset's folder (e.g. `Spacecraft/Ares/Shared`), then in the **Shared Modules Root**.
+
+**Tools → SceneLink → Regenerate All Assembly Prefabs** regenerates every asset that has exported part files.
+
+A processed model depends on the settings asset and on the config file's content, so changing either reimports it. The config usually lives outside `Assets/`, where Unity doesn't watch files, so the package checks it when the editor loads and when it regains focus, and refreshes the asset database when it has changed.
+
+If no settings asset is chosen, or the config is invalid, each model import logs an error saying what to fix.
 
 ## Project hooks
 
@@ -59,7 +83,8 @@ public class MyGameSceneLinkSettings : SceneLinkUnitySettings
 
 | Hook | Called |
 | --- | --- |
-| `OnCustomProperty(GameObject target, string key, object value)` | for each SceneLink custom property on an imported object |
+| `OnColliderBuilt(ColliderBuildInfo collider)` | for each collider built from a prefixed object; it has the source object, the object holding the collider, the shape and the source's SceneLink custom properties |
+| `OnCustomProperty(GameObject target, string key, object value)` | for each SceneLink custom property on an imported object, with the value as written in the file |
 | `OnModelImported(GameObject root, AssetImportContext context)` | once per imported model, after the generic processing |
 | `OnAssemblyBuilt(GameObject assemblyRoot)` | after an assembly prefab is built, before it is saved |
 
@@ -74,6 +99,13 @@ The defaults do nothing.
 | `SceneLinkConfig` | A validated config: typed views with the schema's defaults filled in. |
 | `SceneLinkUnitySettings` | The settings asset and its hooks. `LoadConfig()` loads the config it points at. |
 | `SceneLinkSettingsLocator` | Finds the settings asset. `Load()` for editor code; `TryLoadForImport(context, out settings)` inside an import. |
+| `SceneLinkModelPostprocessor`, `SceneLinkAssemblyPostprocessor` | The import steps above. |
+| `PathTemplateMatcher` | Turns the config's path templates into patterns, and tells which asset type and part kind wrote a file, with its placeholder values. |
+| `ColliderBuilder`, `ObbFitter` | Colliders from prefixed objects, and the oriented fit for primitives. |
+| `TextureAssigner` | Textures by suffix. |
+| `CustomPropertyReader` | Picks SceneLink custom properties out of FBX user properties. |
+| `AssemblyBuilder`, `PrefabTokens` | Part and assembly prefabs, and the marker-token rules. |
+| `SceneLinkConfigDependency` | The custom dependency on the config file's content. |
 
 ### Loading settings during an import
 

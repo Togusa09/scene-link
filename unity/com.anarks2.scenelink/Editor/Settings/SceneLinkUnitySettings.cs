@@ -37,6 +37,10 @@ namespace SceneLink.Editor
         [Tooltip("Material texture properties for the Built-in Render Pipeline.")]
         [SerializeField] TextureSlotNames builtInTextureSlots = TextureSlotNames.BuiltIn;
 
+        [Header("Import")]
+        [Tooltip("Which imported models get SceneLink's collider, texture and custom-property processing.")]
+        [SerializeField] ModelScope modelScope = ModelScope.ConfigPaths;
+
         [Header("Colliders")]
         [Tooltip("Layer for generated colliders. Empty keeps the layer of the imported object.")]
         [SerializeField] string colliderLayer = string.Empty;
@@ -47,6 +51,9 @@ namespace SceneLink.Editor
 
         [Tooltip("Folder, inside the generated prefab folder, whose prefabs override generated ones with the same token.")]
         [SerializeField] string authoredPrefabFolderName = "Authored";
+
+        [Tooltip("Folder, beside an asset's own folder, of prefabs shared by the assets there (e.g. per faction). They win over the shared-module folder. Empty turns it off.")]
+        [SerializeField] string groupSharedFolderName = "Shared";
 
         [Tooltip("Folder of prefabs shared by every asset, placed at matching Prefab_ markers. Optional.")]
         [SerializeField] DefaultAsset sharedModulesRoot;
@@ -65,6 +72,13 @@ namespace SceneLink.Editor
             set => configPath = value ?? string.Empty;
         }
 
+        /// <summary>Which imported models get the collider, texture and custom-property processing.</summary>
+        public ModelScope ModelScope
+        {
+            get => modelScope;
+            set => modelScope = value;
+        }
+
         public TextureSlotNames UniversalTextureSlots => universalTextureSlots;
         public TextureSlotNames HighDefinitionTextureSlots => highDefinitionTextureSlots;
         public TextureSlotNames BuiltInTextureSlots => builtInTextureSlots;
@@ -74,6 +88,9 @@ namespace SceneLink.Editor
 
         public string GeneratedPrefabFolderName => generatedPrefabFolderName;
         public string AuthoredPrefabFolderName => authoredPrefabFolderName;
+
+        /// <summary>Name of the folder, beside each asset's folder, of prefabs shared by those assets; empty when off.</summary>
+        public string GroupSharedFolderName => groupSharedFolderName;
 
         /// <summary>The shared-module folder asset, or null.</summary>
         public DefaultAsset SharedModulesRoot => sharedModulesRoot;
@@ -132,8 +149,18 @@ namespace SceneLink.Editor
         // ------------------------------------------------------------------
 
         /// <summary>
+        /// Called for each collider the import builds from a prefixed object, after it is built and
+        /// before <see cref="OnCustomProperty"/>. <see cref="ColliderBuildInfo.CustomProperties"/> holds
+        /// the source object's SceneLink custom properties, e.g. to classify the collider.
+        /// </summary>
+        public virtual void OnColliderBuilt(ColliderBuildInfo collider)
+        {
+        }
+
+        /// <summary>
         /// Called for each SceneLink custom property found on an imported object, after the
-        /// generic processing. <paramref name="key"/> is the config's key, without the property prefix.
+        /// generic processing. <paramref name="key"/> is the config's key, without the property prefix;
+        /// <paramref name="value"/> is as written in the file.
         /// </summary>
         public virtual void OnCustomProperty(GameObject target, string key, object value)
         {
@@ -153,6 +180,16 @@ namespace SceneLink.Editor
         {
             configPath = configPath?.Trim() ?? string.Empty;
         }
+    }
+
+    /// <summary>Which imported models SceneLink processes.</summary>
+    public enum ModelScope
+    {
+        /// <summary>Only models under a folder that one of the config's path templates gives.</summary>
+        ConfigPaths = 0,
+
+        /// <summary>Every imported model.</summary>
+        AllModels = 1,
     }
 
     /// <summary>Material property names that receive the albedo, normal and mask textures.</summary>

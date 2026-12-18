@@ -53,6 +53,10 @@ namespace SceneLink.Editor.Tests
                 Assert.That(settings.PropertyPostprocessOrder, Is.EqualTo(-200));
                 Assert.That(settings.AssemblyPostprocessOrder, Is.EqualTo(200));
                 Assert.That(settings.SharedModulesRootPath, Is.Null);
+                Assert.That(settings.ModelScope, Is.EqualTo(ModelScope.ConfigPaths));
+                Assert.That(settings.GeneratedPrefabFolderName, Is.EqualTo("Prefabs"));
+                Assert.That(settings.AuthoredPrefabFolderName, Is.EqualTo("Authored"));
+                Assert.That(settings.GroupSharedFolderName, Is.EqualTo("Shared"));
             }
             finally
             {
