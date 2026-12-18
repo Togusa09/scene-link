@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Redefines the part placeholder" },
+  "metadata": {
+    "definitions": {
+      "part": { "label": "Part", "values": { "HULL": "Hull" } }
+    }
+  },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  }
+}

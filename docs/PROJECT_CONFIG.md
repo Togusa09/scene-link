@@ -47,7 +47,8 @@ The **Project Config** section has:
 | `requiresPartKind` | A single export of the type must name a part kind |
 | `partKinds` | Bulk export: the asset types with part kinds are the bulk-exportable ones |
 | `partKinds.*.collectionPath`, `exportChildren` | Where bulk refresh finds export collections, and whether each child is an item |
-| `partKinds.*.requiresSection` | Whether `{section}` is needed, and part of the file name |
+| `fileNameTemplate` (asset type or part kind) | The suggested file name, and the file-name check in the export panel |
+| `partKinds.*.requiresSection` | Whether `{section}` is needed |
 | `customProperties` | The object menu (Object → SceneLink Metadata) and its name tokens |
 
 ### Paths
@@ -56,11 +57,16 @@ A path template is a folder. Placeholders are metadata definition keys, which re
 
 A single export uses the asset type's `pathTemplate`, or its part kind's when the type has none. Bulk export uses the part kind's.
 
+### File names
+
+`fileNameTemplate` is the part kind's if it has one, else the asset type's (`project_domain.file_name_template`). Placeholders are those of paths plus `{part}`, the part kind's label; every value has its spaces removed, and an empty value shows the field's label (`Faction`) so the gap is visible. A `[group]` is left out when one of its placeholders is empty or has a `conditionalMetadata` condition that doesn't hold. Space1's connectors use `Model_{part}_{faction}[_{standard}]_{role}`.
+
+Without a template, a single export suggests the name and bulk export suggests nothing, so each item keeps its collection's name. Validation (`validation.validate_filename_for_asset_type`) warns when a file name doesn't match the template; an empty field matches any token. Types without a template aren't checked.
+
 ## Still built in
 
 These are not in schema v1 and remain in code:
 
-- **File names**: `Model_<Name>_<Part>[_<Section>]` for `SPACECRAFT`, `Model_<Part>_<Faction>[_<Standard>]_<Role>` for `SPLICING_CONNECTOR`, `Model_Control_<Faction>_<Role>` for `CONTROL` (`path_utils.expected_filename`). The standard is included when its `conditionalMetadata` condition holds.
 - **Scene-level metadata rows**: the export panels offer Name, Faction, Standard and Role. Other definitions are valid in the config and can be passed to `path_utils` and `validation` through their `metadata` argument, but the panels cannot set them yet.
 - **Connector bulk export** (plug and socket passes, pin sidecars) and the spacecraft and connector scaffolding. Roadmap step S6 makes scene templates config-driven.
 

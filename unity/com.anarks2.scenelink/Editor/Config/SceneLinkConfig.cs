@@ -201,6 +201,7 @@ namespace SceneLink.Editor
                 .ToList();
             PathTemplate = (string)json["pathTemplate"];
             PathTemplateOverrides = PathTemplateOverride.Read(json["pathTemplateOverrides"]);
+            FileNameTemplate = (string)json["fileNameTemplate"];
             RequiresPartKind = (bool?)json["requiresPartKind"] ?? false;
             PartKinds = new KeyedList<PartKind>(
                 SceneLinkConfig.Entries(json["partKinds"]).Select(p => new PartKind(p.Name, (JObject)p.Value)));
@@ -216,6 +217,13 @@ namespace SceneLink.Editor
         public string PathTemplate { get; }
 
         public IReadOnlyList<PathTemplateOverride> PathTemplateOverrides { get; }
+
+        /// <summary>
+        /// The Blender add-on's suggested file name, or null. Not used on import: assembly finds part
+        /// files by the built-in <c>Model_&lt;Name&gt;_</c> prefix.
+        /// </summary>
+        public string FileNameTemplate { get; }
+
         public bool RequiresPartKind { get; }
         public KeyedList<PartKind> PartKinds { get; }
 
@@ -233,6 +241,7 @@ namespace SceneLink.Editor
             CollectionPath = (string)json["collectionPath"];
             PathTemplate = (string)json["pathTemplate"];
             PathTemplateOverrides = PathTemplateOverride.Read(json["pathTemplateOverrides"]);
+            FileNameTemplate = (string)json["fileNameTemplate"];
             RequiresSection = (bool?)json["requiresSection"] ?? false;
             ExportChildren = (bool?)json["exportChildren"] ?? false;
         }
@@ -245,6 +254,10 @@ namespace SceneLink.Editor
         public string CollectionPath { get; }
         public string PathTemplate { get; }
         public IReadOnlyList<PathTemplateOverride> PathTemplateOverrides { get; }
+
+        /// <summary>The part kind's file-name template, in place of its asset type's, or null.</summary>
+        public string FileNameTemplate { get; }
+
         public bool RequiresSection { get; }
         public bool ExportChildren { get; }
     }

@@ -63,6 +63,9 @@ namespace SceneLink.Editor.Tests
             Assert.That(spacecraft.Assembly.Enabled, Is.True);
             Assert.That(spacecraft.Assembly.ModulePrefix, Is.EqualTo("Module_"));
             Assert.That(spacecraft.PartKinds["DECK"].RequiresSection, Is.True);
+            Assert.That(spacecraft.FileNameTemplate, Is.EqualTo("Model_{name}_{part}"));
+            Assert.That(spacecraft.PartKinds["DECK"].FileNameTemplate, Is.EqualTo("Model_{name}_{part}_{section}"));
+            Assert.That(spacecraft.PartKinds["HULL"].FileNameTemplate, Is.Null);
 
             var connector = config.AssetTypes["SPLICING_CONNECTOR"];
             Assert.That(connector.ConditionalMetadata.Single().Field, Is.EqualTo("standard"));

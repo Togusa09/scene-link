@@ -207,7 +207,7 @@ class TestPathValidation(unittest.TestCase):
         self.assertFalse(result.is_valid)
 
     def test_splicing_filename_standard_warning_when_nonstandard(self):
-        """Splicing assets should provide an info hint when filename does not match naming standard."""
+        """Splicing assets should warn when filename does not match the fileNameTemplate."""
         path = "/path/to/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug.fbx"
         result = validation.validate_export_path(
             path,
@@ -218,7 +218,7 @@ class TestPathValidation(unittest.TestCase):
             role="CORE",
         )
         self.assertTrue(result.is_valid)
-        self.assertTrue(any(e.severity == "info" and e.field == "filename" for e in result.errors))
+        self.assertTrue(any(e.severity == "warning" and e.field == "filename" for e in result.errors))
 
     def test_splicing_filename_standard_passes(self):
         """Splicing assets should accept canonical naming format."""
@@ -232,7 +232,7 @@ class TestPathValidation(unittest.TestCase):
             role="CORE",
         )
         self.assertTrue(result.is_valid)
-        self.assertFalse(any(e.severity == "info" and "does not match" in e.message for e in result.errors))
+        self.assertFalse(any(e.field == "filename" for e in result.errors))
 
 
 class TestFilenameValidation(unittest.TestCase):

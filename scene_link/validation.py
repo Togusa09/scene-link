@@ -5,8 +5,8 @@ Provides metadata and path validation with detailed error reporting.
 Metadata rules come from the project config (``project_domain``): which
 asset types exist, which fields each requires (``requiredMetadata``,
 ``conditionalMetadata``), the allowed values of each field, and whether a part
-kind and section are needed. File-name conventions are still built in; see
-``path_utils.expected_filename``.
+kind and section are needed. File names follow the config's
+``fileNameTemplate``; see ``path_utils.expected_filename``.
 """
 
 import os
@@ -230,33 +230,17 @@ def get_expected_filename(
 
 
 def get_asset_regex_and_name(asset_type, faction, role, standard, name=None, ship_part_kind=None, ship_section=None):
-    """Return ``(regex, expected_name)`` for connector and control file names.
+    """Return ``(regex, expected_name)`` from the applying ``fileNameTemplate``.
 
-    Returns ``(None, None)`` for asset types without such a convention.
+    Returns ``(None, None)`` for asset types without a template.
     """
-    asset_type, ship_part_kind = project_domain.normalize_asset_type(asset_type, ship_part_kind)
-    faction_name, role_name, standard_name = resolve_faction_role_standard(faction, role, standard)
-    faction_token = re.escape(normalize_token(faction_name)) if faction_name else "Faction"
-    role_token = re.escape(normalize_token(role_name)) if role_name else "Role"
-    expected_name = get_expected_filename(asset_type, faction, role, standard, name, ship_part_kind, ship_section)
-
-    if asset_type == "CONTROL":
-        return rf"^Model_Control_{faction_token}_{role_token}$", expected_name
-
-    if asset_type != "SPLICING_CONNECTOR" or not project_domain.part_kind(asset_type, ship_part_kind):
+    section = strip_exp_token(ship_section)
+    regex = path_utils.file_name_pattern(
+        asset_type, ship_part_kind, faction=faction, role=role, standard=standard, name=name, section=section
+    )
+    if regex is None:
         return None, None
-
-    prefix = f"Model_{re.escape(normalize_token(project_domain.part_kind_label(asset_type, ship_part_kind)))}"
-    metadata = {"faction": faction, "role": role, "standard": standard}
-    standard_applies = project_domain.field_applies(asset_type, "standard", metadata)
-    if standard_applies and standard_name:
-        standard_token = re.escape(normalize_token(standard_name))
-        return rf"^{prefix}_{faction_token}_{standard_token}_{role_token}$", expected_name
-    if standard_applies:
-        return rf"^{prefix}_{faction_token}(?:_[A-Za-z0-9]+)?_{role_token}$", expected_name
-    if faction_name and role_name:
-        return rf"^{prefix}_{faction_token}_{role_token}$", expected_name
-    return rf"^{prefix}_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$", expected_name
+    return regex, get_expected_filename(asset_type, faction, role, standard, name, ship_part_kind, section)
 
 
 def validate_filename_for_asset_type(
@@ -270,44 +254,18 @@ def validate_filename_for_asset_type(
     ship_section: str = None,
 ) -> ValidationResult:
     """
-    Validate filename against the naming convention for the asset type.
+    Validate a filename against the asset type's ``fileNameTemplate``.
 
-    Rules (see ``path_utils.expected_filename``):
-    - Spacecraft:  Model_<Name>_<Part>[_<Section>]
-    - Connectors:  Model_<Part>_<Faction>[_<Standard>]_<Role>
-    - Controls:    Model_Control_<Faction>_<Role>
+    Filled metadata must appear as the template places it; empty metadata
+    matches any token. Asset types without a template are not checked.
 
-    This check emits warnings or info (not hard errors) to preserve
-    backwards compatibility with existing assets while nudging toward standard names.
+    This check emits warnings (not hard errors) to preserve backwards
+    compatibility with existing assets while nudging toward standard names.
     """
     errors: List[ValidationError] = []
     stem = Path(filename or "").stem
     if not stem:
         return ValidationResult(False, [ValidationError("filename", "Filename is empty")])
-
-    asset_type, ship_part_kind = project_domain.normalize_asset_type(asset_type, ship_part_kind)
-
-    if asset_type == "SPACECRAFT":
-        clean_section = strip_exp_token(ship_section)
-        expected_name = get_expected_filename(asset_type, faction, role, standard, name, ship_part_kind, clean_section)
-        expected = rf"^{re.escape(expected_name)}$"
-        if re.match(expected, stem):
-            return ValidationResult(True, errors)
-        if re.match(expected.replace("$", EXP_MIDDLE_PATTERN), stem):
-            add_error(
-                errors,
-                "filename",
-                f"Filename '{stem}' includes Blender uniqueness workaround (_EXP_...). Recommended: remove _EXP_ for exported asset. Expected: {expected_name}",
-                severity="warning",
-            )
-        else:
-            add_error(
-                errors,
-                "filename",
-                f"Filename '{stem}' does not match {asset_type} naming standard. Expected pattern similar to: {expected_name}",
-                severity="warning",
-            )
-        return ValidationResult(True, errors)
 
     expected, expected_name = get_asset_regex_and_name(
         asset_type, faction, role, standard, name, ship_part_kind, ship_section
@@ -316,13 +274,18 @@ def validate_filename_for_asset_type(
         # No naming convention for this asset type.
         return ValidationResult(True, errors)
 
-    if not re.match(expected, stem):
-        add_error(
-            errors,
-            "filename",
-            f"Filename '{stem}' does not match {asset_type} naming standard. Expected pattern similar to: {expected_name}",
-            severity="info",
+    if re.match(expected, stem):
+        return ValidationResult(True, errors)
+
+    asset_type, _ = project_domain.normalize_asset_type(asset_type, ship_part_kind)
+    if re.match(expected[:-1] + EXP_MIDDLE_PATTERN, stem):
+        message = (
+            f"Filename '{stem}' includes Blender uniqueness workaround (_EXP_...). "
+            f"Recommended: remove _EXP_ for exported asset. Expected: {expected_name}"
         )
+    else:
+        message = f"Filename '{stem}' does not match {asset_type} naming standard. Expected pattern similar to: {expected_name}"
+    add_error(errors, "filename", message, severity="warning")
     return ValidationResult(True, errors)
 
 

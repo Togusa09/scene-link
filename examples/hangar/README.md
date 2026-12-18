@@ -54,7 +54,7 @@ In `Art-Source/Props/Crate.blend`:
 4. Save the file. In the viewport press **N**, open the **SceneLink** tab, and set:
    - **Asset Type:** Prop
    - **Name:** Crate
-5. The export path reads `…/Unity/Assets/Art/Props/Crate/Models/Model_Name.fbx`. Prop isn't one of the asset types the add-on has file names for, so change the file name in the path to `Crate.fbx`. Your name is kept from now on.
+5. The export path reads `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. Prop has no `fileNameTemplate`, so the file is named after the asset. You can change the file name in the path; your name is kept from now on.
 6. Click **Export to Unity**.
 
 Put the crate's textures beside the models folder, at `Unity/Assets/Art/Props/Crate/Textures/Crate_Albedo.png`, `Crate_Normal.png` and `Crate_Mask.png`. Unity matches them to the model by name.

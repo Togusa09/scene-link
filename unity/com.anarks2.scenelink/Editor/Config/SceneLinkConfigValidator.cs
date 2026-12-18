@@ -23,6 +23,11 @@ namespace SceneLink.Editor
         /// <summary>Built-in free-text fields: allowed in requiredMetadata and path templates, never as definitions.</summary>
         public static readonly IReadOnlyList<string> BuiltinFields = new[] { "name", "section" };
 
+        /// <summary>Placeholders only file-name templates have: <c>{part}</c> is the part kind's label. Never definitions either.</summary>
+        public static readonly IReadOnlyList<string> FileNameFields = new[] { "part" };
+
+        static readonly IReadOnlyList<string> ReservedDefinitionKeys = BuiltinFields.Concat(FileNameFields).ToArray();
+
         public const string DefaultPropertyPrefix = "scenelink_";
 
         internal static readonly Regex PlaceholderRegex = new Regex(@"\{([a-z][a-z0-9_]*)\}", RegexOptions.CultureInvariant);
@@ -39,6 +44,9 @@ namespace SceneLink.Editor
             @"^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\.\.(?:/|$))" +
             @"(?:[^{}\\]|\{[a-z][a-z0-9_]*\})+$";
         const string CollectionPath = @"^[^/]+(?:/[^/]+)*$";
+        const string FileNameTemplate =
+            @"^(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\}" +
+            @"|\[(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\{[a-z][a-z0-9_]*\}(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\])+$";
         static readonly string[] UpAxes = { "X", "Y", "Z", "-X", "-Y", "-Z" };
 
         delegate void Checker(JToken value, string path, List<ConfigError> errors);
@@ -208,7 +216,7 @@ namespace SceneLink.Editor
 
         static readonly Checker Label = StringOf(minLength: 1);
         static readonly Checker ValueKeyCheck = StringOf(ValueKey);
-        static readonly Checker DefinitionKeyCheck = StringOf(FieldKey, exclude: BuiltinFields);
+        static readonly Checker DefinitionKeyCheck = StringOf(FieldKey, exclude: ReservedDefinitionKeys);
         static readonly Checker FieldKeyCheck = StringOf(FieldKey);
         static readonly Checker PropertyPrefixCheck = StringOf(PropertyPrefix);
         static readonly Checker NamePrefixCheck = StringOf(NamePrefix);
@@ -216,6 +224,7 @@ namespace SceneLink.Editor
         static readonly Checker NameSuffixCheck = StringOf(NameSuffix);
         static readonly Checker PathTemplateCheck = StringOf(PathTemplate);
         static readonly Checker CollectionPathCheck = StringOf(CollectionPath);
+        static readonly Checker FileNameTemplateCheck = StringOf(FileNameTemplate);
         static readonly Checker Description = StringOf();
 
         static readonly Checker Condition = ObjectOf(keys: DefinitionKeyCheck, values: ValueKeyCheck, minProperties: 1);
@@ -242,6 +251,7 @@ namespace SceneLink.Editor
                 ["collectionPath"] = CollectionPathCheck,
                 ["pathTemplate"] = PathTemplateCheck,
                 ["pathTemplateOverrides"] = PathTemplateOverrides,
+                ["fileNameTemplate"] = FileNameTemplateCheck,
                 ["requiresSection"] = BooleanCheck,
                 ["exportChildren"] = BooleanCheck,
             },
@@ -257,6 +267,7 @@ namespace SceneLink.Editor
                     values: ObjectOf(new Dictionary<string, Checker> { ["when"] = Condition }, required: new[] { "when" })),
                 ["pathTemplate"] = PathTemplateCheck,
                 ["pathTemplateOverrides"] = PathTemplateOverrides,
+                ["fileNameTemplate"] = FileNameTemplateCheck,
                 ["requiresPartKind"] = BooleanCheck,
                 ["partKinds"] = ObjectOf(keys: ValueKeyCheck, values: PartKind, minProperties: 1),
                 ["assembly"] = ObjectOf(new Dictionary<string, Checker> { ["enabled"] = BooleanCheck, ["modulePrefix"] = NamePrefixCheck }),
@@ -324,6 +335,7 @@ namespace SceneLink.Editor
             var metadata = config["metadata"] as JObject ?? new JObject();
             var definitions = metadata["definitions"] as JObject ?? new JObject();
             var knownFields = new HashSet<string>(definitions.Properties().Select(p => p.Name).Concat(BuiltinFields));
+            var fileNameFields = new HashSet<string>(knownFields.Concat(FileNameFields));
 
             string prefix = (string)metadata["propertyPrefix"] ?? DefaultPropertyPrefix;
             if (metadata["legacyPrefixes"] is JArray legacyPrefixes)
@@ -374,12 +386,12 @@ namespace SceneLink.Editor
                 }
             }
 
-            void CheckTemplate(string template, string path)
+            void CheckTemplate(string template, string path, HashSet<string> fields = null)
             {
                 foreach (Match match in PlaceholderRegex.Matches(template))
                 {
                     string placeholder = match.Groups[1].Value;
-                    if (!knownFields.Contains(placeholder))
+                    if (!(fields ?? knownFields).Contains(placeholder))
                         errors.Add(new ConfigError(path, $"unknown placeholder {{{placeholder}}}"));
                 }
             }
@@ -398,6 +410,8 @@ namespace SceneLink.Editor
                         CheckTemplate((string)entry["pathTemplate"], JsonPath.Child(overridePath, "pathTemplate"));
                     }
                 }
+                if (owner["fileNameTemplate"] != null)
+                    CheckTemplate((string)owner["fileNameTemplate"], JsonPath.Child(path, "fileNameTemplate"), fileNameFields);
             }
 
             foreach (var typeProperty in ((JObject)config["assetTypes"]).Properties())

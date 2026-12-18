@@ -432,6 +432,20 @@ def path_owner(asset_type_key: Optional[str], part_kind_key: Optional[str], bulk
     return kind
 
 
+def file_name_template(asset_type_key: Optional[str], part_kind_key: Optional[str]) -> Optional[str]:
+    """The ``fileNameTemplate`` that applies: the part kind's, else the asset type's, else None."""
+    kind = part_kind(asset_type_key, part_kind_key)
+    if kind and kind.get("fileNameTemplate"):
+        return kind["fileNameTemplate"]
+    return (asset_type(asset_type_key) or {}).get("fileNameTemplate") or None
+
+
+def field_excluded(asset_type_key: Optional[str], field: str, metadata: dict) -> bool:
+    """True when ``field`` has a ``conditionalMetadata`` condition that doesn't hold."""
+    when = conditional_metadata(asset_type_key).get(field)
+    return when is not None and not condition_met(when, metadata)
+
+
 def fill_template(template: str, metadata: dict) -> Optional[str]:
     """Substitute placeholders with display names; None if any is empty."""
     filled = {}

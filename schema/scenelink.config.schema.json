@@ -119,10 +119,10 @@
       "pattern": "^[A-Z][A-Z0-9_]*$"
     },
     "definitionKey": {
-      "description": "Lower-case key: metadata definitions and custom properties. 'name' and 'section' are built-in free-text fields.",
+      "description": "Lower-case key: metadata definitions and custom properties. 'name' and 'section' are built-in free-text fields, and 'part' is the part kind placeholder of file-name templates.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$",
-      "not": { "enum": ["name", "section"] }
+      "not": { "enum": ["name", "section", "part"] }
     },
     "fieldKey": {
       "description": "A metadata definition key or a built-in field ('name', 'section').",
@@ -150,6 +150,11 @@
       "description": "Output folder, relative to project.engineRoot, with {placeholder} fields. Forward slashes only; no leading or trailing slash, empty segment or '..' segment. The file name is not part of the template.",
       "type": "string",
       "pattern": "^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.(?:/|$))(?:[^{}\\\\]|\\{[a-z][a-z0-9_]*\\})+$"
+    },
+    "fileNameTemplate": {
+      "description": "Suggested export file name, without extension. Letters, digits, '_' and '-', {placeholder} fields as in pathTemplate, and {part}, the part kind's label. Values have spaces removed; an empty value shows the field's label. Text in [brackets] holds at least one placeholder and is left out when one of them is empty or its conditionalMetadata condition doesn't hold. Groups don't nest.",
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\}|\\[(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\})*\\{[a-z][a-z0-9_]*\\}(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\})*\\])+$"
     },
     "collectionPath": {
       "description": "Slash-separated Blender collection names.",
@@ -238,6 +243,10 @@
           "$ref": "#/$defs/pathTemplate"
         },
         "pathTemplateOverrides": { "$ref": "#/$defs/pathTemplateOverrides" },
+        "fileNameTemplate": {
+          "description": "File name for this asset type. Without one, single export suggests the name and bulk export the collection's own name.",
+          "$ref": "#/$defs/fileNameTemplate"
+        },
         "requiresPartKind": {
           "description": "Single export needs a part kind to be chosen.",
           "type": "boolean",
@@ -273,6 +282,10 @@
         "collectionPath": { "$ref": "#/$defs/collectionPath" },
         "pathTemplate": { "$ref": "#/$defs/pathTemplate" },
         "pathTemplateOverrides": { "$ref": "#/$defs/pathTemplateOverrides" },
+        "fileNameTemplate": {
+          "description": "File name for this part kind, in place of its asset type's.",
+          "$ref": "#/$defs/fileNameTemplate"
+        },
         "requiresSection": {
           "description": "The part needs a section value (e.g. one deck of several).",
           "type": "boolean",

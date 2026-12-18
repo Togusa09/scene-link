@@ -89,6 +89,7 @@ An asset type is a kind of thing you export. Its `pathTemplate` is the folder it
 - A template is a folder, never a file name. It uses forward slashes, and it can't be absolute or contain `..`.
 - A placeholder of a definition receives the value's display name: faction `ROVERS` gives `Rovers`. If any placeholder is empty, no path is made, and the add-on won't export.
 - `requiredMetadata` lists the fields the export panel asks for and checks.
+- `fileNameTemplate` is the file name the add-on suggests, without `.fbx`: letters, digits, `_` and `-`, the same placeholders as a path, and `{part}` for the part kind's label. Values have spaces removed. Text in `[brackets]` is left out when one of its placeholders is empty or its `conditionalMetadata` condition doesn't hold: `"Model_{part}_{faction}[_{grade}]"`. A part kind can have its own. Without one, a single export is named after the asset (`{name}`) and a bulk item after its collection. The export panel warns when a file name doesn't follow the template.
 - `pathTemplateOverrides` gives alternative folders under conditions, tried in order. For example, `[{ "when": { "faction": "MINERS" }, "pathTemplate": "Assets/Art/Mining/{name}/Models" }]`. `conditionalMetadata` makes a field required only under a condition.
 - `partKinds` split one asset type into parts that the add-on's bulk export writes in one go, each from its own collection (`collectionPath`). See [Current limits](#current-limits) before relying on bulk export for your own asset types.
 - `assembly` is read only by the engine side. With `"enabled": true`, Unity builds a prefab per part file and an assembly prefab per asset (see [Assembled prefabs](#assembled-prefabs)).
@@ -244,11 +245,9 @@ A subclass can add its own inspector fields, such as a table from metadata value
 
 These come from the add-on still carrying some of the conventions of Space1, the first project to use SceneLink. They are tracked in the [roadmap](design/shared-config-and-engine-packages.md#roadmap).
 
-- **File names.** The add-on suggests file names only for asset types keyed `SPACECRAFT`, `SPLICING_CONNECTOR` and `CONTROL`. Every other type suggests `Model_Name`, so type the file name into the export path field. Schema v1 has no field for file-name patterns.
-- **Bulk export** names every item of another asset type `Model_Name`, so items overwrite each other. Use single exports for your own asset types until file names are configurable.
 - **Export panel rows.** The panel can set Name, Faction, Standard and Role. Other definitions are valid in the config, and usable as custom properties, but the panel can't set them as scene metadata yet. Name your grouping field `faction` if it should appear in paths.
 - **Scaffolding** (the spacecraft and connector scene templates) is built in. Step S6 makes it config-driven.
-- **Assembly part names** use the built-in `Model_<Name>_<Token>` pattern.
+- **Assembly part names** use the built-in `Model_<Name>_<Token>` pattern, whatever the asset type's `fileNameTemplate` says. Unity doesn't read the template.
 
 ## Troubleshooting
 

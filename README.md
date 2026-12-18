@@ -6,7 +6,7 @@ A Blender-to-engine asset pipeline. You describe your project once, in a committ
 
 **New here?** Read the [setup guide](docs/SETUP_GUIDE.md), then follow the [Hangar example](examples/hangar/README.md), which sets up a small project from scratch.
 
-> **Status:** Unity is the only engine package so far. A few conventions of Space1, the first project to use SceneLink, are still built into the add-on, such as the file names it suggests for some asset types. The setup guide lists them under [current limits](docs/SETUP_GUIDE.md#current-limits); the [roadmap](#roadmap) removes them.
+> **Status:** Unity is the only engine package so far. A few conventions of Space1, the first project to use SceneLink, are still built into the add-on, such as the spacecraft and connector scene templates. The setup guide lists them under [current limits](docs/SETUP_GUIDE.md#current-limits); the [roadmap](#roadmap) removes them.
 
 ## Repository layout
 

@@ -34,6 +34,11 @@ CONFIG_FILENAME = "scenelink.config.json"
 # templates, but cannot be metadata definitions.
 BUILTIN_FIELDS = ("name", "section")
 
+# Placeholders only file-name templates have: {part} is the part kind's label.
+# They cannot be metadata definitions either.
+FILE_NAME_FIELDS = ("part",)
+RESERVED_DEFINITION_KEYS = BUILTIN_FIELDS + FILE_NAME_FIELDS
+
 DEFAULT_PROPERTY_PREFIX = "scenelink_"
 DEFAULT_CONVENTIONS: dict = {
     "prefabMarkerPrefix": "Prefab_",
@@ -96,6 +101,12 @@ _PATH_TEMPLATE = (
     r"(?:[^{}\\]|\{[a-z][a-z0-9_]*\})+$"
 )
 _COLLECTION_PATH = r"^[^/]+(?:/[^/]+)*$"
+# Letters, digits, '_' and '-', {placeholder}s, and [optional] groups that hold
+# at least one placeholder. Groups don't nest.
+_FILE_NAME_TEMPLATE = (
+    r"^(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\}"
+    r"|\[(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\{[a-z][a-z0-9_]*\}(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\])+$"
+)
 _UP_AXES = ("X", "Y", "Z", "-X", "-Y", "-Z")
 
 
@@ -380,7 +391,7 @@ def _object(
 
 _LABEL = _string(min_length=1)
 _VALUE_KEY_CHECK = _string(_VALUE_KEY)
-_DEFINITION_KEY_CHECK = _string(_FIELD_KEY, exclude=BUILTIN_FIELDS)
+_DEFINITION_KEY_CHECK = _string(_FIELD_KEY, exclude=RESERVED_DEFINITION_KEYS)
 _FIELD_KEY_CHECK = _string(_FIELD_KEY)
 _PROPERTY_PREFIX_CHECK = _string(_PROPERTY_PREFIX)
 _NAME_PREFIX_CHECK = _string(_NAME_PREFIX)
@@ -388,6 +399,7 @@ _NAME_PREFIX_LIST = _array(_NAME_PREFIX_CHECK, unique=True)
 _NAME_SUFFIX_CHECK = _string(_NAME_SUFFIX)
 _PATH_TEMPLATE_CHECK = _string(_PATH_TEMPLATE)
 _COLLECTION_PATH_CHECK = _string(_COLLECTION_PATH)
+_FILE_NAME_TEMPLATE_CHECK = _string(_FILE_NAME_TEMPLATE)
 _DESCRIPTION = _string()
 
 _CONDITION = _object(keys=_DEFINITION_KEY_CHECK, values=_VALUE_KEY_CHECK, min_properties=1)
@@ -413,6 +425,7 @@ _PART_KIND = _object(
         "collectionPath": _COLLECTION_PATH_CHECK,
         "pathTemplate": _PATH_TEMPLATE_CHECK,
         "pathTemplateOverrides": _PATH_TEMPLATE_OVERRIDES,
+        "fileNameTemplate": _FILE_NAME_TEMPLATE_CHECK,
         "requiresSection": _boolean,
         "exportChildren": _boolean,
     },
@@ -429,6 +442,7 @@ _ASSET_TYPE = _object(
         ),
         "pathTemplate": _PATH_TEMPLATE_CHECK,
         "pathTemplateOverrides": _PATH_TEMPLATE_OVERRIDES,
+        "fileNameTemplate": _FILE_NAME_TEMPLATE_CHECK,
         "requiresPartKind": _boolean,
         "partKinds": _object(keys=_VALUE_KEY_CHECK, values=_PART_KIND, min_properties=1),
         "assembly": _object({"enabled": _boolean, "modulePrefix": _NAME_PREFIX_CHECK}),
@@ -523,9 +537,9 @@ def validate_semantics(config: dict) -> list[ConfigError]:
             elif value_key not in definition["values"]:
                 errors.append(ConfigError(field_path, f"{value_key!r} is not a value of {field!r}"))
 
-    def check_template(template: str, path: str) -> None:
+    def check_template(template: str, path: str, fields: set = known_fields) -> None:
         for placeholder in _PLACEHOLDER_RE.findall(template):
-            if placeholder not in known_fields:
+            if placeholder not in fields:
                 errors.append(ConfigError(path, f"unknown placeholder {{{placeholder}}}"))
 
     def check_templates(owner: dict, path: str) -> None:
@@ -535,6 +549,8 @@ def validate_semantics(config: dict) -> list[ConfigError]:
             override_path = _child(_child(path, "pathTemplateOverrides"), index)
             check_condition(override["when"], _child(override_path, "when"))
             check_template(override["pathTemplate"], _child(override_path, "pathTemplate"))
+        if "fileNameTemplate" in owner:
+            check_template(owner["fileNameTemplate"], _child(path, "fileNameTemplate"), known_fields | set(FILE_NAME_FIELDS))
 
     for type_key, asset_type in config["assetTypes"].items():
         type_path = _child("$.assetTypes", type_key)
@@ -583,8 +599,29 @@ def get_conventions(config: dict) -> dict:
 
 
 def placeholders(template: str) -> list[str]:
-    """Return the placeholder names used in a path template, in order."""
+    """Return the placeholder names used in a path or file-name template, in order."""
     return _PLACEHOLDER_RE.findall(template)
+
+
+_FILE_NAME_PART_RE = re.compile(r"\{([a-z][a-z0-9_]*)\}|\[([^\]]*)\]|([^{\[]+)")
+
+
+def parse_file_name_template(template: str) -> list:
+    """Split a valid ``fileNameTemplate`` into parts, in order.
+
+    Each part is ``("text", str)``, ``("field", key)`` or ``("optional", parts)``,
+    where an optional group's parts are text and fields.
+    """
+    parts: list = []
+    for match in _FILE_NAME_PART_RE.finditer(template):
+        field, group, text = match.groups()
+        if field is not None:
+            parts.append(("field", field))
+        elif group is not None:
+            parts.append(("optional", parse_file_name_template(group)))
+        else:
+            parts.append(("text", text))
+    return parts
 
 
 # ---------------------------------------------------------------------------

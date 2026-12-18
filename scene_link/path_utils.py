@@ -8,7 +8,7 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 from typing import Optional, Tuple
-from . import project_domain
+from . import project_config, project_domain
 
 
 # A folder holding either of these ends the upward search: it is the top of the
@@ -301,6 +301,76 @@ def _token(value) -> str:
     return str(value or "").replace(" ", "").strip()
 
 
+# A value a file name doesn't know yet, in validation patterns.
+_ANY_TOKEN_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]*"
+
+
+def _file_name_parts(asset_type, part_kind, metadata):
+    """The applying template's parts with each field's token ('' when empty), or None."""
+    template = project_domain.file_name_template(asset_type, part_kind)
+    if not template:
+        return None
+
+    def token(field):
+        if field == "part":
+            return _token(project_domain.part_kind_label(asset_type, part_kind)) if part_kind else ""
+        raw = metadata.get(field)
+        if raw is None or str(raw).strip() == "":
+            return ""
+        if project_domain.definition(field):
+            return _token(project_domain.display_value(field, raw))
+        return _token(raw)
+
+    def resolve(parts):
+        resolved = []
+        for kind, value in parts:
+            if kind == "field":
+                resolved.append(("field", value, token(value)))
+            elif kind == "optional":
+                fields = [field for inner_kind, field in value if inner_kind == "field"]
+                excluded = any(project_domain.field_excluded(asset_type, field, metadata) for field in fields)
+                resolved.append(("optional", resolve(value), excluded))
+            else:
+                resolved.append(("text", value, None))
+        return resolved
+
+    return resolve(project_config.parse_file_name_template(template))
+
+
+def _missing_label(field: str) -> str:
+    if field == "part":
+        return "Part"
+    return _token(project_domain.field_label(field)) or "Value"
+
+
+def _render_file_name(parts) -> str:
+    out = []
+    for kind, value, extra in parts:
+        if kind == "text":
+            out.append(value)
+        elif kind == "field":
+            out.append(extra or _missing_label(value))
+        else:
+            inner_filled = all(token for inner_kind, _, token in value if inner_kind == "field")
+            if inner_filled and not extra:
+                out.append(_render_file_name(value))
+    return "".join(out)
+
+
+def _file_name_regex(parts) -> str:
+    out = []
+    for kind, value, extra in parts:
+        if kind == "text":
+            out.append(re.escape(value))
+        elif kind == "field":
+            out.append(re.escape(extra) if extra else _ANY_TOKEN_PATTERN)
+        elif not extra:
+            inner = _file_name_regex(value)
+            inner_filled = all(token for inner_kind, _, token in value if inner_kind == "field")
+            out.append(inner if inner_filled else f"(?:{inner})?")
+    return "".join(out)
+
+
 def expected_filename(
     asset_type: Optional[str],
     part_kind: Optional[str] = None,
@@ -310,45 +380,51 @@ def expected_filename(
     role: Optional[str] = None,
     standard: Optional[str] = None,
     section: Optional[str] = None,
+    metadata: Optional[dict] = None,
+    bulk: bool = False,
 ) -> str:
     """Suggested file name (no extension) for an asset.
 
-    File-name conventions are not in the project config yet (schema v1 has no
-    field for them), so these are built in:
+    From the ``fileNameTemplate`` of the part kind, else of the asset type
+    (see the schema): placeholders get the value's display name with spaces
+    removed, ``{part}`` the part kind's label, and an empty value the field's
+    label (``Faction``). A ``[group]`` is left out when one of its fields is
+    empty or its ``conditionalMetadata`` condition doesn't hold.
 
-    * ``SPACECRAFT``: ``Model_<Name>_<Part>[_<Section>]``, with the section
-      when the part kind ``requiresSection``.
-    * ``SPLICING_CONNECTOR``: ``Model_<Part>_<Faction>[_<Standard>]_<Role>``,
-      with the standard when it is set and its ``conditionalMetadata``
-      condition holds.
-    * ``CONTROL``: ``Model_Control_<Faction>_<Role>``.
-    * Any other type: ``Model_Name``.
-
-    Missing values become placeholders such as ``Faction``.
+    Without a template, single export suggests the name and bulk export ''
+    (the panel then uses the collection's own name), so bulk items don't share
+    one file name.
     """
     asset_type, part_kind = project_domain.normalize_asset_type(asset_type, part_kind)
-    metadata = _metadata(faction, role, standard, name, section)
-    faction_token = _token(project_domain.display_value("faction", faction)) or "Faction"
-    role_token = _token(project_domain.display_value("role", role)) or "Role"
-    name_token = _token(name) or "Name"
+    values = _metadata(faction, role, standard, name, section, metadata)
+    parts = _file_name_parts(asset_type, part_kind, values)
+    if parts is None:
+        return "" if bulk else _token(name)
+    return _render_file_name(parts)
 
-    if asset_type == "SPACECRAFT":
-        part_token = _token(project_domain.part_kind_label(asset_type, part_kind)) if part_kind else "Part"
-        if project_domain.requires_section(asset_type, part_kind):
-            return f"Model_{name_token}_{part_token or 'Part'}_{_token(section) or 'Section'}"
-        return f"Model_{name_token}_{part_token or 'Part'}"
 
-    if asset_type == "SPLICING_CONNECTOR":
-        part_token = _token(project_domain.part_kind_label(asset_type, part_kind)) or "Part"
-        if standard and project_domain.field_applies(asset_type, "standard", metadata):
-            standard_token = _token(project_domain.display_value("standard", standard))
-            return f"Model_{part_token}_{faction_token}_{standard_token}_{role_token}"
-        return f"Model_{part_token}_{faction_token}_{role_token}"
+def file_name_pattern(
+    asset_type: Optional[str],
+    part_kind: Optional[str] = None,
+    *,
+    faction: Optional[str] = None,
+    name: Optional[str] = None,
+    role: Optional[str] = None,
+    standard: Optional[str] = None,
+    section: Optional[str] = None,
+    metadata: Optional[dict] = None,
+) -> Optional[str]:
+    """Regex (anchored) for file names that follow the applying ``fileNameTemplate``, or None.
 
-    if asset_type == "CONTROL":
-        return f"Model_Control_{faction_token}_{role_token}"
-
-    return "Model_Name"
+    Filled fields must match exactly; an empty field matches any token, and a
+    group with an empty field may be present or not.
+    """
+    asset_type, part_kind = project_domain.normalize_asset_type(asset_type, part_kind)
+    values = _metadata(faction, role, standard, name, section, metadata)
+    parts = _file_name_parts(asset_type, part_kind, values)
+    if parts is None:
+        return None
+    return f"^{_file_name_regex(parts)}$"
 
 
 def generate_bulk_expected_filename(
@@ -360,8 +436,9 @@ def generate_bulk_expected_filename(
     role: Optional[str] = None,
     standard: Optional[str] = None,
     section: Optional[str] = None,
+    metadata: Optional[dict] = None,
 ) -> str:
-    """Return the suggested bulk export file name, without extension."""
+    """Return the suggested bulk export file name, without extension; '' when the config has none."""
     return expected_filename(
         asset_type,
         part_kind,
@@ -370,6 +447,8 @@ def generate_bulk_expected_filename(
         role=role,
         standard=standard,
         section=section,
+        metadata=metadata,
+        bulk=True,
     )
 
 
