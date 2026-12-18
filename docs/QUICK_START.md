@@ -22,7 +22,7 @@ Use this checklist to quickly verify the plugin is installed and working correct
 - [ ] Went to Edit → Preferences → Add-ons
 - [ ] Searched for "SceneLink" and found the plugin
 - [ ] Enabled the plugin (checkbox is checked)
-- [ ] Saw "SceneLink Publisher initialized" in System Console
+- [ ] Saw `[SceneLink] Plugin registered successfully ✓` in the System Console
 
 ## First Run
 

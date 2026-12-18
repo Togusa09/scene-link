@@ -1,6 +1,6 @@
 # Setting up SceneLink in a project
 
-This guide sets up SceneLink for any project: one config file, the Blender add-on, and the Unity package. For a worked example, with every file and every click, see the [Hangar example](../examples/hangar/README.md).
+This guide sets up SceneLink for any project: one config file, the Blender add-on, and the Unity package. For a worked example, with every file and every click, see the [Hangar example](../examples/hangar/README.md). To test a build end to end, use the [manual test pass](MANUAL_TEST_GUIDE.md).
 
 SceneLink has two halves that share one file:
 

@@ -2,6 +2,8 @@
 
 This guide walks you through testing the plugin in Blender. Follow each section to validate features and workflows.
 
+For an end-to-end pass on a fresh project (new Unity project, new .blend files, config changes and several projects), use the [manual test pass](MANUAL_TEST_GUIDE.md).
+
 ---
 
 ## Pre-Test Checklist
