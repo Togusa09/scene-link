@@ -2,9 +2,11 @@
 
 Formerly *Space1 Unity Export*, extracted from the [Space1](https://github.com/Togusa09/SpaceGameN) project with its history.
 
-A Blender-driven publishing tool for complex scene assets, with automatic path generation, prefab-link marker workflows, and persistent metadata storage.
+A Blender-to-engine asset pipeline. You describe your project once, in a committed `scenelink.config.json`: its asset types, metadata values, folder layout and naming conventions. The Blender add-on uses it to store metadata and export FBX files to the right folders. The Unity package uses it to recognise those files on import, build colliders, assign textures and assemble prefabs.
 
-> **Status:** SceneLink currently targets Unity and still ships Space1's asset schemas (spacecraft, splicing connectors). The goal is a generic tool that projects and engines can configure. See [Roadmap](#roadmap).
+**New here?** Read the [setup guide](docs/SETUP_GUIDE.md), then follow the [Hangar example](examples/hangar/README.md), which sets up a small project from scratch.
+
+> **Status:** Unity is the only engine package so far. A few conventions of Space1, the first project to use SceneLink, are still built into the add-on, such as the file names it suggests for some asset types. The setup guide lists them under [current limits](docs/SETUP_GUIDE.md#current-limits); the [roadmap](#roadmap) removes them.
 
 ## Repository layout
 
@@ -12,41 +14,26 @@ A Blender-driven publishing tool for complex scene assets, with automatic path g
 | --- | --- |
 | `scene_link/` | The Blender add-on package (the only folder shipped in the release zip) |
 | `tests/` | Headless pytest suite, no Blender needed |
-| `unity/com.anarks2.scenelink/` | The Unity package (editor only): reads the same config, holds a project's Unity settings and import hooks. See its [README](unity/com.anarks2.scenelink/README.md) |
+| `unity/com.anarks2.scenelink/` | The Unity package (editor only): reads the same config, processes imported models, and holds a project's Unity settings and import hooks. See its [README](unity/com.anarks2.scenelink/README.md) |
+| `examples/` | Example projects. [Hangar](examples/hangar/README.md) has a config and a Unity settings script, with a walkthrough |
 | `unity/SceneLinkTestProject/` | A minimal Unity project that runs the package's EditMode tests |
-| `docs/` | [Installation](docs/INSTALLATION.md), [Quick start](docs/QUICK_START.md), [Testing](docs/TESTING.md), [Project config](docs/PROJECT_CONFIG.md), [Project summary](docs/PROJECT_SUMMARY.md) |
+| `docs/` | [Setup guide](docs/SETUP_GUIDE.md), [Installation](docs/INSTALLATION.md), [Quick start](docs/QUICK_START.md), [Testing](docs/TESTING.md), [Project config](docs/PROJECT_CONFIG.md), [Project summary](docs/PROJECT_SUMMARY.md) |
 | `build.ps1` | Runs tests and packages `dist/scene_link-vX.Y.Z-blender5.zip` |
 | `dev_setup.ps1` | Creates `.venv` with the dev requirements |
 
 ## Features
 
-✅ **Auto-Path Generation** — Automatically determine export destination based on asset type
+✅ **One config for Blender and the engine.** Asset types, metadata values, folder templates and naming conventions live in `scenelink.config.json`. Both sides validate it against the same JSON Schema and report errors with a JSON path.
 
-- Splicing assets (Plugs, Sockets, Controls) -> `Assets/_Game/Splicing/Factions/{Faction}/{Role}/Models/`
-- General models → `Assets/_Game/Models/`
-- Customizable path override for special cases
+✅ **Export paths from templates.** Each asset type has a folder template such as `Assets/Art/Vehicles/{faction}/{name}/Models`. The panel fills it from the scene's metadata, and the engine uses the same template to recognise the file.
 
-✅ **Persistent Metadata** — Store export settings in .blend files
+✅ **Metadata stored in the .blend file.** Asset type, metadata and export path are saved with the scene, so nothing needs setting up again next session.
 
-- Asset type, Faction, Role, export path persist across saves
-- No manual re-configuration per session
+✅ **Per-object custom properties.** Tag objects in Blender, for example with a collider's surface. The values travel through FBX to your engine code.
 
-✅ **Unified UI Panel** — Simple 3D Viewport panel for artists
+✅ **Pre-configured FBX export.** -Y forward, Z up, scale 1, custom properties, and an option to limit the export to visible objects.
 
-- Dropdown menus for Asset Type, Faction, Role
-- One-click export with pre-configured FBX settings
-- Path preview and validation
-
-✅ **Visible Objects Toggle** — Like Blender's standard FBX export
-
-- "Limit to visible objects" option (default: ON)
-- Quick toggle between full scene and visible-only export
-
-✅ **Pre-Configured FBX Settings** — Matches project export standards
-
-- Correct axis alignment (-Y forward, Z up)
-- Metric scale, transform application
-- All required includes (mesh, armature, animation, material)
+✅ **Unity import processing.** Colliders from name prefixes (`UCX_`, `UBX_`, `USP_`, `UCP_`), textures by suffix (`_Albedo`, `_Normal`, `_Mask`), and part and assembly prefabs placed at `Prefab_` marker empties. Your project's own behaviour goes in hooks.
 
 ## Installation
 
@@ -108,79 +95,61 @@ Without a config, the add-on uses a generic default with one asset type, `GENERA
 
 ## Quick Start
 
-### To Export a Model:
+1. **Write `scenelink.config.json`** at your repository root. The smallest one is:
 
-1. **Open your .blend file** in Blender (e.g., `Battery.blend`)
+   ```json
+   {
+     "schemaVersion": "1.0",
+     "project": { "name": "MyGame", "engine": "unity", "engineRoot": "Unity" },
+     "assetTypes": {
+       "PROP": { "label": "Prop", "requiredMetadata": ["name"], "pathTemplate": "Assets/Art/Props/{name}/Models" }
+     }
+   }
+   ```
 
-2. **Open the SceneLink panel**:
-   - Press `N` to open the Properties panel (if closed)
-   - Click the **"SceneLink"** tab on the right
+   `engineRoot` is the Unity project folder, relative to the config. The [setup guide](docs/SETUP_GUIDE.md#step-1-write-the-config) covers every section.
 
-3. **Select Asset Type**:
-   - For general models: **"General Model"**
-   - For splicing assets: **"Plug"**, **"Socket"**, or **"Control"**
+2. **Export from Blender.** Save your .blend file anywhere below the config. Press `N` in the 3D viewport and open the **SceneLink** tab. Pick the **Asset Type**, fill in the metadata it asks for, check the **Export Path**, and click **Export to Unity**.
 
-4. **For Splicing Assets, Select Faction & Role**:
-   - **Faction**: Legacy, Ares, Corp, NASA
-   - **Role**: Core, PowerHV, DataDigital, ControlAnalog, SuitUmbilical
+3. **Import in Unity.** Install the package (see [its README](unity/com.anarks2.scenelink/README.md#install)), then create a settings asset in **Edit → Project Settings → SceneLink** and point it at the config. Exported models are processed as they arrive.
 
-5. **Verify Export Path**:
-   - The path auto-generates and displays (e.g., `.../Assets/_Game/Splicing/Factions/Corp/Core/Models/Battery.fbx`)
-   - Green checkmark = valid path
-   - Red warning = incomplete metadata
+### Example
 
-6. **Configure Export Options**:
-   - Toggle **"Limit to Visible Objects"** (default: ON)
-   - Unchecking exports hidden objects too
-
-7. **Click "Export to Unity"**:
-   - FBX is created at the displayed path
-   - Metadata is auto-saved to your .blend file for next time
-   - Console shows success/error messages
-
-### Example Workflows
-
-**Exporting a Corporation SecureLink Plug (Core connector):**
+With the [Hangar example](examples/hangar/README.md)'s config:
 
 ```
-Asset Type: Plug (Splicing)
-Faction: Corp
-Role: Core
-Filename: Plug_Corp_SecureLink_Core.blend
--> Exports to: Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx
-```
-
-**Exporting a General Battery Model:**
-
-```
-Asset Type: General Model
-Filename: Battery.blend
-→ Exports to: Assets/_Game/Models/Battery.fbx
+Asset Type: Vehicle
+Faction:    Rovers
+Name:       Rover
+File name:  Model_Rover_Body
+→ Exports to: Unity/Assets/Art/Vehicles/Rovers/Rover/Models/Model_Rover_Body.fbx
+→ Unity builds Prefabs/Model_Rover_Body.prefab and Prefabs/Rover_Assembly.prefab,
+  with a wheel at each Prefab_Wheel_* empty in the body
 ```
 
 ## UI Walkthrough
 
 ### Panel Layout
 
+The panel's rows come from the project config: the asset types in file order, and the metadata the chosen type needs.
+
 ```
 ┌─ SceneLink Publisher ────────────────────────┐
 │                                              │
-│  Asset Type: [Plug (Splicing)] ▼            │
+│  [Vehicle] ▼                                 │
 │                                              │
-│  Splicing Configuration:                     │
-│    Faction: [Corp] ▼                         │
-│    Role:    [Core] ▼                         │
+│  Asset Metadata:                             │
+│    Name:    [Rover        ]                  │
+│    Faction: [Rovers] ▼                       │
 │                                              │
 │  Export Path:                                │
 │  ┌────────────────────────────────────────┐ │
-│  │ C:/.../Assets/_Game/Splicing/Fa...    │ │
+│  │ …/Unity/Assets/Art/Vehicles/Rovers/…   │ │
 │  └────────────────────────────────────────┘ │
 │  [Refresh Path] [Open Location]             │
 │                                              │
 │  Export Options:                             │
 │    ☑ Limit to Visible Objects              │
-│                                              │
-│  ✓ Path is valid                            │
 │                                              │
 │         [Export to Unity]                   │
 └──────────────────────────────────────────────┘
@@ -209,63 +178,46 @@ The exporter now creates a temporary Empty root when needed:
 
 To preserve custom hierarchy exactly as-authored, keep using explicit object parenting in Blender. The synthetic root is only a fallback for grouped multi-root exports.
 
-### Path Generation Algorithm
+### Path Generation
+
+The export folder comes from the asset type's `pathTemplate` in the config, relative to the Unity project:
 
 ```
-if AssetType in [Plug, Socket, Control]:
-   if Faction and Role are set:
-      path = "{UnityRoot}/Assets/_Game/Splicing/Factions/{Faction}/{Role}/Models/{FileName}.fbx"
-    else:
-        ✗ Invalid (error)
-else:  # General, Other
-    path = "{UnityRoot}/Assets/_Game/Models/{FileName}.fbx"
+folder = first pathTemplateOverrides entry whose "when" matches and whose placeholders are filled,
+         otherwise pathTemplate
+placeholders: a metadata definition gets the value's display name (ROVERS → Rovers);
+              {name} and {section} get the text as entered
+any placeholder empty → no path (the panel shows what is missing)
+path = {UnityRoot}/{folder}/{FileName}.fbx
 ```
 
 ### Metadata Persistence
 
-- All settings (Asset Type, Faction, Role, Export Path, Visible Objects) stored in Blender custom scene properties
-- Properties persist when .blend file is saved
-- Automatically loaded when .blend is opened
-- No external configuration files needed
+- Asset type, metadata, export path and options are stored as custom properties of the scene, named with the config's `propertyPrefix` (`scenelink_` by default)
+- They persist when the .blend file is saved, and load when it opens
+- Keys with a prefix in the config's `legacyPrefixes` are still read
 
-### Collision Domain Authoring (Metadata + Naming Fallback)
+### Per-Object Custom Properties
 
-Use this when authoring collision meshes for Unity import classification (internal/external/movable).
+The config's `customProperties` list per-object values that the engine receives, such as a collider's surface.
 
-1. Select one or more collider objects in the 3D View.
-2. Open Object menu -> SceneLink Collision Domain.
-3. Pick Set Internal, Set External LoFi, Set External HiFi, or Set Movable.
-4. Export as usual.
+1. Select one or more objects in the 3D View.
+2. Open **Object → SceneLink Metadata** and pick a value.
+3. Export as usual.
 
-What this does:
+The value is written to the object as `<propertyPrefix><key>`, for example `scenelink_surface = METAL`, and FBX export carries it to Unity. There the project's settings class receives it in its `OnColliderBuilt` and `OnCustomProperty` hooks. **Clear All SceneLink Values** in the same menu removes them.
 
-- Writes per-object custom property `scenelink_collision_domain` into FBX custom properties.
-- Unity importer reads metadata first when present and valid.
-- If metadata is missing/invalid, importer falls back to object-name tokens.
-
-Supported metadata values:
-
-- `INTERNAL` (or `SHIP_INTERNAL`)
-- `EXTERNAL_LOFI` (or `SHIP_EXTERNAL_LOFI`, `LOFI`)
-- `EXTERNAL_HIFI` (or `SHIP_EXTERNAL_HIFI`, `HIFI`)
-- `MOVABLE` (or `MOVABLE_OBJECT`)
-
-Name-token fallback examples:
-
-- `UCX_Door_INTERNAL` -> ShipInternal
-- `UBX_Hull_EXTERNAL_LOFI` -> ShipExternalLoFi
-- `USP_Shell_HIFI` -> ShipExternalHiFi
-- `UCP_Crate_MOVABLE` -> MovableObject
+Space1, for example, uses a `collision_domain` property to sort colliders into physics layers; its config is [`tests/fixtures/config/space1.json`](tests/fixtures/config/space1.json).
 
 ### FBX Export Settings
 
-The plugin pre-configures these FBX settings (from `blender-export-standard.md`):
+The plugin pre-configures these FBX settings:
 
 | Setting              | Value            | Reason                     |
 | -------------------- | ---------------- | -------------------------- |
 | Format               | Binary FBX 7.6.0 | Standard for games         |
-| Forward Axis         | -Y               | Unity convention           |
-| Up Axis              | Z                | Unity convention           |
+| Forward Axis         | -Y               | Blender's own forward      |
+| Up Axis              | Z                | Blender's own up; the config's `upAxis` tells the engine |
 | Scale                | 1.0              | Metric = 1 unit in Unity   |
 | Apply Scalings       | FBX All          | Preserve baked transforms  |
 | Include Mesh         | ✓                | Export geometry            |
@@ -279,15 +231,17 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 
 ## Troubleshooting
 
+The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on the Unity side.
+
 ### "Could not auto-detect Unity project"
 
-**Problem:** Plugin can't find Space1.slnx or Unity-Project.slnx
+**Problem:** The add-on can't find the Unity project.
 
 **Solutions:**
 
-1. Set **Unity Project Path** manually in preferences (Edit → Preferences → Add-ons)
-2. Ensure your .blend file is inside the Art-Source directory
-3. Verify Space1.slnx exists in your Unity-Project root
+1. Set `project.engineRoot` in the config to the Unity project folder, relative to the config file. This works on every machine.
+2. Or set **Unity Project Path** in the preferences (Edit → Preferences → Add-ons), or the `SCENELINK_UNITY_PROJECT_PATH` environment variable.
+3. **Auto-Detect** only looks for `Space1.slnx` or `Unity-Project.slnx`, so it won't find other projects.
 
 ### "Invalid or incomplete path"
 
@@ -295,9 +249,9 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 
 **Solutions:**
 
-1. For **Splicing assets**: Ensure Faction AND Role are selected
-2. Click **"Refresh Path"** button to regenerate path
-3. Check that Unity project path is set correctly (see preferences)
+1. Fill in every field the asset type's path template uses. The panel shows the rows it needs.
+2. Click **"Refresh Path"** to regenerate the path
+3. If the panel shows config errors, fix the config and click **Reload** in the add-on preferences
 
 ### "FBX export failed"
 
@@ -322,7 +276,7 @@ The plugin pre-configures these FBX settings (from `blender-export-standard.md`)
 
 ### Metadata not saved
 
-**Problem:** Asset Type/Faction/Role reset after reopening .blend
+**Problem:** Asset type or metadata reset after reopening .blend
 
 **Solutions:**
 
@@ -363,7 +317,7 @@ This overrides auto-generated path for special cases (e.g., versioning, temporar
 
 **`path_utils.py`**
 
-- `find_unity_project_root(start_path)` → Scan for Space1.slnx
+- `find_unity_project_root(start_path)` → Scan up for `Space1.slnx` or `Unity-Project.slnx` (a leftover; prefer `engineRoot`)
 - `generate_export_path(asset_type, faction, role, standard, name, ...)` -> Auto-generate export path
 - `is_valid_unity_path(path)` → Validate path format
 - `get_filename_from_blend(blender_path)` → Extract stem from .blend filename
@@ -452,7 +406,7 @@ Issues and improvements:
 
 ## Roadmap
 
-A committed `scenelink.config.json` describes a project's domain (asset types, path templates, metadata values). The Blender add-on reads it now. The Unity package (`unity/com.anarks2.scenelink`) loads and validates the same file; its import processors are the next step. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
+A committed `scenelink.config.json` describes a project's domain. The Blender add-on reads it, and the Unity package (`unity/com.anarks2.scenelink`) validates it and processes imports from it. Next: editing the config from Unity's inspector (S5), config-driven scene templates (S6), and removing the add-on's remaining Space1 conventions, such as built-in file names. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
 
 ## Migrating from `space1_unity_export`
 
@@ -472,6 +426,6 @@ SceneLink is licensed under the [GNU General Public License v3.0](LICENSE).
 ---
 
 **Version:** 2.1.0  
-**Last Updated:** April 4, 2026  
+**Last Updated:** December 18, 2026  
 **Blender Compatibility:** 5.0+
 

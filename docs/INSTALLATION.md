@@ -238,7 +238,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 
 1. Make sure plugin is **enabled** (checkbox checked) in Preferences
 2. Press **N** to open Properties panel (may be closed)
-3. Look for **Space1** tab (may be after other tabs)
+3. Look for the **SceneLink** tab (may be after other tabs)
 4. If still missing:
    - Close Blender
    - Delete `~/.config/blender/{VERSION}/` (or equivalent for your OS) to reset
@@ -249,9 +249,9 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 
 **Solutions:**
 
-1. Your `.blend` file is not inside the Space1 project
-2. Or `Space1.slnx` / `Unity-Project.slnx` is missing from Unity project root
-3. **Workaround:** Manually set the path in Preferences:
+1. The project config has no `project.engineRoot`. Set it to the Unity project folder, relative to the config file; this is the recommended fix.
+2. **Auto-Detect** only looks for `Space1.slnx` or `Unity-Project.slnx` above the .blend file, so it doesn't find other projects.
+3. **Or** set the path in Preferences:
    - Edit → Preferences → Add-ons → SceneLink Publisher
    - Click folder icon next to "Unity Project Path"
    - Navigate to your Unity project root
@@ -262,7 +262,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 **Solutions:**
 
 1. Check System Console (Window → Toggle System Console on Windows)
-2. Look for error messages with "[Space1]" prefix
+2. Look for error messages with the "[Space1]" prefix (the add-on's log name, not yet renamed)
 3. Common errors:
    - **"Module not found"** — Python import issue, verify `__init__.py` exists
    - **"Class not registered"** — Blender API issue, try updating to Blender 3.6+
@@ -284,7 +284,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 
 1. **See TESTING.md** for manual testing workflow
 2. **See README.md** in plugin folder for usage documentation
-3. **Check preferences** and run Auto-Detect for your Unity project
+3. **Set up your project**: follow the [setup guide](SETUP_GUIDE.md)
 4. **Test with a sample .blend** (provided in TESTING.md)
 
 ---
@@ -296,7 +296,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 - Verify Blender version is **5.0 or later**
 - On Windows, ensure file paths don't have invalid characters
 
-For unresolved issues, save the System Console output and check the main Space1 repository issues tracker.
+For unresolved issues, save the System Console output and open an issue on the [SceneLink issue tracker](https://github.com/Togusa09/scene-link/issues).
 
 ---
 

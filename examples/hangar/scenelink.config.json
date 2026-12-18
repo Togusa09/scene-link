@@ -1,0 +1,68 @@
+{
+  "$schema": "../../schema/scenelink.config.schema.json",
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Hangar Example",
+    "engine": "unity",
+    "engineRoot": "Unity"
+  },
+  "metadata": {
+    "propertyPrefix": "scenelink_",
+    "definitions": {
+      "faction": {
+        "label": "Faction",
+        "description": "Who builds the vehicle. Groups vehicles into folders.",
+        "values": {
+          "ROVERS": "Rovers",
+          "MINERS": "Miners"
+        }
+      },
+      "surface": {
+        "label": "Surface",
+        "description": "What a collider is made of. Unity picks a physics material from it.",
+        "values": {
+          "METAL": "Metal",
+          "RUBBER": "Rubber",
+          "ROCK": "Rock"
+        }
+      }
+    }
+  },
+  "assetTypes": {
+    "PROP": {
+      "label": "Prop",
+      "requiredMetadata": ["name"],
+      "pathTemplate": "Assets/Art/Props/{name}/Models"
+    },
+    "VEHICLE": {
+      "label": "Vehicle",
+      "requiredMetadata": ["faction", "name"],
+      "pathTemplate": "Assets/Art/Vehicles/{faction}/{name}/Models",
+      "assembly": {
+        "enabled": true,
+        "modulePrefix": "Module_"
+      }
+    }
+  },
+  "conventions": {
+    "prefabMarkerPrefix": "Prefab_",
+    "colliders": {
+      "mesh": ["UCX_"],
+      "box": ["UBX_"],
+      "sphere": ["USP_"],
+      "capsule": ["UCP_"]
+    },
+    "textureSuffixes": {
+      "albedo": "_Albedo",
+      "normal": "_Normal",
+      "mask": "_Mask"
+    },
+    "upAxis": "Z"
+  },
+  "customProperties": {
+    "surface": {
+      "definition": "surface",
+      "description": "Surface of a collider, read by Unity on import."
+    }
+  }
+}

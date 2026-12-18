@@ -4,6 +4,8 @@ The engine side of SceneLink. It reads the shared project config, `scenelink.con
 
 Status: roadmap steps S3 (skeleton) and S4 (import processors) of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and displays the config, holds the settings and hooks, and processes imported models: colliders, textures, custom properties, and part and assembly prefabs. Editing the config from the inspector arrives in S5.
 
+For a step-by-step setup of Blender and Unity together, see the [setup guide](../../docs/SETUP_GUIDE.md) and the [Hangar example](../../examples/hangar/README.md).
+
 ## Install
 
 From a submodule (changes show up straight away):
