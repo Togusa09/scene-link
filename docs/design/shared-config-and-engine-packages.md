@@ -187,6 +187,11 @@ The JSON file is canonical. Each side can load it, edit it in its own UI, and wr
 | S5 | Inspector editing of the shared config with save-back to JSON; the "Reimport affected assets" action. | S4 |
 | S6 | Project profiles: spacecraft and connector scene templates become config-driven, not built in. | S2 |
 
+Follow-ups not yet given a step:
+
+- Unity's assembly reads `fileNameTemplate` to find part files, instead of the built-in `Model_<Name>_` prefix (`PrefabTokens.PartFilePrefix`).
+- Export-path validation (`path_utils.is_valid_unity_path`) reports an error unless the path holds `/Models/`, `/Splicing/` or `/Spacecraft/`, which are Space1's folders. It should accept any path under the engine root's `Assets/`.
+
 ## Open questions
 
 - Should the config also be readable at runtime (e.g. shipped to builds), or stay editor-only? The current assumption is editor-only.
