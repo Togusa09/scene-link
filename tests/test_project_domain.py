@@ -73,13 +73,36 @@ class TestStates(unittest.TestCase):
 
 class TestConfigDiscovery(unittest.TestCase):
 
-    def test_preference_wins_over_env_and_detection(self):
+    def test_preference_is_the_fallback_when_nothing_is_found(self):
         path, how = project_domain.resolve_config_path("/a/pref.json", "/b/env.json", "/c/x.blend")
         self.assertEqual((path, how), (os.path.abspath("/a/pref.json"), "preferences"))
 
-    def test_env_wins_over_detection(self):
+    def test_env_is_the_last_fallback(self):
         path, how = project_domain.resolve_config_path("", "/b/env.json", "/c/x.blend")
         self.assertEqual((path, how), (os.path.abspath("/b/env.json"), project_domain.ENV_CONFIG_PATH))
+
+    def test_config_above_blend_file_wins_over_preference_and_env(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / project_config.CONFIG_FILENAME).write_text("{}", encoding="utf-8")
+            blend = root / "Art" / "Rover.blend"
+            blend.parent.mkdir()
+            path, how = project_domain.resolve_config_path("/a/pref.json", "/b/env.json", str(blend))
+        self.assertEqual((Path(path), how), (root / project_config.CONFIG_FILENAME, "auto-detected"))
+
+    def test_each_blend_file_gets_its_own_projects_config(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            found = {}
+            for project in ("GameA", "GameB"):
+                (root / project / "Art").mkdir(parents=True)
+                (root / project / project_config.CONFIG_FILENAME).write_text("{}", encoding="utf-8")
+                path, _ = project_domain.resolve_config_path(
+                    str(root / "GameA" / project_config.CONFIG_FILENAME), "", str(root / project / "Art" / "x.blend")
+                )
+                found[project] = Path(path)
+        self.assertEqual(found["GameA"], root / "GameA" / project_config.CONFIG_FILENAME)
+        self.assertEqual(found["GameB"], root / "GameB" / project_config.CONFIG_FILENAME)
 
     def test_detects_config_above_blend_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:

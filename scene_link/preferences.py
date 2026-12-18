@@ -41,9 +41,19 @@ def get_config_path(context=None) -> tuple:
     return project_domain.resolve_config_path(preference_path, _env_config_path(), _blend_path())
 
 
+_config_how = ""
+
+
+def config_how() -> str:
+    """How the config in use was chosen: 'auto-detected', 'preferences', the variable name, or ''."""
+    return _config_how
+
+
 def reload_project_config(context=None) -> list:
     """Load the project config (or the generic default). Returns its errors."""
+    global _config_how
     path, how = get_config_path(context)
+    _config_how = how if path else ""
     if not path:
         project_domain.use_default()
         logger.info("No project config found; using the generic default config.")
@@ -318,8 +328,9 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
     config_path: bpy.props.StringProperty(
         name="Project Config",
         description=(
-            "The project's scenelink.config.json. Leave empty to search up from the .blend file's folder "
-            f"(or set {project_domain.ENV_CONFIG_PATH})"
+            "Fallback scenelink.config.json, for .blend files with none in their folder or above it. "
+            "A config found above the .blend file always wins, so each project uses its own "
+            f"(then {project_domain.ENV_CONFIG_PATH})"
         ),
         subtype='FILE_PATH',
         default="",
@@ -328,7 +339,10 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
 
     unity_project_path: bpy.props.StringProperty(
         name="Unity Project Path",
-        description="Root folder of the Unity project. Leave empty to use the project config's engineRoot",
+        description=(
+            "Fallback Unity project root, used when the project config has no engineRoot. "
+            "The config's engineRoot always wins, so each project exports into its own Unity project"
+        ),
         subtype='DIR_PATH',
         default=""
     )
@@ -379,7 +393,12 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
                 box.label(text=str(error), icon="BLANK1")
         elif project_domain.source():
             project = project_domain.active().get("project", {})
-            box.label(text=f"Loaded: {project_domain.source()}", icon="CHECKMARK")
+            how = {"auto-detected": "found above the .blend file", "preferences": "the Project Config preference"}.get(
+                config_how(), config_how() or "loaded"
+            )
+            box.label(text=f"Loaded ({how}): {project_domain.source()}", icon="CHECKMARK")
+            if config_how() == "auto-detected" and self.config_path:
+                box.label(text="The Project Config preference is not used: this file has its own config.", icon="INFO")
             box.label(text=f"Project: {project.get('name', '')}   Asset types: {len(project_domain.asset_types())}", icon="BLANK1")
             for note in project_domain.notes():
                 box.label(text=note, icon="ERROR")
@@ -411,7 +430,11 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
             layout.label(text=f"Env override detected: {ENV_UNITY_PROJECT_PATH}", icon="INFO")
 
         # Status label
-        if self.unity_project_path:
+        if project_domain.engine_root():
+            layout.label(text=f"Using the config's engineRoot: {project_domain.engine_root()}", icon="INFO")
+            if self.unity_project_path:
+                layout.label(text="The Unity Project Root preference is not used while the config has an engineRoot.", icon="BLANK1")
+        elif self.unity_project_path:
             if os.path.isdir(self.unity_project_path):
                 layout.label(text="✓ Path exists", icon="CHECKMARK")
                 if os.path.isdir(os.path.join(self.unity_project_path, "Assets")):
@@ -420,8 +443,6 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
                     layout.label(text="⚠ Assets folder not found", icon="ERROR")
             else:
                 layout.label(text="✗ Path does not exist", icon="X")
-        elif project_domain.engine_root():
-            layout.label(text=f"Using the config's engineRoot: {project_domain.engine_root()}", icon="INFO")
         else:
             layout.label(text="No path configured", icon="BLANK1")
         layout.separator()
@@ -505,6 +526,12 @@ class SCENELINK_OT_load_project_config(bpy.types.Operator):
             project_domain.activate(config, os.path.abspath(self.filepath), notes)
         for note in notes:
             self.report({"WARNING"}, note)
+        if prefs is not None and config_how() == "auto-detected":
+            self.report(
+                {"WARNING"},
+                f"Saved as the fallback config, but this .blend file uses its own: {project_domain.source()}",
+            )
+            return {"FINISHED"}
         self.report({"INFO"}, f"Loaded project config: {self.filepath}")
         return {"FINISHED"}
 
@@ -592,7 +619,8 @@ class SCENELINK_OT_detect_project_config(bpy.types.Operator):
         if not found:
             self.report({"WARNING"}, f"No {project_config.CONFIG_FILENAME} found above {start}.")
             return {"CANCELLED"}
-        prefs.config_path = found
+        # A config above the .blend file is always used first, so there is no
+        # preference to set: writing it would make it every other file's fallback.
         reload_project_config(context)
         if project_domain.errors():
             self.report({"ERROR"}, f"Found {found}, but it is invalid. See the add-on preferences.")
@@ -633,9 +661,10 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
     """
     Get the Unity project path.
 
-    Order: the add-on preference, the SCENELINK_UNITY_PROJECT_PATH
-    environment variable, the project config's ``engineRoot``, then
-    auto-detection from the .blend file and the add-on folder.
+    Order: the project config's ``engineRoot``, the add-on preference, the
+    SCENELINK_UNITY_PROJECT_PATH environment variable, then auto-detection
+    from the .blend file and the add-on folder. The config comes first so
+    that each project exports into its own Unity project.
     
     Args:
         context: bpy.types.Context
@@ -643,18 +672,17 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
     Returns:
         Path to Unity project root, or empty string if not found
     """
+    config_root = project_domain.engine_root()
+    if config_root and os.path.isdir(config_root):
+        return config_root
+
     prefs = _get_addon_preferences(context)
     if prefs and prefs.unity_project_path:
         return prefs.unity_project_path
 
-    # Optional global override outside blend-file metadata.
     env_path = _env_unity_project_path()
     if env_path and os.path.isdir(env_path):
         return env_path
-
-    config_root = project_domain.engine_root()
-    if config_root and os.path.isdir(config_root):
-        return config_root
     
     # Fall back to auto-detection
     bpy_file_path = bpy.data.filepath or os.getcwd()

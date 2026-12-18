@@ -147,8 +147,8 @@ In the Preferences window:
 
 With the plugin enabled, click the **▼** arrow to expand the entry:
 
-- **Project Config** — Your project's `scenelink.config.json`. Leave it empty to find it by searching up from the .blend file. See [Project config](PROJECT_CONFIG.md).
-- **Unity Project Path** — Path to your Unity project root. Leave it empty to use the config's `engineRoot`.
+- **Project Config** — A fallback `scenelink.config.json` for .blend files with none above them. A config found above the .blend file always wins. See [Project config](PROJECT_CONFIG.md).
+- **Unity Project Path** — A fallback Unity project root, for a config without `engineRoot`.
 - **Auto-Detect** buttons — Find the config or the Unity project automatically
 
 **Recommended:** Commit `scenelink.config.json` at the repository root and let the add-on find it.

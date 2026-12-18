@@ -88,8 +88,8 @@ The add-on reads your project's domain (asset types, metadata values, export pat
 
 With the add-on enabled, click the expansion arrow next to the add-on entry:
 
-1. Under **Project Config**, check the config that was found, or use **Load Project Config**
-2. Click **"Auto-Detect"** to find your Unity project, or set the **Unity Project Path**; the config's `engineRoot` is used when neither is set
+1. Under **Project Config**, check the config that was found above the .blend file. **Load Project Config** sets a fallback for .blend files outside any project
+2. The config's `engineRoot` gives the Unity project. **Unity Project Path** and **Auto-Detect** are fallbacks for a config without one
 
 Without a config, the add-on uses a generic default with one asset type, `GENERAL`.
 
@@ -159,8 +159,8 @@ The panel's rows come from the project config: the asset types in file order, an
 
 Open **Edit → Preferences → Add-ons → SceneLink Publisher**:
 
-- **Project Config**: the project's `scenelink.config.json`. Empty means search up from the .blend file. **Load**, **Save**, **Reload** and **Auto-Detect** buttons, the config's errors if it is invalid, and its contents as a tree
-- **Unity Project Path**: Absolute path to the Unity project root. Empty means the config's `engineRoot`, then auto-detection
+- **Project Config**: a fallback `scenelink.config.json`, used only when none is found above the .blend file, so each project uses its own. **Load**, **Save**, **Reload** and **Auto-Detect** buttons, how the config in use was found, its errors if it is invalid, and its contents as a tree
+- **Unity Project Path**: a fallback Unity project root, used only when the config has no `engineRoot`; then auto-detection
 - **Auto-Detect Button**: Automatically locate the Unity project via parent directory scan
 
 ## How It Works

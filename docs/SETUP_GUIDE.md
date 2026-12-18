@@ -149,13 +149,13 @@ Build the zip with `pwsh -File build.ps1` (it runs the tests, then writes `dist/
 
 The add-on takes the first of these:
 
-1. **Project Config** in the add-on's preferences.
-2. The `SCENELINK_CONFIG` environment variable.
-3. A `scenelink.config.json` in the .blend file's folder or any folder above it.
+1. A `scenelink.config.json` in the .blend file's folder or any folder above it.
+2. **Project Config** in the add-on's preferences.
+3. The `SCENELINK_CONFIG` environment variable.
 
-With the config at the repository root, step 3 finds it and no setup is needed. The preferences show which config is in use, its errors if it is invalid, and its contents as a tree. **Reload** reads it again after you edit it. [PROJECT_CONFIG.md](PROJECT_CONFIG.md) has the details.
+With the config at the repository root, step 1 finds it and no setup is needed. Because the .blend file's own config comes first, one Blender can work on several projects: each .blend uses the config of the project it sits in. The preference is only a fallback for .blend files outside any project. The preferences show which config is in use, its errors if it is invalid, and its contents as a tree. **Reload** reads it again after you edit it. [PROJECT_CONFIG.md](PROJECT_CONFIG.md) has the details.
 
-The Unity project comes from the **Unity Project Path** preference, then the `SCENELINK_UNITY_PROJECT_PATH` environment variable, then the config's `engineRoot`. Setting `engineRoot` is the simplest option, because it works on every machine.
+The Unity project comes from the config's `engineRoot`, then the **Unity Project Path** preference, then the `SCENELINK_UNITY_PROJECT_PATH` environment variable. Set `engineRoot`: it works on every machine, and it keeps each project exporting into its own Unity project.
 
 ### Export a model
 

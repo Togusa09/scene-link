@@ -6,9 +6,11 @@ A project describes its domain in one committed file, `scenelink.config.json`: a
 
 The add-on looks for a config in this order:
 
-1. **Project Config** in the add-on preferences (Edit → Preferences → Add-ons → SceneLink Publisher).
-2. The `SCENELINK_CONFIG` environment variable.
-3. A `scenelink.config.json` in the .blend file's folder or any folder above it.
+1. A `scenelink.config.json` in the .blend file's folder or any folder above it.
+2. **Project Config** in the add-on preferences (Edit → Preferences → Add-ons → SceneLink Publisher).
+3. The `SCENELINK_CONFIG` environment variable.
+
+The file's own project comes first, so one Blender works on several projects: opening a .blend from another project switches to that project's config and Unity project. The preference and the variable are fallbacks for .blend files outside any project. The preferences show how the config in use was found.
 
 With none of these, the add-on uses a generic default with one asset type, `GENERAL` (`Assets/Models`), and no metadata.
 
@@ -16,15 +18,15 @@ The config is loaded when the add-on is enabled, when a .blend file opens and wh
 
 If the config is found but invalid, the add-on does not fall back to the default. The export panels show the errors and exporting is disabled until the file is fixed. Every error names its location as a JSON path, for example `$.assetTypes.SPACECRAFT.pathTemplate: unknown placeholder {ship}`.
 
-The Unity project root comes from the **Unity Project Path** preference, then `SCENELINK_UNITY_PROJECT_PATH`, then the config's `project.engineRoot` (relative to the config file), then auto-detection.
+The Unity project root comes from the config's `project.engineRoot` (relative to the config file), then the **Unity Project Path** preference, then `SCENELINK_UNITY_PROJECT_PATH`, then auto-detection.
 
 ## Preferences
 
 The **Project Config** section has:
 
-- **Load Project Config**: pick a file. It is checked first; if it is invalid, every error is reported and the current config stays in use. If it is valid, the preference is set to it.
+- **Load Project Config**: pick a file. It is checked first; if it is invalid, every error is reported and the current config stays in use. If it is valid, the preference is set to it. When the open .blend file has its own config, that one stays in use and a warning says so.
 - **Save Project Config**: write the config in use as a v1 `scenelink.config.json`, then use that file. With no project config this writes the generic default, as a starting point.
-- **Reload** and **Auto-Detect** (search up from the .blend file).
+- **Reload** and **Auto-Detect** (search up from the .blend file and load what it finds, without changing the preference).
 
 **Project Config Contents** shows the loaded config as a tree, section by section, with the config's own keys.
 

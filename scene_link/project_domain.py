@@ -158,19 +158,22 @@ def _notify() -> None:
 def resolve_config_path(preference_path: str = "", env_path: str = "", blend_path: str = "") -> tuple[str, str]:
     """Decide which config file to use. Returns ``(path, how)``.
 
-    Order: the add-on preference, then the ``SCENELINK_CONFIG`` environment
-    variable, then a ``scenelink.config.json`` found by searching up from the
-    .blend file's folder. ``path`` is '' when none applies; an explicit path
-    is returned even if the file is missing, so that the error is reported.
+    Order: a ``scenelink.config.json`` found by searching up from the .blend
+    file's folder, then the add-on preference, then the ``SCENELINK_CONFIG``
+    environment variable. The file's own project comes first, so one Blender
+    can work on several projects; the preference and the variable are
+    fallbacks for .blend files outside any project. ``path`` is '' when none
+    applies; an explicit path is returned even if the file is missing, so
+    that the error is reported.
     """
-    if preference_path and preference_path.strip():
-        return os.path.abspath(preference_path.strip()), "preferences"
-    if env_path and env_path.strip():
-        return os.path.abspath(env_path.strip()), ENV_CONFIG_PATH
     if blend_path:
         found = project_config.find_config_file(os.path.dirname(os.path.abspath(blend_path)))
         if found:
             return found, "auto-detected"
+    if preference_path and preference_path.strip():
+        return os.path.abspath(preference_path.strip()), "preferences"
+    if env_path and env_path.strip():
+        return os.path.abspath(env_path.strip()), ENV_CONFIG_PATH
     return "", ""
 
 
