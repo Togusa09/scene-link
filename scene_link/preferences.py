@@ -16,7 +16,7 @@ from . import metadata_props
 from . import project_config
 from . import project_domain
 
-logger = logging_utils.get_logger("Space1")
+logger = logging_utils.get_logger("SceneLink")
 
 ENV_UNITY_PROJECT_PATH = "SCENELINK_UNITY_PROJECT_PATH"
 # Legacy name, still honoured so existing setups keep working.
@@ -335,7 +335,7 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
 
     log_level: bpy.props.EnumProperty(
         name="Log Level",
-        description="Set the logging verbosity for the Space1 add-on",
+        description="Set the logging verbosity for the SceneLink add-on",
         items=[
             ('DEBUG', "Debug", "Show all debug logs"),
             ('INFO', "Info", "Show informational messages only"),

@@ -59,7 +59,7 @@ if _HAS_BPY:
     from . import ui_panel
 
 # Get logger for init
-logger = logging_utils.get_logger("Space1")
+logger = logging_utils.get_logger("SceneLink")
 
 
 def register():

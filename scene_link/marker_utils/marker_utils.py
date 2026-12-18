@@ -5,7 +5,7 @@ from typing import Any, List, Optional
 from ..common import _PART_KIND_PREFIXES, _sanitize_collection_token, _strip_blender_numeric_suffix
 from .. import logging_utils
 
-logger = logging_utils.get_logger("Space1")
+logger = logging_utils.get_logger("SceneLink")
 
 
 def _normalize_part_kind(part_kind: Optional[str]) -> Optional[str]:

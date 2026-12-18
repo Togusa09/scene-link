@@ -10,7 +10,7 @@ from bpy.types import PropertyGroup, Operator, Panel, UIList
 from . import blender_context
 from . import fbx_settings as fbx_settings_utils
 from . import logging_utils
-logger = logging_utils.get_logger("Space1")
+logger = logging_utils.get_logger("SceneLink")
 from . import constants
 from . import connector_manifest_io
 from . import metadata_props

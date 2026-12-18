@@ -64,7 +64,7 @@ def _infer_part_kind_for_instance(obj, export_collection, preferred_part_kind=No
     return None
 
 """
-Operators for Space1 Blender Export Plugin.
+Operators for the SceneLink Blender add-on.
 Implements the FBX export operator and metadata persistence.
 """
 
@@ -88,7 +88,7 @@ from . import project_domain
 
 
 # Get logger instance
-logger = logging_utils.get_logger("Space1")
+logger = logging_utils.get_logger("SceneLink")
 
 
 def _meta_get(scene, key, default=None):
@@ -1441,7 +1441,7 @@ class SCENELINK_OT_update_export_path(bpy.types.Operator):
         
         if not unity_root:
             logger.warning(f"Could not auto-detect Unity project from: {bpy_file_path}")
-            logger.warning("Manual export path is still available in the Space1 panel")
+            logger.warning("Manual export path is still available in the SceneLink panel")
             self.report({"WARNING"}, "Could not auto-detect Unity project. You can still set Export Path manually.")
             return {"FINISHED"}
         

@@ -15,7 +15,7 @@ from . import logging_utils
 from . import validation
 from . import metadata_props
 
-logger = logging_utils.get_logger("Space1")
+logger = logging_utils.get_logger("SceneLink")
 
 
 def _get_export_path(self):
