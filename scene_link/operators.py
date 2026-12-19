@@ -1860,6 +1860,20 @@ def _append_domain_token_to_name(name, token, known_tokens):
     return f"{base}{token}{suffix}"
 
 
+def _redraw_all_areas(context) -> None:
+    """Redraw every open editor.
+
+    Writing an ID property (``obj[key] = value``) doesn't notify Blender, so the
+    Properties editor's Custom Properties list stays stale until something else
+    redraws it, such as saving the file.
+    """
+    window_manager = getattr(context, "window_manager", None)
+    for window in getattr(window_manager, "windows", None) or []:
+        screen = getattr(window, "screen", None)
+        for area in getattr(screen, "areas", None) or []:
+            area.tag_redraw()
+
+
 class SCENELINK_OT_apply_metadata(bpy.types.Operator):
     """Apply SceneLink metadata to selected objects."""
     bl_idname = "scenelink.apply_metadata"
@@ -1910,6 +1924,7 @@ class SCENELINK_OT_apply_metadata(bpy.types.Operator):
                 if token:
                     obj.name = _append_domain_token_to_name(obj.name, token, known_tokens)
 
+        _redraw_all_areas(context)
         self.report({"INFO"}, f"Set {definition.get('label')} to '{self.value}' on {changed} object(s).")
         return {"FINISHED"}
 
@@ -1972,6 +1987,8 @@ class SCENELINK_OT_clear_metadata(bpy.types.Operator):
 
             if cleared_on_obj:
                 cleared_count += 1
+
+        _redraw_all_areas(context)
 
         if self.metadata_key:
             name = metadata_definitions.get(self.metadata_key, {}).get("label", self.metadata_key)

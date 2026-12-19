@@ -195,7 +195,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 Expected:
 - The menu lists Surface with Metal, Rubber and Rock.
-- The object has `scenelink_surface` = `METAL`.
+- The object has `scenelink_surface` = `METAL`, shown straight away, without saving the file or hovering over the panel.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 

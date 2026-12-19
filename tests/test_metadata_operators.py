@@ -115,6 +115,22 @@ class TestObjectMetadataDefinitions(unittest.TestCase):
         result = operators.SCENELINK_OT_apply_metadata.execute(mock_self, MagicMock())
         self.assertEqual(result, {"CANCELLED"})
 
+    @patch("scene_link.operators._iter_selected_with_optional_children")
+    def test_apply_and_clear_redraw_open_editors(self, mock_iter):
+        # Without a redraw, the Custom Properties list stays stale until the file is saved.
+        mock_iter.return_value = [make_object("TestObj")]
+        area = MagicMock()
+        context = MagicMock()
+        context.window_manager.windows = [MagicMock(screen=MagicMock(areas=[area]))]
+
+        apply_self = MagicMock(metadata_key="collision_domain", value="INTERNAL", include_children=True, append_name_token=False)
+        operators.SCENELINK_OT_apply_metadata.execute(apply_self, context)
+        self.assertEqual(area.tag_redraw.call_count, 1)
+
+        clear_self = MagicMock(metadata_key="collision_domain", include_children=True, strip_name_tokens=False)
+        operators.SCENELINK_OT_clear_metadata.execute(clear_self, context)
+        self.assertEqual(area.tag_redraw.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
