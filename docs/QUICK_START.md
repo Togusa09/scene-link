@@ -28,28 +28,27 @@ Use this checklist to quickly verify the plugin is installed and working correct
 
 - [ ] Opened or created a .blend file
 - [ ] Opened 3D Viewport (if not already visible)
-- [ ] Looked for "SceneLink Publisher" panel on the right side
+- [ ] Pressed `N` and opened the **SceneLink** tab: it shows the "SceneLink Export" panel
 - [ ] Panel shows:
-  - [ ] Asset Type dropdown, listing the config's asset types
+  - [ ] Asset Type dropdown, listing the config's asset types that have part kinds
   - [ ] Metadata rows for the chosen asset type (for example Name)
-  - [ ] Export Path field
-  - [ ] Refresh Path button
-  - [ ] Export to Unity button
+  - [ ] Unity Root row with an Auto-Detect button
+  - [ ] Scaffolding section with Create Export Collections
+  - [ ] Refresh List and Export All Included buttons
 
 ## Metadata Setup
 
 With the [Hangar example](../examples/hangar/scenelink.config.json) config:
 
+- [ ] Saved the .blend file as `Crate.blend` below the config
 - [ ] Selected "Prop" from the Asset Type dropdown and entered the Name "Crate"
-- [ ] Saw the export path populate to: `…/Unity/Assets/Art/Props/Crate/Models/[filename].fbx`
-- [ ] Changed Asset Type to "Vehicle"
-- [ ] Selected "Rovers" from the Faction dropdown and entered the Name "Rover"
-- [ ] Saw the path update to: `…/Unity/Assets/Art/Vehicles/Rovers/Rover/Models/[filename].fbx`
+- [ ] Clicked **Create Export Collections** and moved a cube into `90_Export`
+- [ ] Clicked **Refresh List** and saw one item, `Crate`, with the path `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`
 
 ## First Export (Optional)
 
 - [ ] Set up model metadata (Asset Type and the fields it asks for)
-- [ ] Clicked "Export to Unity"
+- [ ] Clicked "Export All Included"
 - [ ] Blender showed success message or error
 - [ ] Export file created in expected location
 

@@ -150,169 +150,6 @@ def draw_config_status(layout):
     return True
 
 
-class SCENELINK_PT_export_panel(bpy.types.Panel):
-    """Main export panel for SceneLink Publisher"""
-    bl_label = "SceneLink Publisher"
-    bl_idname = "SCENELINK_PT_export_panel"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "SceneLink"
-
-    def draw(self, context):
-        """Draw the panel UI"""
-        layout = self.layout
-        scene = context.scene
-        
-        # Load current metadata
-        metadata = operators.load_metadata(scene)
-        
-        # Title section
-        layout.label(text="FBX Export Configuration", icon="EXPORT")
-        draw_config_status(layout)
-        layout.separator()
-        
-        # Asset Type Selection
-        layout.label(text="Asset Type:", icon="OBJECT_DATA")
-        current_asset_type = metadata.get("asset_type", "GENERAL")
-        asset_type_labels = project_domain.asset_types()
-        fields = project_domain.asset_fields(current_asset_type)
-        # Asset types with part kinds are exported from the bulk export panel.
-        is_bulk_type = current_asset_type in project_domain.bulk_asset_types()
-        type_label = asset_type_labels.get(current_asset_type, current_asset_type or "Select...")
-
-        # Manual asset type menu (since enum props are complex in dynamic panels)
-        row = layout.row()
-        row.menu("SCENELINK_MT_asset_type", text=type_label)
-        if current_asset_type and current_asset_type not in asset_type_labels:
-            layout.label(text=f"'{current_asset_type}' is not an asset type in the project config.", icon="ERROR")
-        
-        # Metadata used by this asset type's path templates and rules
-        if any(field in fields for field in ("name", "faction", "standard", "role")):
-            layout.separator()
-            layout.label(text="Asset Metadata:", icon="PROPERTIES")
-
-            if "name" in fields:
-                row = layout.row()
-                row.enabled = not is_bulk_type
-                row.prop(scene, "scenelink_name", text=project_domain.field_label("name"))
-
-            for field, menu in (("faction", "SCENELINK_MT_faction"), ("standard", "SCENELINK_MT_standard"), ("role", "SCENELINK_MT_role")):
-                if field not in fields:
-                    continue
-                row = layout.row()
-                row.enabled = not is_bulk_type or field != "faction"
-                label = project_domain.field_label(field)
-                row.label(text=f"{label}:")
-                values = project_domain.values(field)
-                empty_text = "None" if field in project_domain.conditional_metadata(current_asset_type) else f"Select {label}..."
-                row.menu(menu, text=values.get(metadata.get(field), empty_text))
-
-        if is_bulk_type:
-            layout.separator()
-            info_row = layout.row()
-            info_row.label(text=f"{type_label} export and scaffolding are handled in SceneLink Bulk Export.", icon="INFO")
-        
-        layout.separator()
-        
-        # Export Path Display / Manual Override
-        layout.label(text="Export Path:", icon="FILE_FOLDER")
-        export_path = metadata.get("export_path", "")
-
-        # Always allow manual entry, even when project auto-detection fails.
-        row = layout.row()
-        row.prop(scene, "scenelink_export_path", text="")
-
-        # Path refresh actions
-        row = layout.row(align=True)
-        preserve_op = row.operator("scenelink.update_export_path", text="Refresh Path", icon="FILE_REFRESH")
-        preserve_op.refresh_filename = False
-        regenerate_op = row.operator("scenelink.update_export_path", text="Refresh Path + Name", icon="FILE_TEXT")
-        regenerate_op.refresh_filename = True
-
-        row = layout.row()
-        open_op = row.operator("wm.url_open", text="Open Location", icon="FILEBROWSER")
-        open_op.url = "file:///" + scene.scenelink_export_path.replace("/", "\\") if scene.scenelink_export_path else ""
-        
-        layout.separator()
-        
-        if not is_bulk_type:
-            # Export Options
-            layout.label(text="Export Options:", icon="SETTINGS")
-
-            row = layout.row()
-            row.prop(scene, "scenelink_limit_visible", text="Filter Export Set by Visible")
-        else:
-            info_row = layout.row()
-            info_row.label(text="The export set comes from the 90_Export collections in bulk export.", icon="INFO")
-        
-        layout.separator()
-        
-        # Status/Info Box
-        box = layout.box()
-        effective_path = scene.scenelink_export_path or export_path
-        validation_result = validation.validate_export_config(
-            asset_type=current_asset_type,
-            faction=metadata.get("faction"),
-            role=metadata.get("role"),
-            export_path=effective_path,
-            standard=metadata.get("standard"),
-            name=metadata.get("name"),
-            ship_part_kind=metadata.get("ship_part_kind"),
-            ship_section=metadata.get("ship_section"),
-        )
-
-        if project_domain.errors():
-            box.label(text="Fix the project config to enable export.", icon="ERROR")
-        elif not effective_path:
-            box.label(text="⚠ Path is incomplete. You can set it manually.", icon="ERROR")
-        elif validation_result.errors:
-            has_filename_warning = any(
-                issue.field == "filename" and issue.severity == "warning"
-                for issue in validation_result.errors
-            )
-
-            for issue in validation_result.errors[:3]:
-                if issue.severity == "error":
-                    box.label(text=issue.message, icon="ERROR")
-                elif issue.severity == "warning":
-                    box.label(text=issue.message, icon="ERROR")
-                else:
-                    box.label(text=issue.message, icon="INFO")
-
-            if has_filename_warning:
-                suggested_name = validation.get_expected_filename(
-                    current_asset_type,
-                    metadata.get("faction"),
-                    metadata.get("role"),
-                    metadata.get("standard"),
-                    metadata.get("name"),
-                    metadata.get("ship_part_kind"),
-                    metadata.get("ship_section"),
-                )
-                op = box.operator(
-                    "scenelink.copy_expected_filename",
-                    text="Copy Expected Name",
-                    icon="COPYDOWN",
-                )
-                op.expected_name = suggested_name
-        else:
-            box.label(text="✓ Path is valid", icon="CHECKMARK")
-
-        layout.separator()
-        
-        # Export Button (prominent)
-        row = layout.row(align=True)
-        row.scale_y = 1.5
-        if is_bulk_type or project_domain.errors():
-            row.enabled = False
-            row.operator("scenelink.export_to_unity", text="Export to Unity", icon="EXPORT")
-            if is_bulk_type:
-                note_row = layout.row()
-                note_row.label(text=f"{type_label} export is disabled in this panel. Use SceneLink Bulk Export.", icon="INFO")
-        else:
-            row.operator("scenelink.export_to_unity", text="Export to Unity", icon="EXPORT")
-
-
 class SCENELINK_MT_asset_type(bpy.types.Menu):
     """Menu for asset type selection"""
     bl_label = "Asset Type"
@@ -703,7 +540,6 @@ def _scene_properties():
 def register():
     """Register UI classes"""
     logger.debug("Registering UI classes...")
-    bpy.utils.register_class(SCENELINK_PT_export_panel)
     bpy.utils.register_class(SCENELINK_MT_asset_type)
     bpy.utils.register_class(SCENELINK_MT_faction)
     bpy.utils.register_class(SCENELINK_MT_role)
@@ -741,7 +577,6 @@ def unregister():
     bpy.utils.unregister_class(SCENELINK_MT_role)
     bpy.utils.unregister_class(SCENELINK_MT_faction)
     bpy.utils.unregister_class(SCENELINK_MT_asset_type)
-    bpy.utils.unregister_class(SCENELINK_PT_export_panel)
     
     # Clean up properties
     for name in _scene_properties():

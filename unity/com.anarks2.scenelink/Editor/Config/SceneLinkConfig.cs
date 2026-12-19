@@ -244,6 +244,7 @@ namespace SceneLink.Editor
             FileNameTemplate = (string)json["fileNameTemplate"];
             RequiresSection = (bool?)json["requiresSection"] ?? false;
             ExportChildren = (bool?)json["exportChildren"] ?? false;
+            IncludeLooseObjects = (bool?)json["includeLooseObjects"] ?? false;
         }
 
         public string Key { get; }
@@ -260,6 +261,9 @@ namespace SceneLink.Editor
 
         public bool RequiresSection { get; }
         public bool ExportChildren { get; }
+
+        /// <summary>With <see cref="ExportChildren"/>, objects linked directly to the collection are one more export.</summary>
+        public bool IncludeLooseObjects { get; }
     }
 
     /// <summary>Matches when every listed metadata field has the given value key.</summary>

@@ -23,8 +23,11 @@ namespace SceneLink.Editor
         /// <summary>Built-in free-text fields: allowed in requiredMetadata and path templates, never as definitions.</summary>
         public static readonly IReadOnlyList<string> BuiltinFields = new[] { "name", "section" };
 
-        /// <summary>Placeholders only file-name templates have: <c>{part}</c> is the part kind's label. Never definitions either.</summary>
-        public static readonly IReadOnlyList<string> FileNameFields = new[] { "part" };
+        /// <summary>
+        /// Placeholders only file-name templates have: <c>{part}</c> is the part kind's label, <c>{collection}</c>
+        /// the export collection's name. Never definitions either.
+        /// </summary>
+        public static readonly IReadOnlyList<string> FileNameFields = new[] { "part", "collection" };
 
         static readonly IReadOnlyList<string> ReservedDefinitionKeys = BuiltinFields.Concat(FileNameFields).ToArray();
 
@@ -254,6 +257,7 @@ namespace SceneLink.Editor
                 ["fileNameTemplate"] = FileNameTemplateCheck,
                 ["requiresSection"] = BooleanCheck,
                 ["exportChildren"] = BooleanCheck,
+                ["includeLooseObjects"] = BooleanCheck,
             },
             required: new[] { "collectionPath", "pathTemplate" });
 

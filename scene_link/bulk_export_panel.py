@@ -1,8 +1,12 @@
 """
-Bulk Export Panel for SceneLink Publisher
-Provides a table-based UI for exporting multiple components at once.
+SceneLink Export panel: the add-on's one export panel.
+
+Lists the export items the project config's part kinds find under each
+``collectionPath`` (one per child collection with ``exportChildren``, plus the
+loose objects with ``includeLooseObjects``) and exports them in one go.
 """
 
+import os
 import re
 import bpy
 from bpy.props import BoolProperty, StringProperty, CollectionProperty, PointerProperty, IntProperty, EnumProperty
@@ -17,9 +21,44 @@ from . import metadata_props
 from . import project_domain
 
 
+# Asset types whose export step still has built-in handling (scene templates,
+# connector sidecars). Every other asset type with part kinds uses the generic
+# collection export. Roadmap step S6 makes these config-driven.
+_BUILTIN_EXPORT_ASSET_TYPES = {"SPACECRAFT", "SPLICING_CONNECTOR"}
+
+
 def _supported_bulk_asset_types():
-    """Asset types with part kinds in the project config can be bulk exported."""
+    """Asset types with part kinds in the project config can be exported."""
     return project_domain.bulk_asset_types()
+
+
+def _loose_item_name(scene) -> str:
+    """Name for the export item made of objects linked directly to the export collection."""
+    from . import path_utils
+    blend_path = getattr(bpy.data, "filepath", "") or ""
+    if blend_path:
+        stem = path_utils.get_filename_from_blend(blend_path)
+        if stem:
+            return stem
+    return getattr(scene, "name", "") or "Model"
+
+
+def _export_items_for_part_kind(target_col, kind_entry: dict, loose_item_name: str) -> list:
+    """The export items one part kind finds in its located collection.
+
+    Returns ``(collection, item name, loose objects only)`` tuples:
+
+    * ``exportChildren``: one item per child collection, plus, with
+      ``includeLooseObjects``, one item for the objects linked directly to the
+      collection, named ``loose_item_name``.
+    * Otherwise the collection itself is the one item.
+    """
+    if not kind_entry.get("exportChildren", False):
+        return [(target_col, target_col.name, False)]
+    items = [(child, child.name, False) for child in target_col.children]
+    if kind_entry.get("includeLooseObjects", False) and len(target_col.objects) > 0:
+        items.append((target_col, loose_item_name, True))
+    return items
 
 
 def _resolve_scene_name(scene):
@@ -159,20 +198,35 @@ def _export_collection_to_fbx(
     head_name=None,
     pin_source_collection=None,
     mirror_pin_x=False,
+    export_objects=None,
 ):
-    """Export one collection subtree to FBX using temporary selected-object export."""
+    """Export one collection subtree to FBX using temporary selected-object export.
+
+    Pass export_objects to export exactly those objects instead of the whole
+    collection subtree. The target folder is created when it is missing.
+    """
     from . import operators
 
     if collection is None:
         return False, "Target collection not found"
 
-    export_objects, export_objects_error = operators._resolve_collection_export_objects(
-        context,
-        collection,
-        use_visible=use_visible,
-    )
-    if export_objects_error:
-        return False, export_objects_error
+    if export_objects is None:
+        export_objects, export_objects_error = operators._resolve_collection_export_objects(
+            context,
+            collection,
+            use_visible=use_visible,
+        )
+        if export_objects_error:
+            return False, export_objects_error
+    elif not export_objects:
+        return False, f"No exportable objects in collection '{collection.name}'"
+
+    export_dir = os.path.dirname(filepath)
+    if export_dir:
+        try:
+            os.makedirs(export_dir, exist_ok=True)
+        except OSError as exc:
+            return False, f"Could not create export folder '{export_dir}': {exc}"
 
     try:
         valid_props = {prop.identifier for prop in bpy.ops.export_scene.fbx.get_rna_type().properties}
@@ -258,7 +312,10 @@ class SCENELINK_BulkExportItem(PropertyGroup):
     export_path: StringProperty(name="Export Path")
     plug_collection: StringProperty(name="Plug Collection", default="")
     socket_collection: StringProperty(name="Socket Collection", default="")
-    # Add more per-item settings as needed
+    # Collection the item was found in, and whether only the objects linked
+    # directly to it (not its child collections) are exported.
+    source_collection: StringProperty(name="Source Collection", default="")
+    loose_objects_only: BoolProperty(name="Loose Objects Only", default=False)
 
 # Operator to edit per-item settings (placeholder)
 class SCENELINK_OT_edit_bulk_export_item(Operator):
@@ -292,6 +349,7 @@ class SCENELINK_OT_edit_bulk_export_item(Operator):
                             role=role,
                             standard=standard,
                             section=ship_section,
+                            collection=item.name,
                         )
                     except Exception:
                         expected_filename = None
@@ -342,7 +400,7 @@ class SCENELINK_OT_edit_bulk_export_item(Operator):
 
 # Main panel for bulk export
 class SCENELINK_PT_bulk_export_panel(Panel):
-    bl_label = "SceneLink Bulk Export"
+    bl_label = "SceneLink Export"
     bl_idname = "SCENELINK_PT_bulk_export_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
@@ -357,9 +415,8 @@ class SCENELINK_PT_bulk_export_panel(Panel):
         is_connector = current_asset_type == "SPLICING_CONNECTOR"
         is_supported_bulk_type = current_asset_type in _supported_bulk_asset_types()
 
-        layout.label(text="Bulk Export Components", icon="EXPORT")
+        layout.label(text="Export Components", icon="EXPORT")
 
-        # Asset type selector is shared with the single export panel metadata.
         row = layout.row()
         row.label(text="Asset Type")
         row.menu("SCENELINK_MT_asset_type", text=project_domain.asset_types().get(current_asset_type, "Select..."))
@@ -369,34 +426,48 @@ class SCENELINK_PT_bulk_export_panel(Panel):
 
         if not is_supported_bulk_type:
             info = layout.box()
-            bulk_labels = [project_domain.asset_types()[key] for key in _supported_bulk_asset_types()]
-            if bulk_labels:
-                info.label(text=f"Bulk export supports asset types with part kinds: {', '.join(bulk_labels)}.", icon="INFO")
+            exportable = [project_domain.asset_types()[key] for key in _supported_bulk_asset_types()]
+            info.label(text="This asset type has no part kinds in the project config, so nothing can be exported.", icon="INFO")
+            if exportable:
+                info.label(text=f"Asset types that export: {', '.join(exportable)}.", icon="BLANK1")
             else:
-                info.label(text="The project config has no asset types with part kinds to bulk export.", icon="INFO")
-            info.label(text="Set Asset Type to a supported value to enable list refresh/export actions.", icon="BLANK1")
+                info.label(text="Give an asset type partKinds to export it.", icon="BLANK1")
 
-        # Expose ship name here for bulk spacecraft exports
+        # Metadata rows: the fields the asset type uses (required, conditional
+        # and template placeholders). Connectors always show Name: it names
+        # the connector's pin definitions.
         try:
             from . import path_utils
-            row = layout.row(align=True)
-            row.prop(scene, "scenelink_name", text=project_domain.field_label("name"))
+            fields = project_domain.asset_fields(current_asset_type)
+            if "name" in fields or is_connector:
+                row = layout.row(align=True)
+                row.prop(scene, "scenelink_name", text=project_domain.field_label("name"))
 
-            row = layout.row(align=True)
-            row.label(text="Faction")
-            faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
-            row.menu(
-                "SCENELINK_MT_faction",
-                text=faction_values.get(_resolve_scene_faction(scene), "Select Faction..."),
-            )
+            if "faction" in fields:
+                row = layout.row(align=True)
+                row.label(text=project_domain.field_label("faction"))
+                faction_values = path_utils.get_faction_values_for_asset_type(current_asset_type)
+                row.menu(
+                    "SCENELINK_MT_faction",
+                    text=faction_values.get(_resolve_scene_faction(scene), "Select..."),
+                )
 
-            if "role" in project_domain.asset_fields(current_asset_type):
+            if "role" in fields:
                 role_values = path_utils.get_role_values_for_asset_type(current_asset_type)
                 row = layout.row(align=True)
-                row.label(text="Role")
+                row.label(text=project_domain.field_label("role"))
                 row.menu(
                     "SCENELINK_MT_role",
-                    text=role_values.get(_resolve_scene_role(scene), "Select Role..."),
+                    text=role_values.get(_resolve_scene_role(scene), "Select..."),
+                )
+
+            if "standard" in fields:
+                standard_values = path_utils.get_standard_values_for_asset_type(current_asset_type)
+                row = layout.row(align=True)
+                row.label(text=project_domain.field_label("standard"))
+                row.menu(
+                    "SCENELINK_MT_standard",
+                    text=standard_values.get(_resolve_scene_standard(scene), "None"),
                 )
         except Exception:
             # If the main UI hasn't registered the prop, ignore silently
@@ -471,9 +542,29 @@ class SCENELINK_PT_bulk_export_panel(Panel):
                     icon="OUTLINER_COLLECTION",
                 )
                 op.pin_count = scene.scenelink_connector_template_pin_count
+            elif is_supported_bulk_type:
+                from . import general_template
+                paths = general_template.collection_paths(project_domain.part_kinds(current_asset_type))
+                scaffold.label(text=f"Creates 00_Reference, 01_Models and {', '.join(paths)}.", icon="INFO")
+                for path in paths:
+                    owners = [
+                        kind for kind in project_domain.part_kinds(current_asset_type).values()
+                        if (kind.get("collectionPath") or "").strip() == path
+                    ]
+                    if any(kind.get("exportChildren") for kind in owners):
+                        scaffold.label(text=f"Each collection inside {path} exports as one FBX.", icon="BLANK1")
+                    else:
+                        scaffold.label(text=f"{path} exports as one FBX.", icon="BLANK1")
+                    if any(kind.get("exportChildren") and kind.get("includeLooseObjects") for kind in owners):
+                        scaffold.label(text=f"Objects directly in {path} export as one FBX named after the file.", icon="BLANK1")
+                scaffold.operator(
+                    "scenelink.create_export_template",
+                    text="Create Export Collections",
+                    icon="OUTLINER_COLLECTION",
+                )
             else:
                 scaffold.enabled = False
-                scaffold.label(text="Scaffolding is available for Spacecraft and Splicing Connector.", icon="INFO")
+                scaffold.label(text="This asset type has no part kinds to scaffold.", icon="INFO")
 
         row = layout.row()
         row.enabled = is_supported_bulk_type
@@ -568,6 +659,7 @@ class SCENELINK_UL_bulk_export_items(UIList):
                             role=effective_role,
                             standard=_resolve_scene_standard(scene),
                             section=ship_section,
+                            collection=item.name,
                         )
                     except Exception as exc:
                         logger.debug(f"[BulkExport] Preview expected_filename failed for '{item.name}': {exc}")
@@ -618,24 +710,15 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         logger.info(f"[BulkExport] Refresh list start: asset_type='{current_asset_type}'")
         if current_asset_type not in _supported_bulk_asset_types():
-            self.report({'WARNING'}, "Bulk list refresh is available only for Spacecraft or Splicing Connector.")
+            self.report({'WARNING'}, f"Asset type '{current_asset_type}' has no part kinds in the project config.")
             logger.warning(
-                f"[BulkExport] Refresh aborted: unsupported asset type '{current_asset_type}'. "
-                f"Supported: {sorted(_supported_bulk_asset_types())}"
+                f"[BulkExport] Refresh aborted: asset type '{current_asset_type}' has no part kinds. "
+                f"Exportable: {sorted(_supported_bulk_asset_types())}"
             )
             return {'CANCELLED'}
 
         bulk_export = scene.scenelink_bulk_export
         bulk_export.items.clear()
-
-        # Find the 90_Export collection (main export root)
-        export_root = None
-        if hasattr(scene, "collection"):
-            export_root = operators._find_collection_recursive(scene.collection, "90_Export")
-        if not export_root:
-            self.report({'WARNING'}, "No 90_Export collection found in scene.")
-            logger.warning("[BulkExport] Refresh aborted: collection '90_Export' was not found in the scene hierarchy.")
-            return {'CANCELLED'}
 
         # ----------------------------------------------------------------
         # Schema-driven list refresh: walk each part kind in the schema,
@@ -707,30 +790,25 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
                     f"[BulkExport] Resolved target collection for '{part_kind_key}': '{target_col.name}'"
                 )
 
-                # Determine which collections become export items.
-                # export_children=True  -> each child of the located collection is one item (spacecraft pattern).
-                # export_children=False -> the located collection itself is the item (connector pattern).
-                if export_children:
-                    export_cols = list(target_col.children)
-                    logger.debug(
-                        "[BulkExport] Export children resolved: "
-                        f"part_kind='{part_kind_key}', target='{target_col.name}', "
-                        f"child_count={len(export_cols)}, children={[c.name for c in export_cols]}"
-                    )
-                    if not export_cols:
-                        logger.debug(f"[BulkExport] Schema part kind '{part_kind_key}': collection '{target_col.name}' has no children; skipping.")
-                        continue
-                else:
-                    export_cols = [target_col]
-                    logger.debug(
-                        "[BulkExport] Export target resolved as single collection: "
-                        f"part_kind='{part_kind_key}', target='{target_col.name}'"
-                    )
+                # exportChildren: each child collection is one item, plus the
+                # loose objects with includeLooseObjects; otherwise the located
+                # collection itself is the item (connector pattern).
+                export_cols = _export_items_for_part_kind(target_col, kind_entry, _loose_item_name(scene))
+                logger.debug(
+                    "[BulkExport] Export items resolved: "
+                    f"part_kind='{part_kind_key}', target='{target_col.name}', "
+                    f"items={[(n, loose) for _c, n, loose in export_cols]}"
+                )
+                if not export_cols:
+                    logger.debug(f"[BulkExport] Schema part kind '{part_kind_key}': collection '{target_col.name}' has nothing to export; skipping.")
+                    continue
 
-                for export_col in export_cols:
+                for export_col, item_name, loose_only in export_cols:
                     item = bulk_export.items.add()
-                    item.name = export_col.name
+                    item.name = item_name
                     item.export_part_kind = part_kind_key
+                    item.source_collection = export_col.name
+                    item.loose_objects_only = loose_only
 
                     ship_section = _derive_ship_section(export_col.name, part_kind_key, current_asset_type) if requires_section else None
                     if requires_section and not ship_section:
@@ -748,12 +826,13 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
                             role=role,
                             standard=standard,
                             section=ship_section,
+                            collection=item_name,
                         )
                     except Exception as exc:
                         logger.debug(f"[BulkExport] (Refresh) get_expected_filename failed for '{part_kind_key}/{export_col.name}': {exc}")
                         expected_filename = None
 
-                    filename = expected_filename or export_col.name
+                    filename = expected_filename or path_utils.collection_filename_token(item_name) or item_name
                     export_path, is_valid = path_utils.generate_bulk_export_path(
                         current_asset_type,
                         part_kind_key,
@@ -778,16 +857,26 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
                     f"[BulkExport] Refresh completed with 0 items for asset_type='{current_asset_type}'. "
                     f"Schema part kinds attempted: {schema_part_kinds}"
                 )
-                self.report({'WARNING'}, f"No schema-defined export collections found under 90_Export for {current_asset_type}.")
+                looked_in = sorted({
+                    (kind.get("collectionPath") or "").strip()
+                    for kind in asset_schema.get("partKinds", {}).values()
+                } - {""})
+                self.report({'WARNING'}, f"Nothing to export: add collections or objects inside {', '.join(looked_in) or '90_Export'}.")
                 return {'CANCELLED'}
 
             logger.info(f"[BulkExport] Refresh completed successfully with {count} items for asset_type='{current_asset_type}'.")
-            self.report({'INFO'}, f"Bulk export list refreshed: {count} part kind(s) found.")
+            self.report({'INFO'}, f"Export list refreshed: {count} item(s) found.")
             return {'FINISHED'}
 
         # ----------------------------------------------------------------
         # Fallback: legacy leaf-collection walk for asset types not yet in schema.
         # ----------------------------------------------------------------
+        export_root = operators._find_collection_recursive(scene.collection, "90_Export")
+        if not export_root:
+            self.report({'WARNING'}, "No 90_Export collection found in scene.")
+            logger.warning("[BulkExport] Refresh aborted: collection '90_Export' was not found in the scene hierarchy.")
+            return {'CANCELLED'}
+
         def add_legacy_collection_item(col):
             item = bulk_export.items.add()
             item.name = col.name
@@ -816,6 +905,75 @@ class SCENELINK_OT_refresh_bulk_export_list(Operator):
 class SCENELINK_OT_perform_bulk_export(Operator):
     bl_idname = "scenelink.perform_bulk_export"
     bl_label = "Perform Bulk Export"
+
+    def _export_generic(self, context, asset_type, included, use_visible):
+        """Export each item's collection (or its loose objects) to the path the config gives."""
+        from . import operators, path_utils, preferences
+
+        scene = context.scene
+        unity_root = preferences.get_unity_project_path(context)
+        exported = 0
+        failed = 0
+
+        for item in included:
+            source_name = item.source_collection or item.name
+            collection = operators._find_collection_recursive(scene.collection, source_name)
+            if collection is None:
+                self.report({'WARNING'}, f"Skipping '{item.name}': collection '{source_name}' not found. Refresh the list.")
+                failed += 1
+                continue
+
+            export_path = item.export_path or ""
+            if not export_path:
+                section = _derive_ship_section(item.name, item.export_part_kind, asset_type)
+                common = dict(
+                    faction=_resolve_scene_faction(scene),
+                    name=_resolve_scene_name(scene),
+                    role=_resolve_effective_role(scene, asset_type),
+                    standard=_resolve_scene_standard(scene),
+                    section=section,
+                )
+                filename = (
+                    path_utils.generate_bulk_expected_filename(asset_type, item.export_part_kind, collection=item.name, **common)
+                    or path_utils.collection_filename_token(item.name)
+                )
+                export_path, is_valid = path_utils.generate_bulk_export_path(
+                    asset_type,
+                    item.export_part_kind,
+                    unity_project_root=unity_root,
+                    filename=filename,
+                    **common,
+                )
+                if not is_valid:
+                    self.report({'WARNING'}, f"Skipping '{item.name}': export path not available (fill in the metadata, and check the Unity project path).")
+                    failed += 1
+                    continue
+
+            export_objects = None
+            if item.loose_objects_only:
+                export_objects = [
+                    obj for obj in collection.objects
+                    if not (use_visible and operators._is_object_hidden(context, obj))
+                ]
+
+            ok, err = _export_collection_to_fbx(
+                context,
+                collection,
+                export_path,
+                use_visible=use_visible,
+                asset_type=asset_type,
+                export_objects=export_objects,
+            )
+            if ok:
+                exported += 1
+                logger.info(f"[BulkExport] Exported '{item.name}' to {export_path}")
+            else:
+                self.report({'WARNING'}, f"Failed '{item.name}': {err}")
+                failed += 1
+
+        self.report({'INFO'}, f"Export complete: {exported} succeeded, {failed} failed.")
+        return {'FINISHED'}
+
     def execute(self, context):
         import bpy
         from . import operators, constants, path_utils, preferences
@@ -823,7 +981,7 @@ class SCENELINK_OT_perform_bulk_export(Operator):
         scene = context.scene
         current_asset_type = (metadata_props.get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
         if current_asset_type not in _supported_bulk_asset_types():
-            self.report({'WARNING'}, "Bulk export is available only for Spacecraft or Splicing Connector.")
+            self.report({'WARNING'}, f"Asset type '{current_asset_type}' has no part kinds in the project config.")
             return {'CANCELLED'}
 
         bulk_export = scene.scenelink_bulk_export
@@ -832,6 +990,9 @@ class SCENELINK_OT_perform_bulk_export(Operator):
         if not included:
             self.report({'WARNING'}, "No items selected for export.")
             return {'CANCELLED'}
+
+        if current_asset_type not in _BUILTIN_EXPORT_ASSET_TYPES:
+            return self._export_generic(context, current_asset_type, included, bulk_export.filter_by_visible)
 
         if current_asset_type == "SPLICING_CONNECTOR":
             export_root = operators._find_collection_recursive(scene.collection, "90_Export")

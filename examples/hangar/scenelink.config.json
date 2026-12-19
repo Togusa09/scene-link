@@ -32,12 +32,31 @@
     "PROP": {
       "label": "Prop",
       "requiredMetadata": ["name"],
-      "pathTemplate": "Assets/Art/Props/{name}/Models"
+      "pathTemplate": "Assets/Art/Props/{name}/Models",
+      "partKinds": {
+        "MODEL": {
+          "label": "Model",
+          "collectionPath": "90_Export",
+          "pathTemplate": "Assets/Art/Props/{name}/Models",
+          "fileNameTemplate": "{collection}",
+          "exportChildren": true,
+          "includeLooseObjects": true
+        }
+      }
     },
     "VEHICLE": {
       "label": "Vehicle",
       "requiredMetadata": ["faction", "name"],
       "pathTemplate": "Assets/Art/Vehicles/{faction}/{name}/Models",
+      "partKinds": {
+        "PART": {
+          "label": "Part",
+          "collectionPath": "90_Export",
+          "pathTemplate": "Assets/Art/Vehicles/{faction}/{name}/Models",
+          "fileNameTemplate": "Model_{name}_{collection}",
+          "exportChildren": true
+        }
+      },
       "assembly": {
         "enabled": true,
         "modulePrefix": "Module_"

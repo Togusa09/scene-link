@@ -305,7 +305,19 @@ def _token(value) -> str:
 _ANY_TOKEN_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 
 
-def _file_name_parts(asset_type, part_kind, metadata):
+def collection_filename_token(collection_name: Optional[str]) -> str:
+    """Turn an export collection name into a file-name token: the ``{collection}`` value.
+
+    Drops Blender's numeric suffix (".001") and a leading "EXP_" prefix, and
+    replaces spaces with underscores: "EXP_Battery Pack.001" -> "Battery_Pack".
+    """
+    token = re.sub(r"\.\d{3}$", "", str(collection_name or "").strip())
+    if token.upper().startswith("EXP_"):
+        token = token[len("EXP_"):]
+    return token.strip().replace(" ", "_")
+
+
+def _file_name_parts(asset_type, part_kind, metadata, collection=None):
     """The applying template's parts with each field's token ('' when empty), or None."""
     template = project_domain.file_name_template(asset_type, part_kind)
     if not template:
@@ -314,6 +326,8 @@ def _file_name_parts(asset_type, part_kind, metadata):
     def token(field):
         if field == "part":
             return _token(project_domain.part_kind_label(asset_type, part_kind)) if part_kind else ""
+        if field == "collection":
+            return collection_filename_token(collection)
         raw = metadata.get(field)
         if raw is None or str(raw).strip() == "":
             return ""
@@ -340,6 +354,8 @@ def _file_name_parts(asset_type, part_kind, metadata):
 def _missing_label(field: str) -> str:
     if field == "part":
         return "Part"
+    if field == "collection":
+        return "Collection"
     return _token(project_domain.field_label(field)) or "Value"
 
 
@@ -381,14 +397,16 @@ def expected_filename(
     standard: Optional[str] = None,
     section: Optional[str] = None,
     metadata: Optional[dict] = None,
+    collection: Optional[str] = None,
     bulk: bool = False,
 ) -> str:
     """Suggested file name (no extension) for an asset.
 
     From the ``fileNameTemplate`` of the part kind, else of the asset type
     (see the schema): placeholders get the value's display name with spaces
-    removed, ``{part}`` the part kind's label, and an empty value the field's
-    label (``Faction``). A ``[group]`` is left out when one of its fields is
+    removed, ``{part}`` the part kind's label, ``{collection}`` the export
+    collection's name (``collection_filename_token``), and an empty value the
+    field's label (``Faction``). A ``[group]`` is left out when one of its fields is
     empty or its ``conditionalMetadata`` condition doesn't hold.
 
     Without a template, single export suggests the name and bulk export ''
@@ -397,7 +415,7 @@ def expected_filename(
     """
     asset_type, part_kind = project_domain.normalize_asset_type(asset_type, part_kind)
     values = _metadata(faction, role, standard, name, section, metadata)
-    parts = _file_name_parts(asset_type, part_kind, values)
+    parts = _file_name_parts(asset_type, part_kind, values, collection)
     if parts is None:
         return "" if bulk else _token(name)
     return _render_file_name(parts)
@@ -413,6 +431,7 @@ def file_name_pattern(
     standard: Optional[str] = None,
     section: Optional[str] = None,
     metadata: Optional[dict] = None,
+    collection: Optional[str] = None,
 ) -> Optional[str]:
     """Regex (anchored) for file names that follow the applying ``fileNameTemplate``, or None.
 
@@ -421,7 +440,7 @@ def file_name_pattern(
     """
     asset_type, part_kind = project_domain.normalize_asset_type(asset_type, part_kind)
     values = _metadata(faction, role, standard, name, section, metadata)
-    parts = _file_name_parts(asset_type, part_kind, values)
+    parts = _file_name_parts(asset_type, part_kind, values, collection)
     if parts is None:
         return None
     return f"^{_file_name_regex(parts)}$"
@@ -437,8 +456,13 @@ def generate_bulk_expected_filename(
     standard: Optional[str] = None,
     section: Optional[str] = None,
     metadata: Optional[dict] = None,
+    collection: Optional[str] = None,
 ) -> str:
-    """Return the suggested bulk export file name, without extension; '' when the config has none."""
+    """Return the suggested bulk export file name, without extension; '' when the config has none.
+
+    ``collection`` is the export item's collection name (or the .blend file's
+    name for loose objects), for ``{collection}``.
+    """
     return expected_filename(
         asset_type,
         part_kind,
@@ -448,6 +472,7 @@ def generate_bulk_expected_filename(
         standard=standard,
         section=section,
         metadata=metadata,
+        collection=collection,
         bulk=True,
     )
 

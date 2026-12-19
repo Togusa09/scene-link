@@ -14,7 +14,7 @@ Hangar/
 ├── scenelink.config.json
 ├── Art-Source/
 │   ├── Props/Crate.blend
-│   └── Vehicles/Rover_Body.blend, Rover_Wheel.blend, Rover_Winch.blend
+│   └── Vehicles/Rover.blend
 └── Unity/                                   ← engineRoot in the config
     ├── Assets/
     │   ├── Editor/HangarSceneLinkSettings.cs
@@ -54,24 +54,28 @@ In `Art-Source/Props/Crate.blend`:
 4. Save the file. In the viewport press **N**, open the **SceneLink** tab, and set:
    - **Asset Type:** Prop
    - **Name:** Crate
-5. The export path reads `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. Prop has no `fileNameTemplate`, so the file is named after the asset. You can change the file name in the path; your name is kept from now on.
-6. Click **Export to Unity**.
+5. Open **Scaffolding** and click **Create Export Collections**. It adds `00_Reference`, `01_Models` and `90_Export`. Move `Crate` and `UBX_Crate` into `90_Export`.
+6. Click **Refresh List**. Prop's part kind has `includeLooseObjects`, so the objects directly in `90_Export` make one item named after the .blend file: `Crate`, going to `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. **Edit** changes the name or path.
+7. Click **Export All Included**.
 
 Put the crate's textures beside the models folder, at `Unity/Assets/Art/Props/Crate/Textures/Crate_Albedo.png`, `Crate_Normal.png` and `Crate_Mask.png`. Unity matches them to the model by name.
 
 ### A rover vehicle
 
-A vehicle is several part files in one folder, named `Model_<Name>_<Token>.fbx`. Unity builds a prefab per part and an assembly prefab from them.
+A vehicle is several part files in one folder, named `Model_<Name>_<Token>.fbx`. Unity builds a prefab per part and an assembly prefab from them. All the parts live in one file, `Art-Source/Vehicles/Rover.blend`, one collection each inside `90_Export`. Vehicle's part kind has the file name template `Model_{name}_{collection}`, so a collection's name becomes the token.
 
-1. **Body**, in `Rover_Body.blend`:
+Save the file, set **Asset Type** Vehicle, **Faction** Rovers and **Name** Rover, and click **Create Export Collections**. Then add three collections inside `90_Export`:
+
+1. **`Body`**:
    - The hull mesh `Body`, and a convex collision hull `UCX_Body` (a mesh collider; keep it convex and low-poly).
    - Four empties at the wheel hubs, named `Prefab_Wheel_1` to `Prefab_Wheel_4`. Each marks where Unity places the `Wheel` part. The `_1` to `_4` endings only keep the names unique.
    - One empty at the back named `Prefab_Module_Winch`. The empties' rotations are kept, so turn each to face the way its part should.
-   - Export with **Asset Type** Vehicle, **Faction** Rovers, **Name** Rover, and the file name `Model_Rover_Body`.
-2. **Wheel**, in `Rover_Wheel.blend`: the wheel mesh centred on the origin, with `UCX_Wheel` as its collider. Tag `UCX_Wheel` with **Surface → Rubber**. Export with the same metadata as `Model_Rover_Wheel`.
-3. **Winch**, in `Rover_Winch.blend`: the winch mesh, exported as `Model_Rover_Module_Winch`. The `Module_` prefix (the config's `modulePrefix`) marks it as a module: Unity places it only where a marker asks for it.
+2. **`Wheel`**: the wheel mesh centred on the origin, with `UCX_Wheel` as its collider. Tag `UCX_Wheel` with **Surface → Rubber**.
+3. **`Module_Winch`**: the winch mesh. The `Module_` prefix (the config's `modulePrefix`) marks it as a module: Unity places it only where a marker asks for it.
 
-All three land in `Unity/Assets/Art/Vehicles/Rovers/Rover/Models/`.
+Each part is exported where it sits, so the wheel and winch stay at the origin and overlap the body. Hide their collections while you work if you like: hidden objects are still exported unless **Filter Export Set by Visible** is ticked.
+
+Click **Refresh List**. It lists `Model_Rover_Body`, `Model_Rover_Module_Winch` and `Model_Rover_Wheel`, all going to `Unity/Assets/Art/Vehicles/Rovers/Rover/Models/`. Click **Export All Included**.
 
 ## 4. Set up Unity
 

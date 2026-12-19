@@ -1618,6 +1618,30 @@ class SCENELINK_OT_create_spacecraft_template(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+class SCENELINK_OT_create_export_template(bpy.types.Operator):
+    """Create 00_Reference, 01_Models and the export collections the asset type's part kinds name."""
+    bl_idname = "scenelink.create_export_template"
+    bl_label = "Create Export Collections"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        from . import general_template
+
+        scene = context.scene
+        asset_type = (_meta_get(scene, "asset_type", "GENERAL") or "GENERAL").strip().upper()
+        paths = general_template.collection_paths(project_domain.part_kinds(asset_type))
+        if not paths:
+            self.report({"WARNING"}, f"Asset type '{asset_type}' has no part kinds, so there is nothing to export.")
+            return {"CANCELLED"}
+
+        changed = general_template.populate_export_template(scene, bpy.data.collections, paths)
+        if changed:
+            self.report({"INFO"}, f"Export collections ready: added {', '.join(changed)}")
+        else:
+            self.report({"INFO"}, "Export collections already present")
+        return {"FINISHED"}
+
+
 class SCENELINK_OT_create_connector_template(bpy.types.Operator):
     """Create split splicing connector scaffold units under 90_Export."""
     bl_idname = "scenelink.create_connector_template"
@@ -2160,6 +2184,7 @@ def register():
     bpy.utils.register_class(SCENELINK_OT_update_export_path)
     bpy.utils.register_class(SCENELINK_OT_create_spacecraft_template)
     bpy.utils.register_class(SCENELINK_OT_create_connector_template)
+    bpy.utils.register_class(SCENELINK_OT_create_export_template)
 
     bpy.utils.register_class(SCENELINK_OT_apply_metadata)
     bpy.utils.register_class(SCENELINK_OT_clear_metadata)
@@ -2190,6 +2215,7 @@ def unregister():
     bpy.utils.unregister_class(SCENELINK_OT_clear_metadata)
     bpy.utils.unregister_class(SCENELINK_OT_apply_metadata)
 
+    bpy.utils.unregister_class(SCENELINK_OT_create_export_template)
     bpy.utils.unregister_class(SCENELINK_OT_create_connector_template)
     bpy.utils.unregister_class(SCENELINK_OT_create_spacecraft_template)
     bpy.utils.unregister_class(SCENELINK_OT_update_export_path)

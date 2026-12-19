@@ -119,10 +119,10 @@
       "pattern": "^[A-Z][A-Z0-9_]*$"
     },
     "definitionKey": {
-      "description": "Lower-case key: metadata definitions and custom properties. 'name' and 'section' are built-in free-text fields, and 'part' is the part kind placeholder of file-name templates.",
+      "description": "Lower-case key: metadata definitions and custom properties. 'name' and 'section' are built-in free-text fields, and 'part' and 'collection' are placeholders of file-name templates.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$",
-      "not": { "enum": ["name", "section", "part"] }
+      "not": { "enum": ["name", "section", "part", "collection"] }
     },
     "fieldKey": {
       "description": "A metadata definition key or a built-in field ('name', 'section').",
@@ -152,7 +152,7 @@
       "pattern": "^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.(?:/|$))(?:[^{}\\\\]|\\{[a-z][a-z0-9_]*\\})+$"
     },
     "fileNameTemplate": {
-      "description": "Suggested export file name, without extension. Letters, digits, '_' and '-', {placeholder} fields as in pathTemplate, and {part}, the part kind's label. Values have spaces removed; an empty value shows the field's label. Text in [brackets] holds at least one placeholder and is left out when one of them is empty or its conditionalMetadata condition doesn't hold. Groups don't nest.",
+      "description": "Suggested export file name, without extension. Letters, digits, '_' and '-', {placeholder} fields as in pathTemplate, {part}, the part kind's label, and {collection}, the export collection's name (without EXP_ or a .001 suffix, spaces as '_'; the .blend file's name for loose objects). Values have spaces removed; an empty value shows the field's label. Text in [brackets] holds at least one placeholder and is left out when one of them is empty or its conditionalMetadata condition doesn't hold. Groups don't nest.",
       "type": "string",
       "pattern": "^(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\}|\\[(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\})*\\{[a-z][a-z0-9_]*\\}(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\})*\\])+$"
     },
@@ -293,6 +293,11 @@
         },
         "exportChildren": {
           "description": "True: each child collection of collectionPath is one export. False: the collection itself is.",
+          "type": "boolean",
+          "default": false
+        },
+        "includeLooseObjects": {
+          "description": "With exportChildren, objects linked directly to the collection (not in a child) are one more export, named after the .blend file.",
           "type": "boolean",
           "default": false
         }

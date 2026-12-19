@@ -4,6 +4,8 @@ This guide walks you through testing the plugin in Blender. Follow each section 
 
 For an end-to-end pass on a fresh project (new Unity project, new .blend files, config changes and several projects), use the [manual test pass](MANUAL_TEST_GUIDE.md).
 
+> **Out of date:** the tests below that use the **SceneLink Publisher** panel (**Refresh Path**, **Export to Unity**) predate its removal. Export now goes through the **SceneLink Export** panel's **Refresh List** and **Export All Included**; the [manual test pass](MANUAL_TEST_GUIDE.md) covers it.
+
 ---
 
 ## Pre-Test Checklist

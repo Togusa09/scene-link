@@ -47,9 +47,10 @@ The **Project Config** section has:
 | `requiredMetadata`, `conditionalMetadata` | Validation, and which metadata rows the export panel shows |
 | `pathTemplate`, `pathTemplateOverrides` | Export folders, relative to the Unity project root |
 | `requiresPartKind` | A single export of the type must name a part kind |
-| `partKinds` | Bulk export: the asset types with part kinds are the bulk-exportable ones |
-| `partKinds.*.collectionPath`, `exportChildren` | Where bulk refresh finds export collections, and whether each child is an item |
-| `fileNameTemplate` (asset type or part kind) | The suggested file name, and the file-name check in the export panel |
+| `partKinds` | The export panel: only asset types with part kinds are listed and exportable |
+| `partKinds.*.collectionPath`, `exportChildren` | Where **Refresh List** finds export collections, whether each child collection is an item, and what **Create Export Collections** adds |
+| `partKinds.*.includeLooseObjects` | With `exportChildren`, objects directly in the export collection make one more item, named after the .blend file |
+| `fileNameTemplate` (asset type or part kind) | Each export item's file name, and the metadata rows the panel shows |
 | `partKinds.*.requiresSection` | Whether `{section}` is needed |
 | `customProperties` | The object menu (Object → SceneLink Metadata) and its name tokens |
 
@@ -57,20 +58,21 @@ The **Project Config** section has:
 
 A path template is a folder. Placeholders are metadata definition keys, which receive the value's display name, and the built-in `{name}` and `{section}`. Overrides are tried in order: one is used when every field in its `when` has the given value and all its placeholders are filled. Otherwise `pathTemplate` is used. If a placeholder is empty, no path is generated.
 
-A single export uses the asset type's `pathTemplate`, or its part kind's when the type has none. Bulk export uses the part kind's.
+The export panel uses the part kind's `pathTemplate`. The `scenelink.export_to_unity` operator, which scripts can still call, uses the asset type's, or its part kind's when the type has none.
 
 ### File names
 
-`fileNameTemplate` is the part kind's if it has one, else the asset type's (`project_domain.file_name_template`). Placeholders are those of paths plus `{part}`, the part kind's label; every value has its spaces removed, and an empty value shows the field's label (`Faction`) so the gap is visible. A `[group]` is left out when one of its placeholders is empty or has a `conditionalMetadata` condition that doesn't hold. Space1's connectors use `Model_{part}_{faction}[_{standard}]_{role}`.
+`fileNameTemplate` is the part kind's if it has one, else the asset type's (`project_domain.file_name_template`). Placeholders are those of paths plus `{part}`, the part kind's label, and `{collection}`, the exported collection's name without an `EXP_` prefix or `.001` suffix and with spaces as `_` (for loose objects, the .blend file's name). `part` and `collection` can't be definition keys, and only file names may use them. Every value has its spaces removed, and an empty value shows the field's label (`Faction`) so the gap is visible. A `[group]` is left out when one of its placeholders is empty or has a `conditionalMetadata` condition that doesn't hold. Space1's connectors use `Model_{part}_{faction}[_{standard}]_{role}`.
 
-Without a template, a single export suggests the name and bulk export suggests nothing, so each item keeps its collection's name. Validation (`validation.validate_filename_for_asset_type`) warns when a file name doesn't match the template; an empty field matches any token. Types without a template aren't checked.
+Without a template, each export item keeps its collection's name, and `export_to_unity` suggests the asset's name. Validation (`validation.validate_filename_for_asset_type`), which `export_to_unity` runs, warns when a file name doesn't match the template; an empty field matches any token. Types without a template aren't checked.
 
 ## Still built in
 
 These are not in schema v1 and remain in code:
 
-- **Scene-level metadata rows**: the export panels offer Name, Faction, Standard and Role. Other definitions are valid in the config and can be passed to `path_utils` and `validation` through their `metadata` argument, but the panels cannot set them yet.
-- **Connector bulk export** (plug and socket passes, pin sidecars) and the spacecraft and connector scaffolding. Roadmap step S6 makes scene templates config-driven.
+- **Scene-level metadata rows**: the export panel offers Name, Faction, Standard and Role. Other definitions are valid in the config and can be passed to `path_utils` and `validation` through their `metadata` argument, but the panel cannot set them yet.
+- **Spacecraft and connector export** (connector plug and socket passes, pin sidecars) and their scaffolding, chosen by the asset type keys `SPACECRAFT` and `SPLICING_CONNECTOR`. Every other type uses the generic export and **Create Export Collections**. Roadmap step S6 makes scene templates config-driven.
+- **The default config** used when no file is found: one asset type, `GENERAL`, with a part kind `MODEL` exporting `90_Export` to `Assets/Models`.
 
 ## In code
 

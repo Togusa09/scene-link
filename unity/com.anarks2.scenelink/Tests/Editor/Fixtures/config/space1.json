@@ -63,7 +63,17 @@
   "assetTypes": {
     "GENERAL": {
       "label": "General Model",
-      "pathTemplate": "Assets/_Game/Models"
+      "pathTemplate": "Assets/_Game/Models",
+      "partKinds": {
+        "MODEL": {
+          "label": "Model",
+          "collectionPath": "90_Export",
+          "pathTemplate": "Assets/_Game/Models",
+          "fileNameTemplate": "{collection}",
+          "exportChildren": true,
+          "includeLooseObjects": true
+        }
+      }
     },
     "SPACECRAFT": {
       "label": "Spacecraft",

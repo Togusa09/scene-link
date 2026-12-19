@@ -34,9 +34,10 @@ CONFIG_FILENAME = "scenelink.config.json"
 # templates, but cannot be metadata definitions.
 BUILTIN_FIELDS = ("name", "section")
 
-# Placeholders only file-name templates have: {part} is the part kind's label.
-# They cannot be metadata definitions either.
-FILE_NAME_FIELDS = ("part",)
+# Placeholders only file-name templates have: {part} is the part kind's label,
+# {collection} the export collection's name (or the .blend file's name for
+# loose objects). They cannot be metadata definitions either.
+FILE_NAME_FIELDS = ("part", "collection")
 RESERVED_DEFINITION_KEYS = BUILTIN_FIELDS + FILE_NAME_FIELDS
 
 DEFAULT_PROPERTY_PREFIX = "scenelink_"
@@ -428,6 +429,7 @@ _PART_KIND = _object(
         "fileNameTemplate": _FILE_NAME_TEMPLATE_CHECK,
         "requiresSection": _boolean,
         "exportChildren": _boolean,
+        "includeLooseObjects": _boolean,
     },
     required=("collectionPath", "pathTemplate"),
 )

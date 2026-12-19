@@ -1,6 +1,8 @@
 # Manual test pass: a fresh project
 
-This guide is a scripted test of SceneLink from nothing: an empty folder, a new Unity project and new .blend files. It follows the [Hangar example](../examples/hangar/README.md), and adds the checks a first-time user would hit: config errors, path refreshes, config changes and several projects at once.
+This guide is a scripted test of SceneLink from nothing: an empty folder, a new Unity project and new .blend files. It follows the [Hangar example](../examples/hangar/README.md), and adds the checks a first-time user would hit: config errors, the export list, config changes and several projects at once.
+
+All exports go through one panel, **SceneLink Export**, in the 3D viewport's sidebar (**N**, **SceneLink** tab). It lists one row per file, built from the asset type's part kinds: each part kind names an export collection (`90_Export` in Hangar), and each collection inside it becomes one FBX. With `includeLooseObjects`, the objects directly in the export collection become one more FBX, named after the .blend file.
 
 The aim is to find problems, not to confirm that the happy path works. When something is confusing, slow or surprising, record it, even if it passes.
 
@@ -64,7 +66,8 @@ These are already tracked in the [roadmap](design/shared-config-and-engine-packa
 - The export panel can only set Name, Faction, Standard and Role as scene metadata.
 - The spacecraft and connector scaffolding (scene templates) is built in and Space1-specific.
 - Unity's assembly finds part files by `Model_<Name>_<Token>`, whatever `fileNameTemplate` says.
-- Export-path validation reports an error unless the path holds `/Models/`, `/Splicing/` or `/Spacecraft/`. Hangar's templates end in `Models`, so you'll only see it if you change them (test 7.1 notes where).
+- Asset types without `partKinds` can't be exported: the panel says so and lists the types that can.
+- The panel doesn't check file names against `fileNameTemplate`: each row's name already comes from it. Two rows given the same name write the same file (test 9.1 notes where).
 
 ---
 
@@ -130,7 +133,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 Expected:
 - After step 2, the box is red and lists `$.assetTypes.PROP.pathTemplate: unknown placeholder {nmae}`.
-- The SceneLink panel shows that the config is invalid and export is disabled. No Export button works.
+- The SceneLink Export panel shows **Project config is invalid: export is disabled.** with the error. **Refresh List** and **Export All Included** export nothing.
 - After step 4, the config loads again with no errors.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
@@ -150,41 +153,45 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 Needs: 2.2. Follows [Hangar: A crate prop](../examples/hangar/README.md#a-crate-prop).
 
-### 3.1 Metadata and export path
+### 3.1 Metadata and export collections
 
-1. In `Crate.blend`, delete the default cube, camera and light. Add a cube named `Crate` with a new material.
-2. Add a slightly larger cube named `UBX_Crate` around it.
-3. In the SceneLink panel, set **Asset Type** to Prop and **Name** to `Crate`.
-4. Click **Refresh Path**.
+1. In `Crate.blend`, delete the default cube, camera and light.
+2. In the SceneLink Export panel, set **Asset Type** to Prop and **Name** to `Crate`.
+3. Open **Scaffolding** and click **Create Export Collections**. Click it a second time.
+4. Select `90_Export` in the Outliner. Add a cube named `Crate` with a new material, and a slightly larger cube around it named `UBX_Crate`. Both should sit directly in `90_Export`.
 
 Expected:
 - The asset type menu lists Prop and Vehicle, in that order.
-- Only the fields Prop needs are shown (Name).
-- The export path is `C:/SceneLinkTest/Hangar/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`.
-- No validation warnings are shown.
+- Only the fields Prop needs are shown (Name), plus the Unity Root row reading `C:\SceneLinkTest\Hangar\Unity`.
+- Step 3 adds `00_Reference`, `01_Models` and `90_Export` to the scene. The second click adds nothing and doesn't duplicate them.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
-### 3.2 An empty field means no path
+### 3.2 The export list
 
-1. Clear **Name** and click **Refresh Path**.
-2. Set it back to `Crate` and refresh.
+1. Save the .blend file. Click **Refresh List**.
+2. In `90_Export`, add a collection `EXP_Lid` with any mesh in it. Click **Refresh List** again.
+3. Click **Edit** on the `Lid` row, look at the dialog, and close it.
+4. Delete the `EXP_Lid` collection and its mesh, and click **Refresh List**.
 
 Expected:
-- With no name, no path is made, and the panel says why (a field the template needs is empty). Export is not possible.
-- With the name back, the path from 3.1 returns.
+- Step 1: one row, `Crate`, part kind Model, path `C:/SceneLinkTest/Hangar/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. The status bar reads **Export list refreshed: 1 item(s) found.** The loose objects are named after the .blend file, `Crate`.
+- Step 2: two rows, `Lid` (`EXP_` is dropped, so `.../Models/Lid.fbx`) and `Crate`.
+- Step 3: the dialog shows the row's name, part kind and export path, which can be edited.
+- Step 4: back to the one `Crate` row.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
-### 3.3 Your file name is kept
+### 3.3 An empty field means no path
 
-1. Edit the export path's file name to `CrateA.fbx`.
-2. Click **Refresh Path**.
-3. Click **Refresh Path + Name**.
+1. Clear **Name** and click **Refresh List**.
+2. Click **Export All Included**.
+3. Set the name back to `Crate` and refresh.
 
 Expected:
-- After step 2 the file name is still `CrateA.fbx`.
-- After step 3 it is back to `Crate.fbx`.
+- Step 1: the row has no path, because the template's `{name}` is empty.
+- Step 2: nothing is written. The row is skipped with a warning that the export path isn't available, and the result reads **Export complete: 0 succeeded, 1 failed.**
+- Step 3: the path from 3.2 returns.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -201,13 +208,14 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 ### 3.5 Export
 
-1. Save the .blend file. Click **Export to Unity**.
+1. Save the .blend file. Click **Export All Included**.
 2. Look in `Hangar\Unity\Assets\Art\Props\Crate\Models\`.
+3. Export again.
 
 Expected:
-- A success message, and the console logs the export path.
-- `Crate.fbx` exists; the folders were created.
-- Export again: the file is overwritten without error.
+- The status bar reads **Export complete: 1 succeeded, 0 failed.**, and the console logs the export path.
+- `Crate.fbx` exists and holds both `Crate` and `UBX_Crate`; the folders were created.
+- Step 3 overwrites the file without error.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -299,7 +307,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 ### 5.2 Exports are processed as they arrive
 
-1. In Blender, move a vertex of `UBX_Crate` to make it taller. Export again.
+1. In Blender, move a vertex of `UBX_Crate` to make it taller. Click **Export All Included** again.
 2. Switch to Unity.
 
 Expected:
@@ -325,15 +333,22 @@ Needs: 5.1. Follows [Hangar: A rover vehicle](../examples/hangar/README.md#a-rov
 
 ### 6.1 Export three part files
 
-1. `C:\SceneLinkTest\Hangar\Art-Source\Vehicles\Rover_Body.blend`: a body mesh `Body` and a convex `UCX_Body`. Empties `Prefab_Wheel_1` to `Prefab_Wheel_4` at the wheel positions, and `Prefab_Module_Winch` at the back, rotated 90° about Z.
-   Set **Asset Type** Vehicle, **Faction** Rovers, **Name** Rover. Edit the file name to `Model_Rover_Body`. Export.
-2. `Rover_Wheel.blend`, in the same folder: a cylinder wheel at the origin and `UCX_Wheel`, tagged **Surface → Rubber**. Same metadata, file name `Model_Rover_Wheel`. Export.
-3. `Rover_Winch.blend`, in the same folder: any small mesh. Same metadata, file name `Model_Rover_Module_Winch`. Export.
+All the parts live in one file, one collection each inside `90_Export`. Vehicle's part kind names each file `Model_{name}_{collection}`.
+
+1. Save a new file as `C:\SceneLinkTest\Hangar\Art-Source\Vehicles\Rover.blend`. Set **Asset Type** Vehicle, **Faction** Rovers and **Name** Rover. Click **Create Export Collections**.
+2. In `90_Export`, add three collections:
+   - `Body`: a body mesh `Body` and a convex `UCX_Body`. Empties `Prefab_Wheel_1` to `Prefab_Wheel_4` at the wheel positions, and `Prefab_Module_Winch` at the back, rotated 90° about Z.
+   - `Wheel`: a cylinder wheel at the origin and `UCX_Wheel`, tagged **Surface → Rubber**.
+   - `Module_Winch`: any small mesh.
+3. Add one more object directly in `90_Export`, outside the three collections.
+4. Save. Click **Refresh List**, then **Export All Included**.
 
 Expected:
 - For a vehicle, the panel shows Faction and Name; the Faction menu lists Rovers and Miners.
-- The suggested file name before editing is `Rover` (Vehicle has no `fileNameTemplate`).
-- All three files land in `C:\SceneLinkTest\Hangar\Unity\Assets\Art\Vehicles\Rovers\Rover\Models\`.
+- The list has three rows: `Model_Rover_Body`, `Model_Rover_Module_Winch` and `Model_Rover_Wheel`, all going to `C:/SceneLinkTest/Hangar/Unity/Assets/Art/Vehicles/Rovers/Rover/Models/`.
+- The loose object from step 3 isn't listed: Vehicle's part kind has no `includeLooseObjects`.
+- **Export complete: 3 succeeded, 0 failed.** Each file holds only its own collection's objects, at the positions they have in the .blend file.
+- Delete the loose object afterwards.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -372,7 +387,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 ### 6.5 A marker with no part
 
-1. In `Rover_Body.blend`, add an empty `Prefab_Antenna`. Export the body again.
+1. In `Rover.blend`, add an empty `Prefab_Antenna` to the `Body` collection. Export again.
 
 Expected:
 - The assembly is still built. The Console names the marker that found no prefab.
@@ -387,36 +402,37 @@ Needs: 6.2.
 
 ### 7.1 A new path template
 
-1. In the config, change Prop's `pathTemplate` to `Assets/Art/Props/{name}/Meshes`. Save.
-2. In Blender, click **Reload** in the preferences, then **Refresh Path** in the SceneLink panel of `Crate.blend`.
+1. In the config, change both Prop's `pathTemplate` and its `MODEL` part kind's `pathTemplate` to `Assets/Art/Props/{name}/Meshes`. Save.
+2. In Blender, click **Reload** in the preferences, then **Refresh List** in `Crate.blend`.
 3. Switch to Unity.
 
 Expected:
-- Blender's path now ends in `.../Crate/Meshes/Crate.fbx`. Note: this path has no `/Models/`, so export-path validation reports an error; that's a known limit (log only if anything else goes wrong).
+- Blender's row now goes to `.../Crate/Meshes/Crate.fbx`. (The export uses the part kind's template; the asset type's is still what Unity matches against, so change both.)
 - Unity notices the config change when it regains focus and reimports the models it processed. The old `Models/Crate.fbx` is now outside the templates and is left as it is.
-- Change the template back afterwards, reload and refresh.
+- Change both templates back afterwards, reload and refresh.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 ### 7.2 A file-name template
 
-1. In the config, add `"fileNameTemplate": "Prop_{name}"` to Prop. Save, and click **Reload**.
-2. In `Crate.blend`, click **Refresh Path + Name**.
-3. Edit the file name to `Crate.fbx` and refresh the path (not the name).
-4. Add `"fileNameTemplate": "Model_{name}_{part}"` to Vehicle instead, reload, and in `Rover_Body.blend` click **Refresh Path + Name**.
+1. In the config, change the `fileNameTemplate` of Prop's `MODEL` part kind from `{collection}` to `Prop_{name}`. Save, and click **Reload**.
+2. In `Crate.blend`, click **Refresh List**.
+3. Change it to `Prop_{name}[_{faction}]`, reload and refresh.
+4. Set **Faction** to Rovers and refresh.
+5. Put `{collection}` back, reload, clear the faction if the row is still there, and refresh.
 
 Expected:
-- Step 2: the file name becomes `Prop_Crate`.
-- Step 3: the panel warns that `Crate` doesn't match the naming standard, suggests `Prop_Crate`, and offers **Copy Expected Name**.
-- Step 4: Vehicle has no part kinds, so the name shows the placeholder `Model_Rover_Part`. (Worth logging if this is confusing.)
-- Remove both templates afterwards.
+- Step 2: the row is named `Prop_Crate`, going to `.../Models/Prop_Crate.fbx`.
+- Step 3: the panel gains a **Faction** row, because the template uses it. With no faction the bracketed group is left out: the row is still `Prop_Crate`.
+- Step 4: the row is `Prop_Crate_Rovers`.
+- Step 5: the Faction row is gone and the row is `Crate` again.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 ### 7.3 A new metadata value
 
 1. Add `"SCOUTS": "Scout Corps"` to the faction values. Reload.
-2. In `Rover_Body.blend`, pick the new faction and refresh the path.
+2. In `Rover.blend`, pick the new faction and click **Refresh List**.
 
 Expected:
 - The Faction menu lists Scout Corps.
@@ -440,17 +456,25 @@ Needs: 2.2. The add-on picks the config above the open .blend file first; the pr
      "schemaVersion": "1.0",
      "project": { "name": "Second", "engine": "unity", "engineRoot": "Unity" },
      "assetTypes": {
-       "ROCK": { "label": "Rock", "requiredMetadata": ["name"], "pathTemplate": "Assets/Rocks/{name}" }
+       "ROCK": {
+         "label": "Rock",
+         "requiredMetadata": ["name"],
+         "pathTemplate": "Assets/Rocks/{name}",
+         "partKinds": {
+           "MESH": { "label": "Mesh", "collectionPath": "Exports", "pathTemplate": "Assets/Rocks/{name}", "fileNameTemplate": "{collection}", "exportChildren": true, "includeLooseObjects": true }
+         }
+       }
      }
    }
    ```
 
-2. In Blender, save a new file as `C:\SceneLinkTest\Second\Art-Source\Boulder.blend`. Set Asset Type and Name `Boulder`, and refresh the path.
+2. In Blender, save a new file as `C:\SceneLinkTest\Second\Art-Source\Boulder.blend`. Set Name `Boulder` and click **Create Export Collections**. Put a mesh in `Exports` and click **Refresh List**.
 3. Open `C:\SceneLinkTest\Hangar\Art-Source\Props\Crate.blend` again.
 
 Expected:
-- In `Boulder.blend`, the asset type menu lists only Rock, and the path is `C:/SceneLinkTest/Second/Unity/Assets/Rocks/Boulder/Boulder.fbx`. The preferences read project **Second**.
-- Back in `Crate.blend`, everything is Hangar again: asset types, path and Unity root.
+- In `Boulder.blend`, the asset type menu lists only Rock. **Create Export Collections** makes `Exports`, not `90_Export`. The row is `Boulder`, going to `C:/SceneLinkTest/Second/Unity/Assets/Rocks/Boulder/Boulder.fbx`. The preferences read project **Second**.
+- Saving the new file into `Second` switched to Second's config without reopening it.
+- Back in `Crate.blend`, everything is Hangar again: asset types, export list and Unity root.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -458,7 +482,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 1. With `Crate.blend` open, set the **Project Config** preference to `Second\scenelink.config.json` (use **Load Project Config**).
 2. Set **Unity Project Path** to `C:\SceneLinkTest\Second\Unity`.
-3. Look at the preferences, and refresh the path in the SceneLink panel.
+3. Look at the preferences, and click **Refresh List** in the SceneLink Export panel.
 4. Save a new file as `C:\SceneLinkTest\Loose\Test.blend`, then look at the preferences again.
 
 Expected:
@@ -485,11 +509,11 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
 ---
 
-## 9. Bulk export (optional)
+## 9. Nested export collections (optional)
 
-Needs: 3.5. Bulk export writes one file per collection for an asset type with part kinds. Hangar has none, so this adds one.
+Needs: 3.5. A part kind's `collectionPath` can be a path, and an asset type can have no file-name template.
 
-### 9.1 Items keep their own names
+### 9.1 Items named after their collections
 
 1. Add this asset type to Hangar's config and reload:
 
@@ -503,13 +527,14 @@ Needs: 3.5. Bulk export writes one file per collection for an asset type with pa
    }
    ```
 
-2. In a new file `C:\SceneLinkTest\Hangar\Art-Source\Props\Kit.blend`, create collections `90_Export` → `EXP_Piece` → `Barrel` and `Pallet`, each with a mesh.
-3. In the **SceneLink Bulk Export** panel, set Asset Type to Prop Kit and Name `Kit`. Click **Refresh Bulk Export List**, then **Perform Bulk Export**.
+2. Save a new file as `C:\SceneLinkTest\Hangar\Art-Source\Props\Kit.blend`. Set Asset Type to Prop Kit and Name `Kit`. Click **Create Export Collections**.
+3. In `EXP_Piece`, create collections `Barrel` and `Pallet`, each with a mesh. Click **Refresh List**, then **Export All Included**.
+4. Add `"fileNameTemplate": "Kit_{name}_{part}"` to the part kind, reload and refresh.
 
 Expected:
-- The list shows Barrel and Pallet, each with its own export path, under `Assets/Art/Kits/Kit/Models/`.
-- Two files are written, named after their collections, not one shared name.
-- Add `"fileNameTemplate": "Kit_{name}_{part}"` to the part kind: both items now suggest the same name. Note how that's reported, then remove the template.
+- Step 2 makes `90_Export` with `EXP_Piece` inside it.
+- Step 3: the list shows `Barrel` and `Pallet`, each going to its own file under `Assets/Art/Kits/Kit/Models/`. Two files are written.
+- Step 4: both rows are named `Kit_Kit_Piece`, so they would write the same file. Nothing warns about it (a known limit); note whether that's a problem in practice, then remove the template.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -543,7 +568,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 | 6. A vehicle with assembly | | | |
 | 7. Changing the config | | | |
 | 8. Several projects | | | |
-| 9. Bulk export | | | |
+| 9. Nested export collections | | | |
 | 10. Docs | | | |
 
 Build tested: ____________  Blender: ________  Unity: ________  Date: ________

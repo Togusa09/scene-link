@@ -84,6 +84,8 @@ After copying, verify the structure exists:
 ├── validation.py
 ├── operators.py
 ├── preferences.py
+├── bulk_export_panel.py
+├── general_template.py
 ├── ui_panel.py
 ├── README.md
 └── tests/
@@ -172,7 +174,7 @@ Close Blender completely, then reopen it. The plugin will be loaded and ready to
 1. Open Blender (any project)
 2. Press **N** to open the Properties panel (right side of 3D Viewport)
 3. Look for a **"SceneLink"** tab
-4. ✅ You should see the "**SceneLink Publisher**" panel
+4. ✅ You should see the "**SceneLink Export**" panel
 
 If the panel doesn't appear:
 
@@ -275,8 +277,8 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 1. Make sure you **save the .blend file** (File → Save) after using the plugin
 2. Plugin stores metadata in blend file custom properties
 3. Closing without saving = settings lost
-4. Test: Set asset type, click "Refresh Path", save .blend, close, reopen
-   - Asset type and path should still be selected
+4. Test: Set asset type, click "Refresh List", save .blend, close, reopen
+   - Asset type and metadata should still be set
 
 ---
 

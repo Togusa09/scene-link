@@ -109,7 +109,7 @@ Without a config, the add-on uses a generic default with one asset type, `GENERA
 
    `engineRoot` is the Unity project folder, relative to the config. The [setup guide](docs/SETUP_GUIDE.md#step-1-write-the-config) covers every section.
 
-2. **Export from Blender.** Save your .blend file anywhere below the config. Press `N` in the 3D viewport and open the **SceneLink** tab. Pick the **Asset Type**, fill in the metadata it asks for, check the **Export Path**, and click **Export to Unity**.
+2. **Export from Blender.** Save your .blend file anywhere below the config. Press `N` in the 3D viewport and open the **SceneLink** tab. Pick the **Asset Type** and fill in the metadata it asks for. Put what you want to export in the part kind's export collection (`90_Export` in the examples): each collection inside it becomes one FBX, and with `includeLooseObjects` the objects directly in it become one more, named after the .blend file. Click **Refresh List**, check the names and paths, and click **Export All Included**.
 
 3. **Import in Unity.** Install the package (see [its README](unity/com.anarks2.scenelink/README.md#install)), then create a settings asset in **Edit → Project Settings → SceneLink** and point it at the config. Exported models are processed as they arrive.
 
@@ -121,8 +121,9 @@ With the [Hangar example](examples/hangar/README.md)'s config:
 Asset Type: Vehicle
 Faction:    Rovers
 Name:       Rover
-File name:  Model_Rover_Body
-→ Exports to: Unity/Assets/Art/Vehicles/Rovers/Rover/Models/Model_Rover_Body.fbx
+Rover.blend: 90_Export/Body, 90_Export/Wheel
+→ Exports Unity/Assets/Art/Vehicles/Rovers/Rover/Models/Model_Rover_Body.fbx
+  and Model_Rover_Wheel.fbx (fileNameTemplate "Model_{name}_{collection}")
 → Unity builds Prefabs/Model_Rover_Body.prefab and Prefabs/Rover_Assembly.prefab,
   with a wheel at each Prefab_Wheel_* empty in the body
 ```
@@ -131,29 +132,26 @@ File name:  Model_Rover_Body
 
 ### Panel Layout
 
-The panel's rows come from the project config: the asset types in file order, and the metadata the chosen type needs.
+The panel's rows come from the project config: the asset types with part kinds, in file order, and the metadata the chosen type needs.
 
 ```
-┌─ SceneLink Publisher ────────────────────────┐
-│                                              │
-│  [Vehicle] ▼                                 │
-│                                              │
-│  Asset Metadata:                             │
-│    Name:    [Rover        ]                  │
-│    Faction: [Rovers] ▼                       │
-│                                              │
-│  Export Path:                                │
-│  ┌────────────────────────────────────────┐ │
-│  │ …/Unity/Assets/Art/Vehicles/Rovers/…   │ │
-│  └────────────────────────────────────────┘ │
-│  [Refresh Path] [Open Location]             │
-│                                              │
-│  Export Options:                             │
-│    ☑ Limit to Visible Objects              │
-│                                              │
-│         [Export to Unity]                   │
-└──────────────────────────────────────────────┘
+┌─ SceneLink Export ───────────────────────────────┐
+│  Export Components                               │
+│  Asset Type  [Vehicle] ▼                         │
+│    Name:    [Rover        ]                      │
+│    Faction: [Rovers] ▼                           │
+│  Unity Root: C:/…/Hangar/Unity     [Auto-Detect] │
+│  ▸ Scaffolding   [Create Export Collections]     │
+│  [Refresh List]                                  │
+│  Include  Name              Part Kind  Path  …   │
+│   ☑       Model_Rover_Body  Part       …   [Edit]│
+│   ☑       Model_Rover_Wheel Part       …   [Edit]│
+│  ☐ Filter Export Set by Visible                  │
+│  [Export All Included]                           │
+└──────────────────────────────────────────────────┘
 ```
+
+**Create Export Collections** adds `00_Reference`, `01_Models` and each part kind's `collectionPath`. **Edit** changes one item's name, part kind or path.
 
 ## Preferences
 
@@ -241,7 +239,7 @@ The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on t
 
 1. Set `project.engineRoot` in the config to the Unity project folder, relative to the config file. This works on every machine.
 2. Or set **Unity Project Path** in the preferences (Edit → Preferences → Add-ons), or the `SCENELINK_UNITY_PROJECT_PATH` environment variable.
-3. **Auto-Detect** only looks for `Space1.slnx` or `Unity-Project.slnx`, so it won't find other projects.
+3. **Auto-Detect** looks for a Unity project (a folder with `Assets`, `Packages` and `ProjectSettings/ProjectVersion.txt`) in the .blend file's folder and the folders above it, and in their child folders. It stops at a folder holding `.git` or `scenelink.config.json`, and gives up when it finds more than one project side by side.
 
 ### "Invalid or incomplete path"
 
@@ -249,8 +247,8 @@ The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on t
 
 **Solutions:**
 
-1. Fill in every field the asset type's path template uses. The panel shows the rows it needs.
-2. Click **"Refresh Path"** to regenerate the path
+1. Fill in every field the part kind's path template uses. The panel shows the rows it needs.
+2. Click **Refresh List** to rebuild the names and paths
 3. If the panel shows config errors, fix the config and click **Reload** in the add-on preferences
 
 ### "FBX export failed"
@@ -264,15 +262,15 @@ The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on t
 3. Verify filename has no invalid characters (`:`, `*`, `?`, etc.)
 4. Ensure at least one object exists in the scene
 
-### Path opens to wrong location
+### "Nothing to export"
 
-**Problem:** "Open Folder" button opens unexpected directory
+**Problem:** **Refresh List** reports nothing to export, or that the export collection is missing.
 
 **Solutions:**
 
-1. Open the export folder manually: press `Ctrl+L`, paste path, press Enter
-2. Check that forward/backward slashes are correct in displayed path
-3. On Windows, check if drive letter is correct (C:, D:, etc.)
+1. Click **Create Export Collections** under **Scaffolding**, or add the part kind's `collectionPath` collection (for example `90_Export`) yourself.
+2. Put a collection inside it for each file, or, if the part kind has `includeLooseObjects`, objects directly in it.
+3. Check that the asset type has `partKinds` in the config: types without them aren't listed.
 
 ### Metadata not saved
 
@@ -283,17 +281,11 @@ The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on t
 1. Ensure .blend file was **saved** (File → Save)
 2. Plugin only persists to saved files; don't just export and close
 3. Check Blender output (Window → Toggle System Console) for warnings
-4. Try re-setting values and clicking **"Refresh Path"** before exporting
+4. Try re-setting values and clicking **Refresh List** before exporting
 
 ## Advanced: Manual Path Override
 
-The export path field is **editable** (not just display-only):
-
-1. Click the path text box
-2. Manually type or paste a different path
-3. Click **"Export to Unity"**
-
-This overrides auto-generated path for special cases (e.g., versioning, temporary folder).
+Click **Edit** on a row of the export list to change that item's path, then **Export All Included**. **Refresh List** puts the generated paths back.
 
 **Warning:** Manual paths are not validated; ensure path is valid before export.
 

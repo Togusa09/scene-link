@@ -300,10 +300,10 @@ class TestAssetFields(unittest.TestCase):
         self.assertTrue(project_domain.field_applies("SPLICING_CONNECTOR", "role", {}))
 
     def test_bulk_asset_types_are_those_with_part_kinds(self):
-        self.assertEqual(project_domain.bulk_asset_types(), ["SPACECRAFT", "SPLICING_CONNECTOR"])
+        self.assertEqual(project_domain.bulk_asset_types(), ["GENERAL", "SPACECRAFT", "SPLICING_CONNECTOR"])
         self.assertEqual(
             list(project_domain.all_part_kinds()),
-            ["HULL", "DECK", "MODULE", "BLOCKOUT", "PLUG", "SOCKET"],
+            ["MODEL", "HULL", "DECK", "MODULE", "BLOCKOUT", "PLUG", "SOCKET"],
         )
 
 

@@ -24,12 +24,28 @@ from . import project_config
 from .project_config import ConfigError
 
 # Used when no project config is found. Deliberately generic: one asset type,
-# no metadata. A project describes its own domain in its config file.
+# no metadata. Each collection in 90_Export exports to Assets/Models, named
+# after the collection, and objects directly in 90_Export export as one file
+# named after the .blend file. A project describes its own domain in its
+# config file.
 DEFAULT_CONFIG: dict = {
     "schemaVersion": "1.0",
     "project": {"name": "Default"},
     "assetTypes": {
-        "GENERAL": {"label": "General Model", "pathTemplate": "Assets/Models"},
+        "GENERAL": {
+            "label": "General Model",
+            "pathTemplate": "Assets/Models",
+            "partKinds": {
+                "MODEL": {
+                    "label": "Model",
+                    "collectionPath": "90_Export",
+                    "pathTemplate": "Assets/Models",
+                    "fileNameTemplate": "{collection}",
+                    "exportChildren": True,
+                    "includeLooseObjects": True,
+                },
+            },
+        },
     },
 }
 
@@ -356,7 +372,7 @@ def asset_fields(asset_type_key: Optional[str]) -> list[str]:
     """Every metadata field an asset type uses, in a stable order.
 
     Required fields, then conditional ones, then any other placeholder in its
-    path templates.
+    path and file-name templates.
     """
     entry = asset_type(asset_type_key) or {}
     fields: list[str] = []
@@ -373,7 +389,7 @@ def asset_fields(asset_type_key: Optional[str]) -> list[str]:
     for owner in owners:
         for template in _templates_of(owner):
             for field in project_config.placeholders(template):
-                if field != "section":
+                if field != "section" and field not in project_config.FILE_NAME_FIELDS:
                     add(field)
     return fields
 
@@ -381,6 +397,8 @@ def asset_fields(asset_type_key: Optional[str]) -> list[str]:
 def _templates_of(owner: dict) -> list[str]:
     templates = [owner["pathTemplate"]] if "pathTemplate" in owner else []
     templates.extend(override["pathTemplate"] for override in owner.get("pathTemplateOverrides", []))
+    if owner.get("fileNameTemplate"):
+        templates.append(owner["fileNameTemplate"])
     return templates
 
 
