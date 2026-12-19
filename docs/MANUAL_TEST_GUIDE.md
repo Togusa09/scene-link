@@ -27,12 +27,12 @@ C:\SceneLinkTest\
 │   └── Unity\                      ← a new Unity project
 ├── Second\                         ← project 2, for section 8
 │   ├── scenelink.config.json
-│   ├── Art\
+│   ├── Art-Source\
 │   └── Unity\
 └── Loose\                          ← .blend files outside any project
 ```
 
-Paths below use this layout; adjust them if yours differs.
+Paths below use this layout; adjust them if yours differs. `Art-Source` holds the .blend files. Don't confuse it with `Unity\Assets\Art`, the folder inside the Unity project that Hangar's path templates export to.
 
 ### Starting clean
 
@@ -325,15 +325,15 @@ Needs: 5.1. Follows [Hangar: A rover vehicle](../examples/hangar/README.md#a-rov
 
 ### 6.1 Export three part files
 
-1. `Art-Source\Vehicles\Rover_Body.blend`: a body mesh `Body` and a convex `UCX_Body`. Empties `Prefab_Wheel_1` to `Prefab_Wheel_4` at the wheel positions, and `Prefab_Module_Winch` at the back, rotated 90° about Z.
+1. `C:\SceneLinkTest\Hangar\Art-Source\Vehicles\Rover_Body.blend`: a body mesh `Body` and a convex `UCX_Body`. Empties `Prefab_Wheel_1` to `Prefab_Wheel_4` at the wheel positions, and `Prefab_Module_Winch` at the back, rotated 90° about Z.
    Set **Asset Type** Vehicle, **Faction** Rovers, **Name** Rover. Edit the file name to `Model_Rover_Body`. Export.
-2. `Rover_Wheel.blend`: a cylinder wheel at the origin and `UCX_Wheel`, tagged **Surface → Rubber**. Same metadata, file name `Model_Rover_Wheel`. Export.
-3. `Rover_Winch.blend`: any small mesh. Same metadata, file name `Model_Rover_Module_Winch`. Export.
+2. `Rover_Wheel.blend`, in the same folder: a cylinder wheel at the origin and `UCX_Wheel`, tagged **Surface → Rubber**. Same metadata, file name `Model_Rover_Wheel`. Export.
+3. `Rover_Winch.blend`, in the same folder: any small mesh. Same metadata, file name `Model_Rover_Module_Winch`. Export.
 
 Expected:
 - For a vehicle, the panel shows Faction and Name; the Faction menu lists Rovers and Miners.
 - The suggested file name before editing is `Rover` (Vehicle has no `fileNameTemplate`).
-- All three files land in `Unity\Assets\Art\Vehicles\Rovers\Rover\Models\`.
+- All three files land in `C:\SceneLinkTest\Hangar\Unity\Assets\Art\Vehicles\Rovers\Rover\Models\`.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -445,8 +445,8 @@ Needs: 2.2. The add-on picks the config above the open .blend file first; the pr
    }
    ```
 
-2. In Blender, save a new file as `Second\Art\Boulder.blend`. Set Asset Type and Name `Boulder`, and refresh the path.
-3. Open `Hangar\Art-Source\Props\Crate.blend` again.
+2. In Blender, save a new file as `C:\SceneLinkTest\Second\Art-Source\Boulder.blend`. Set Asset Type and Name `Boulder`, and refresh the path.
+3. Open `C:\SceneLinkTest\Hangar\Art-Source\Props\Crate.blend` again.
 
 Expected:
 - In `Boulder.blend`, the asset type menu lists only Rock, and the path is `C:/SceneLinkTest/Second/Unity/Assets/Rocks/Boulder/Boulder.fbx`. The preferences read project **Second**.
@@ -503,7 +503,7 @@ Needs: 3.5. Bulk export writes one file per collection for an asset type with pa
    }
    ```
 
-2. In a new file `Art-Source\Props\Kit.blend`, create collections `90_Export` → `EXP_Piece` → `Barrel` and `Pallet`, each with a mesh.
+2. In a new file `C:\SceneLinkTest\Hangar\Art-Source\Props\Kit.blend`, create collections `90_Export` → `EXP_Piece` → `Barrel` and `Pallet`, each with a mesh.
 3. In the **SceneLink Bulk Export** panel, set Asset Type to Prop Kit and Name `Kit`. Click **Refresh Bulk Export List**, then **Perform Bulk Export**.
 
 Expected:
