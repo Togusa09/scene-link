@@ -398,7 +398,7 @@ Issues and improvements:
 
 ## Roadmap
 
-A committed `scenelink.config.json` describes a project's domain. The Blender add-on reads it, and the Unity package (`unity/com.anarks2.scenelink`) validates it and processes imports from it. Next: editing the config from Unity's inspector (S5), config-driven scene templates (S6), and removing the add-on's remaining Space1 conventions, such as built-in file names. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
+A committed `scenelink.config.json` describes a project's domain. The Blender add-on reads it, and the Unity package (`unity/com.anarks2.scenelink`) validates it, edits it in the inspector and processes imports from it. Next: config-driven scene templates (S6), and removing the add-on's remaining Space1 conventions, such as built-in file names. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
 
 ## Migrating from `space1_unity_export`
 

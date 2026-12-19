@@ -441,6 +441,32 @@ Expected:
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
+### 7.4 Editing the config from Unity
+
+1. Commit or copy the config. In Unity, open **Project Settings → SceneLink** and open **Edit Shared Config → Asset Types → PROP**.
+2. Change **Path Template** to `Assets/Art/{nothing}`, then back.
+3. Change **Label** to `Small Prop` and click **Save Config**.
+4. In Blender's preferences, click **Reload**.
+5. In Unity, change **Label** again but don't save. Edit and save the file in a text editor, then return to Unity and click **Save Config**. Choose **Cancel**, then **Revert**.
+
+Expected:
+- Step 2: the error shows under the field and in the list, and **Save Config** is disabled until it is fixed.
+- Step 3: the file holds the new label, with every entry in the same order. Unity reimports the processed models.
+- Step 4: the Asset Type menu shows Small Prop.
+- Step 5: a warning says the file has changed, and saving asks before overwriting. After **Revert** the page shows the text editor's version.
+- Restore the config afterwards.
+
+Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
+
+### 7.5 Reimport Affected Assets
+
+1. On the same page, click **Reimport Affected Assets** and confirm.
+
+Expected:
+- The dialog counts the FBX files in the template folders. They are reimported, and the Rover's prefabs are regenerated.
+
+Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
+
 ---
 
 ## 8. Several projects in one Blender

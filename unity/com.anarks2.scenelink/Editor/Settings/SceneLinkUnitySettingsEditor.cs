@@ -8,7 +8,7 @@ namespace SceneLink.Editor
 {
     /// <summary>
     /// Inspector for <see cref="SceneLinkUnitySettings"/> and its subclasses: the Unity settings,
-    /// a file picker for the config path, and the shared config's validation result.
+    /// a file picker for the config path, the shared config's validation result, and its editor.
     /// </summary>
     [CustomEditor(typeof(SceneLinkUnitySettings), true)]
     public class SceneLinkUnitySettingsEditor : UnityEditor.Editor
@@ -19,6 +19,7 @@ namespace SceneLink.Editor
         {
             var root = new VisualElement();
             var status = new ConfigStatusView();
+            var configEditor = new ConfigEditorView(status);
 
             var iterator = serializedObject.GetIterator();
             for (bool enter = true; iterator.NextVisible(enter); enter = false)
@@ -31,8 +32,9 @@ namespace SceneLink.Editor
                 }
                 else if (iterator.propertyPath == ConfigPathProperty)
                 {
-                    root.Add(CreateConfigPathRow(iterator.Copy(), status));
+                    root.Add(CreateConfigPathRow(iterator.Copy(), status, configEditor));
                     root.Add(status);
+                    root.Add(configEditor);
                 }
                 else
                 {
@@ -41,14 +43,19 @@ namespace SceneLink.Editor
             }
 
             status.Refresh(target as SceneLinkUnitySettings);
+            configEditor.Show(status.ConfigPath);
             return root;
         }
 
-        VisualElement CreateConfigPathRow(SerializedProperty property, ConfigStatusView status)
+        VisualElement CreateConfigPathRow(SerializedProperty property, ConfigStatusView status, ConfigEditorView configEditor)
         {
             var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
             var field = new PropertyField(property, "Shared Config") { style = { flexGrow = 1 } };
-            field.RegisterValueChangeCallback(_ => status.Refresh(target as SceneLinkUnitySettings));
+            field.RegisterValueChangeCallback(_ =>
+            {
+                status.Refresh(target as SceneLinkUnitySettings);
+                configEditor.Show(status.ConfigPath);
+            });
             row.Add(field);
             row.Add(new Button(() => BrowseForConfig(property)) { text = "Browse…" });
             return row;
@@ -84,7 +91,7 @@ namespace SceneLink.Editor
         }
     }
 
-    /// <summary>Shows whether the shared config loads, with a summary or every error and its JSON path.</summary>
+    /// <summary>Shows whether the shared config, as saved, loads, with a summary or every error and its JSON path.</summary>
     public sealed class ConfigStatusView : VisualElement
     {
         readonly Label pathLabel = new Label();
@@ -110,7 +117,22 @@ namespace SceneLink.Editor
             Add(reload);
         }
 
+        /// <summary>The full path of the config this is about, or null.</summary>
+        internal string ConfigPath => settings == null ? null : settings.ResolveConfigPath();
+
+        /// <summary>Raised after each refresh, e.g. by the <b>Reload Config</b> button.</summary>
+        internal event System.Action Refreshed;
+
+        /// <summary>Checks the same settings' config again.</summary>
+        internal void Refresh() => Refresh(settings);
+
         public void Refresh(SceneLinkUnitySettings target)
+        {
+            ShowStatus(target);
+            Refreshed?.Invoke();
+        }
+
+        void ShowStatus(SceneLinkUnitySettings target)
         {
             settings = target;
             messages.Clear();

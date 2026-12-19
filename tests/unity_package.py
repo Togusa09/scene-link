@@ -1,12 +1,13 @@
-"""Keep the Unity package's copies of the shared fixtures, and its .meta files, current.
+"""Keep the Unity package's copies of the schema and the shared fixtures, and its .meta files, current.
 
 The Unity package's EditMode tests read the config fixtures from
 ``unity/com.anarks2.scenelink/Tests/Editor/Fixtures/config/``. Those are copies
 of ``tests/fixtures/config/``: a package installed from a git URL only gets its
-own folder. Unity also ignores files without a ``.meta`` in such a package, so
+own folder. For the same reason it holds a copy of the JSON Schema, which its
+config editor is built from. Unity also ignores files without a ``.meta`` in such a package, so
 every file and folder in it needs one, committed.
 
-``python -m tests.unity_package`` copies the fixtures and writes any missing
+``python -m tests.unity_package`` copies them and writes any missing
 .meta file. ``build.ps1`` runs it; ``tests/test_unity_package.py`` fails when
 it would change anything.
 """
@@ -22,6 +23,8 @@ FIXTURES = REPO_ROOT / "tests" / "fixtures" / "config"
 PACKAGE_NAME = "com.anarks2.scenelink"
 PACKAGE_DIR = REPO_ROOT / "unity" / PACKAGE_NAME
 PACKAGE_FIXTURES = PACKAGE_DIR / "Tests" / "Editor" / "Fixtures" / "config"
+SCHEMA = REPO_ROOT / "schema" / "scenelink.config.schema.json"
+PACKAGE_SCHEMA = PACKAGE_DIR / "Editor" / "Config" / "Schema" / SCHEMA.name
 
 _IMPORTERS = {
     ".cs": "MonoImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n",
@@ -75,6 +78,8 @@ def problems() -> list[str]:
     for name in sorted(expected & present):
         if (FIXTURES / name).read_bytes() != (PACKAGE_FIXTURES / name).read_bytes():
             found.append(f"fixture copy differs: {name}")
+    if not PACKAGE_SCHEMA.is_file() or SCHEMA.read_bytes() != PACKAGE_SCHEMA.read_bytes():
+        found.append("schema copy is missing or differs")
     for path in _package_entries():
         meta = path.with_name(path.name + ".meta")
         if not meta.is_file():
@@ -99,6 +104,10 @@ def sync() -> list[str]:
         if not target.is_file() or source.read_bytes() != target.read_bytes():
             shutil.copyfile(source, target)
             changes.append(f"copied {name}")
+    PACKAGE_SCHEMA.parent.mkdir(parents=True, exist_ok=True)
+    if not PACKAGE_SCHEMA.is_file() or SCHEMA.read_bytes() != PACKAGE_SCHEMA.read_bytes():
+        shutil.copyfile(SCHEMA, PACKAGE_SCHEMA)
+        changes.append(f"copied {SCHEMA.name}")
     for meta in PACKAGE_DIR.rglob("*.meta"):
         if not meta.with_name(meta.name[: -len(".meta")]).exists():
             meta.unlink()
@@ -115,7 +124,7 @@ def main() -> None:
     changes = sync()
     for change in changes:
         print(change)
-    print(f"Unity package fixtures and .meta files are current ({len(changes)} change(s)).")
+    print(f"Unity package schema, fixtures and .meta files are current ({len(changes)} change(s)).")
 
 
 if __name__ == "__main__":

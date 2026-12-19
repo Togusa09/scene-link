@@ -62,7 +62,7 @@ namespace SceneLink.Editor
 
             context.DependsOnCustomDependency(SceneLinkConfigDependency.Name);
             SceneLinkConfig config = settings.LoadConfig();
-            if (settings.ModelScope == ModelScope.ConfigPaths && !SceneLinkImportCache.Matcher(config).IsMatch(assetPath))
+            if (!SceneLinkImportCache.IsInScope(settings.ModelScope, config, assetPath))
                 return;
 
             var reader = new CustomPropertyReader(config);
@@ -94,6 +94,12 @@ namespace SceneLink.Editor
     {
         static SceneLinkConfig matcherConfig;
         static PathTemplateMatcher matcher;
+
+        /// <summary>Whether the per-model step processes the model at <paramref name="assetPath"/>.</summary>
+        public static bool IsInScope(ModelScope scope, SceneLinkConfig config, string assetPath)
+        {
+            return scope == ModelScope.AllModels || Matcher(config).IsMatch(assetPath);
+        }
 
         public static PathTemplateMatcher Matcher(SceneLinkConfig config)
         {

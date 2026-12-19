@@ -215,7 +215,11 @@ Unity installs its dependency, `com.unity.nuget.newtonsoft-json`, with it.
 3. The page shows whether the config is valid, and warns when its `engineRoot` isn't this Unity project.
 4. Commit the asset and `ProjectSettings/SceneLinkSettings.json`, which records which asset is the project's.
 
-Until a settings asset is chosen, every model import logs an error that says so. Models imported before that were not processed, so reimport them once (right-click their folder and choose **Reimport**).
+Until a settings asset is chosen, every model import logs an error that says so. Models imported before that were not processed, so click **Reimport Affected Assets** on the settings page once.
+
+### Edit the config from Unity
+
+**Edit Shared Config** on the same page edits the config and saves it back to the JSON file. An invalid config can't be saved. After saving, click **Reload** in the add-on preferences so Blender uses the change. See [the package README](../unity/com.anarks2.scenelink/README.md#edit-the-config).
 
 ### Settings
 
@@ -285,4 +289,4 @@ These come from the add-on still carrying some of the conventions of Space1, the
 | Unity logs config errors on import | The Shared Config path is wrong, or the file is invalid. The settings page shows which. |
 | Colliders or textures are missing on a model | With *Config Paths* scope, the file must sit in a template's folder, or one subfolder below it, with a `.fbx` extension. Check that a definition placeholder's folder uses the display name (`Rovers`, not `ROVERS`). |
 | A marker didn't place its prefab | Look in the console for the marker's name. The token must match a part's `Model_<Name>_<Token>` name, a prefab in the shared folders, or, for modules, a name starting with `modulePrefix`. |
-| An edit to the config didn't reimport | Switch away from Unity and back, or reimport the models. The config is checked when the editor regains focus. |
+| An edit to the config didn't reimport | Switch away from Unity and back, or click **Reimport Affected Assets** on the settings page. The config is checked when the editor regains focus. |

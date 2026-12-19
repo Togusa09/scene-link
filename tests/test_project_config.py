@@ -264,6 +264,14 @@ class TestConfigFiles(unittest.TestCase):
         self.assertEqual(list(reread["assetTypes"]), list(config["assetTypes"]))
         self.assertTrue(text.endswith("}\n"))
 
+    def test_write_gives_the_shared_file_format(self):
+        # The Unity package's config editor must write the same bytes (ConfigEditSessionTests).
+        golden = FIXTURES / "saved-format.json"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / project_config.CONFIG_FILENAME
+            project_config.write_config_file(_read_json(golden), str(path))
+            self.assertEqual(path.read_bytes(), golden.read_bytes())
+
     def test_write_refuses_an_invalid_config(self):
         config = _read_json(FIXTURES / "minimal.json")
         del config["project"]

@@ -30,6 +30,8 @@ The **Project Config** section has:
 
 **Project Config Contents** shows the loaded config as a tree, section by section, with the config's own keys.
 
+The Unity package edits the same file in its [settings inspector](../unity/com.anarks2.scenelink/README.md#edit-the-config). Click **Reload** here after saving it there.
+
 ## Older files
 
 - **`bulk_asset_schemas.json`**, from the old "Export Config" button, is migrated when loaded: definitions, bulk asset types and part kinds carry over, `path_template_corp` becomes a `pathTemplateOverrides` entry `when {faction: CORP}`, and `"faction == CORP"` conditions become `when` objects. That format only described bulk export, so add single-export asset types, aliases and `legacyPrefixes`, then save it as `scenelink.config.json`. The add-on reports this as a warning.

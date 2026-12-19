@@ -2,7 +2,7 @@
 
 The engine side of SceneLink. It reads the shared project config, `scenelink.config.json`, which the Blender add-on also reads, and it holds the project's Unity-only settings and import hooks. Editor only.
 
-Status: roadmap steps S3 (skeleton) and S4 (import processors) of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and displays the config, holds the settings and hooks, and processes imported models: colliders, textures, custom properties, and part and assembly prefabs. Editing the config from the inspector arrives in S5.
+Status: roadmap steps S3 (skeleton), S4 (import processors) and S5 (config editing) of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and edits the config, holds the settings and hooks, and processes imported models: colliders, textures, custom properties, and part and assembly prefabs.
 
 For a step-by-step setup of Blender and Unity together, see the [setup guide](../../docs/SETUP_GUIDE.md) and the [Hangar example](../../examples/hangar/README.md).
 
@@ -32,6 +32,22 @@ The page shows whether the config is valid. Each error has a JSON path such as `
 
 The chosen asset's GUID is stored in `ProjectSettings/SceneLinkSettings.json`. Commit that file with the asset.
 
+## Edit the config
+
+Open **Edit Shared Config** in the settings inspector or on the Project Settings page. Every part of the config is there, with the schema's descriptions as tooltips.
+
+- Edits stay in memory until **Save Config** writes the JSON file. **Revert** drops them and reads the file again. Unsaved edits survive selecting something else and script reloads. Closing the editor asks first.
+- Each edit is validated. Errors show beside their field and in a list, and an invalid config can't be saved.
+- A property that the file leaves out shows its default in grey, and stays out of the file until you set it. Emptying an optional field takes it out again.
+- The file keeps the order of entries, which is the menu order in Blender; ▲ and ▼ change it. Renaming a key doesn't rename what refers to it: the errors list those places.
+- If the file changed since you started editing, for example in Blender, saving asks before overwriting it.
+- Saving writes the same format as **Save Project Config** in Blender: two-space indent, one array item per line. The first save of a file formatted by hand can therefore change more lines than you edited.
+- Undo (Ctrl+Z) covers only the text field you are typing in.
+
+Blender keeps the config it has loaded: click **Reload** in the add-on preferences after saving here. Moving a path template doesn't move files that are already exported.
+
+A file that isn't valid JSON has to be fixed in a text editor first.
+
 ## What goes where
 
 | Data | Lives in |
@@ -60,6 +76,8 @@ Two `AssetPostprocessor`s run on imported models.
 **Tools → SceneLink → Regenerate All Assembly Prefabs** regenerates every asset that has exported part files.
 
 A processed model depends on the settings asset and on the config file's content, so changing either reimports it. The config usually lives outside `Assets/`, where Unity doesn't watch files, so the package checks it when the editor loads and when it regains focus, and refreshes the asset database when it has changed.
+
+**Reimport Affected Assets**, in the inspector and under **Tools → SceneLink**, imports every model in the Model Scope again. Saving the config doesn't need it. Use it for models imported before the settings asset was chosen, which don't depend on the config yet, and after changing a hook's code.
 
 If no settings asset is chosen, or the config is invalid, each model import logs an error saying what to fix.
 
@@ -99,6 +117,10 @@ The defaults do nothing.
 | `SceneLinkConfigLoader` | Reads a config with plain file IO, validates it, and caches it until the file changes. `Load` throws `SceneLinkConfigException`, which lists every error. |
 | `SceneLinkConfigValidator` | The two validation layers: structure (the JSON Schema's rules) and cross-references. It ports `scene_link/project_config.py` and reports the same errors at the same paths. |
 | `SceneLinkConfig` | A validated config: typed views with the schema's defaults filled in. |
+| `ConfigSchema` | The JSON Schema's nodes, from the package's copy in `Editor/Config/Schema/`: what the config editor builds its controls and new entries from. |
+| `ConfigEditSession` | The edited copy of a config file: edits, validation, saving, and the check for changes on disk. |
+| `ConfigEditorView` | The inspector's config editor. |
+| `SceneLinkReimport` | **Reimport Affected Assets**. |
 | `SceneLinkUnitySettings` | The settings asset and its hooks. `LoadConfig()` loads the config it points at. |
 | `SceneLinkSettingsLocator` | Finds the settings asset. `Load()` for editor code; `TryLoadForImport(context, out settings)` inside an import. |
 | `SceneLinkModelPostprocessor`, `SceneLinkAssemblyPostprocessor` | The import steps above. |
@@ -129,6 +151,8 @@ class MyPostprocessor : AssetPostprocessor
 ## Tests
 
 `Tests/Editor/` holds EditMode tests (`SceneLink.Editor.Tests`). They read the shared fixtures in `Tests/Editor/Fixtures/config/`, which are copies of the repository's `tests/fixtures/config/`. Among them is `validation-cases.json`: about 1,900 single edits to valid configs, with the errors the Python validator reports for each. The C# validator must report the same.
+
+`Editor/Config/Schema/` holds a copy of the JSON Schema in the same way.
 
 Don't edit the copies. Change the originals, then run `python -m tests.unity_package` from the repository root (`build.ps1` runs it too). It refreshes the copies and writes any missing `.meta` file. A pytest test fails if the copies or `.meta` files are out of date.
 

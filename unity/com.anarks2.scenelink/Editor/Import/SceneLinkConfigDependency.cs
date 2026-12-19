@@ -39,6 +39,15 @@ namespace SceneLink.Editor
         /// </summary>
         public static bool Refresh()
         {
+            if (!Register())
+                return false;
+            AssetDatabase.Refresh();
+            return true;
+        }
+
+        /// <summary>Registers the config's current hash if it has changed, without refreshing. Returns true when it changed.</summary>
+        internal static bool Register()
+        {
             if (EditorApplication.isCompiling || EditorApplication.isUpdating)
                 return false;
 
@@ -49,7 +58,6 @@ namespace SceneLink.Editor
 
             SessionState.SetString(SessionKey, text);
             AssetDatabase.RegisterCustomDependency(Name, hash);
-            AssetDatabase.Refresh();
             return true;
         }
 
