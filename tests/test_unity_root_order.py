@@ -52,5 +52,16 @@ class TestUnityRootOrder(unittest.TestCase):
         self.assertEqual(self.unity_root(str(self.pref_root)), str(self.pref_root))
 
 
+class TestReloadAfterSave(unittest.TestCase):
+    """Saving a file into a project folder switches to that project's config."""
+
+    def test_changed_only_when_the_resolved_config_differs(self):
+        with patch.object(preferences, "get_config_path", return_value=("", "")):
+            preferences.reload_project_config()
+            self.assertFalse(preferences.config_changed_since_load())
+        with patch.object(preferences, "get_config_path", return_value=("C:/Game/scenelink.config.json", "auto-detected")):
+            self.assertTrue(preferences.config_changed_since_load())
+
+
 if __name__ == "__main__":
     unittest.main()

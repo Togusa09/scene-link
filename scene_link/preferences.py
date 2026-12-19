@@ -42,6 +42,7 @@ def get_config_path(context=None) -> tuple:
 
 
 _config_how = ""
+_config_loaded = ("", "")  # get_config_path() at the last reload
 
 
 def config_how() -> str:
@@ -51,8 +52,9 @@ def config_how() -> str:
 
 def reload_project_config(context=None) -> list:
     """Load the project config (or the generic default). Returns its errors."""
-    global _config_how
+    global _config_how, _config_loaded
     path, how = get_config_path(context)
+    _config_loaded = (path, how)
     _config_how = how if path else ""
     if not path:
         project_domain.use_default()
@@ -96,6 +98,21 @@ def migrate_scenes() -> int:
 def _on_load_post(*_args):
     reload_project_config()
     migrate_scenes()
+
+
+def config_changed_since_load(context=None) -> bool:
+    """True when the config the open file should use isn't the one last loaded.
+
+    Saving a new or moved file into a project changes which config is found
+    above it.
+    """
+    return get_config_path(context) != _config_loaded
+
+
+@bpy.app.handlers.persistent
+def _on_save_post(*_args):
+    if config_changed_since_load():
+        reload_project_config()
 
 
 def _deferred_initial_load():
@@ -718,6 +735,8 @@ def register():
     bpy.utils.register_class(SCENELINK_OT_detect_unity_project)
     if _on_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_on_load_post)
+    if _on_save_post not in bpy.app.handlers.save_post:
+        bpy.app.handlers.save_post.append(_on_save_post)
     # bpy.data is restricted during registration; load the config just after.
     bpy.app.timers.register(_deferred_initial_load, first_interval=0.0)
     logger.debug("Preferences registered")
@@ -728,6 +747,8 @@ def unregister():
     logger.debug("Unregistering preferences...")
     if _on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load_post)
+    if _on_save_post in bpy.app.handlers.save_post:
+        bpy.app.handlers.save_post.remove(_on_save_post)
     if bpy.app.timers.is_registered(_deferred_initial_load):
         bpy.app.timers.unregister(_deferred_initial_load)
     bpy.utils.unregister_class(SCENELINK_OT_detect_unity_project)
