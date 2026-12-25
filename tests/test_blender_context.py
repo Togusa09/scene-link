@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from scene_link import blender_context
 
-from .test_collection_export import make_collection, make_object, make_scene
+from .test_collection_export import make_collection, make_object
 
 
 class TestSelectionStateHelpers(unittest.TestCase):
@@ -40,60 +40,49 @@ class TestSelectionStateHelpers(unittest.TestCase):
         self.assertIs(context.view_layer.objects.active, active)
 
 
+def _layer(collection, children=(), exclude=False, hide_viewport=False):
+    layer = MagicMock(collection=collection, children=list(children), exclude=exclude, hide_viewport=hide_viewport)
+    layer.as_pointer.return_value = id(layer)
+    return layer
+
+
 class TestVisibilityOverrideHelpers(unittest.TestCase):
 
-    def _make_visibility_context(self, export_collection):
-        scene = make_scene(make_collection("Scene", children=[export_collection]))
-        context = MagicMock()
-        context.view_layer.layer_collection = MagicMock()
-        context.view_layer.layer_collection.as_pointer.return_value = 100
-        context.view_layer.layer_collection.collection = scene.collection
-        context.view_layer.layer_collection.children = []
-        return context
-
     def test_override_and_restore_visibility_state(self):
-        export_root = make_collection("90_Export")
-        child = make_collection("Leaf")
-        export_root.children = [child]
-        hidden_obj = make_object("HiddenPart", hidden=True)
-        hidden_obj.hide_viewport = True
-        hidden_obj.hide_select = True
-        hidden_obj.hide_set = MagicMock(side_effect=lambda value: setattr(hidden_obj, "hide_viewport", bool(value)))
-        export_root.objects = MagicMock()
-        export_root.objects.__iter__.side_effect = lambda: iter([hidden_obj])
-        export_root.objects.__len__.side_effect = lambda: 1
-
-        layer_collection = MagicMock()
-        layer_collection.as_pointer.return_value = 200
-        layer_collection.collection = export_root
-        layer_collection.children = []
-        layer_collection.exclude = True
-        layer_collection.hide_viewport = True
-
+        disabled, hidden, plain = make_object("Disabled"), make_object("Hidden"), make_object("Plain")
+        for obj in (disabled, hidden, plain):
+            obj.hide_viewport = obj.hide_select = False
+            obj.hide_get = MagicMock(return_value=obj is hidden)
+            obj.hide_set = MagicMock()
+        disabled.hide_viewport = disabled.hide_select = True
+        export_root = make_collection("90_Export", objects=[disabled, hidden, plain])
+        export_root.hide_viewport = True
+        scene = make_collection("Scene", children=[export_root])
+        layer = _layer(export_root, exclude=True, hide_viewport=True)
         context = MagicMock()
-        context.view_layer.layer_collection = MagicMock()
-        context.view_layer.layer_collection.as_pointer.return_value = 100
-        context.view_layer.layer_collection.collection = make_collection("Scene")
-        context.view_layer.layer_collection.children = [layer_collection]
+        context.view_layer.layer_collection = _layer(scene, [layer])
 
-        with patch("scene_link.blender_context._find_layer_collection_recursive", return_value=layer_collection):
-            backup = blender_context._override_visibility_for_export(context, export_root)
+        backup = blender_context._override_visibility_for_export(context, export_root)
 
-        self.assertFalse(layer_collection.exclude)
-        self.assertFalse(layer_collection.hide_viewport)
-        self.assertFalse(hidden_obj.hide_viewport)
-        self.assertFalse(hidden_obj.hide_select)
+        for owner in (layer, export_root, disabled):
+            self.assertFalse(owner.hide_viewport)
+        self.assertFalse(layer.exclude or disabled.hide_select)
+        hidden.hide_set.assert_called_once_with(False)
 
         blender_context._restore_visibility_override(backup)
 
-        self.assertTrue(layer_collection.exclude)
-        self.assertTrue(layer_collection.hide_viewport)
-        self.assertTrue(hidden_obj.hide_viewport)
-        self.assertTrue(hidden_obj.hide_select)
+        for owner in (layer, export_root, disabled):
+            self.assertTrue(owner.hide_viewport)
+        self.assertTrue(layer.exclude and disabled.hide_select)
+        self.assertFalse(plain.hide_viewport or plain.hide_select)
+        # Hidden with H is a state of its own: it must come back too.
+        self.assertEqual([c.args for c in hidden.hide_set.call_args_list], [(False,), (True,)])
+        plain.hide_set.assert_not_called()
 
     def test_override_with_missing_context_returns_empty_backup(self):
         backup = blender_context._override_visibility_for_export(None, None)
-        self.assertEqual(backup, {"objects": [], "collections": [], "layer_collections": []})
+        self.assertEqual(backup, {"attributes": [], "hidden_objects": []})
+        blender_context._restore_visibility_override(backup)
 
 
 if __name__ == "__main__":

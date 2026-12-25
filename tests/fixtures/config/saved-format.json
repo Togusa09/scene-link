@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Modèle <été> \"№ 1\" a/b\\c 日本",
+    "engineRoot": "."
+  },
+  "metadata": {
+    "legacyPrefixes": [],
+    "definitions": {
+      "zone": {
+        "label": "Zone",
+        "values": {
+          "SOUTH": "South",
+          "NORTH": "North"
+        },
+        "aliases": {}
+      }
+    }
+  },
+  "assetTypes": {
+    "PROP": {
+      "label": "Prop",
+      "requiredMetadata": [
+        "zone",
+        "name"
+      ],
+      "pathTemplate": "Assets/{zone}/{name}",
+      "requiresPartKind": false,
+      "sceneTemplate": {
+        "objects": [
+          {
+            "name": "Root",
+            "collection": "05_Markers",
+            "location": [
+              0,
+              -3.5,
+              0.12
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

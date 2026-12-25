@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Lower-case value key" },
+  "metadata": {
+    "definitions": {
+      "faction": { "label": "Faction", "values": { "ares": "Ares" } }
+    }
+  },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  }
+}

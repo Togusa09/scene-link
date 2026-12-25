@@ -77,11 +77,17 @@ After copying, verify the structure exists:
 {BLENDER_ADDONS}/scene_link/
 ├── __init__.py
 ├── constants.py
+├── project_config.py
+├── project_domain.py
 ├── path_utils.py
 ├── logging_utils.py
 ├── validation.py
 ├── operators.py
 ├── preferences.py
+├── bulk_export_panel.py
+├── collection_export.py
+├── scene_collections.py
+├── scene_template.py
 ├── ui_panel.py
 ├── README.md
 └── tests/
@@ -145,10 +151,11 @@ In the Preferences window:
 
 With the plugin enabled, click the **▼** arrow to expand the entry:
 
-- **Unity Project Path** — Path to your Space1 Unity project root
-- **Auto-Detect** button — Automatically find your Unity project
+- **Project Config** — A fallback `scenelink.config.json` for .blend files with none above them. A config found above the .blend file always wins. See [Project config](PROJECT_CONFIG.md).
+- **Unity Project Path** — A fallback Unity project root, for a config without `engineRoot`.
+- **Auto-Detect** buttons — Find the config or the Unity project automatically
 
-**Recommended:** Click **Auto-Detect** to let the plugin find your project automatically.
+**Recommended:** Commit `scenelink.config.json` at the repository root and let the add-on find it.
 
 ### Step 5: Quit & Reopen Blender
 
@@ -169,7 +176,7 @@ Close Blender completely, then reopen it. The plugin will be loaded and ready to
 1. Open Blender (any project)
 2. Press **N** to open the Properties panel (right side of 3D Viewport)
 3. Look for a **"SceneLink"** tab
-4. ✅ You should see the "**SceneLink Publisher**" panel
+4. ✅ You should see the "**SceneLink Export**" panel
 
 If the panel doesn't appear:
 
@@ -235,7 +242,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 
 1. Make sure plugin is **enabled** (checkbox checked) in Preferences
 2. Press **N** to open Properties panel (may be closed)
-3. Look for **Space1** tab (may be after other tabs)
+3. Look for the **SceneLink** tab (may be after other tabs)
 4. If still missing:
    - Close Blender
    - Delete `~/.config/blender/{VERSION}/` (or equivalent for your OS) to reset
@@ -246,9 +253,9 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 
 **Solutions:**
 
-1. Your `.blend` file is not inside the Space1 project
-2. Or `Space1.slnx` / `Unity-Project.slnx` is missing from Unity project root
-3. **Workaround:** Manually set the path in Preferences:
+1. The project config has no `project.engineRoot`. Set it to the Unity project folder, relative to the config file; this is the recommended fix.
+2. **Auto-Detect** searches up from the .blend file for a Unity project (a folder with `ProjectSettings/ProjectVersion.txt`, `Assets` and `Packages`), checking each folder and its child folders. It stops after the folder holding `.git` or `scenelink.config.json`, and finds nothing when two Unity projects sit side by side.
+3. **Or** set the path in Preferences:
    - Edit → Preferences → Add-ons → SceneLink Publisher
    - Click folder icon next to "Unity Project Path"
    - Navigate to your Unity project root
@@ -259,7 +266,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 **Solutions:**
 
 1. Check System Console (Window → Toggle System Console on Windows)
-2. Look for error messages with "[Space1]" prefix
+2. Look for error messages with the "[Space1]" prefix (the add-on's log name, not yet renamed)
 3. Common errors:
    - **"Module not found"** — Python import issue, verify `__init__.py` exists
    - **"Class not registered"** — Blender API issue, try updating to Blender 3.6+
@@ -272,8 +279,8 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 1. Make sure you **save the .blend file** (File → Save) after using the plugin
 2. Plugin stores metadata in blend file custom properties
 3. Closing without saving = settings lost
-4. Test: Set asset type, click "Refresh Path", save .blend, close, reopen
-   - Asset type and path should still be selected
+4. Test: Set asset type, click "Refresh List", save .blend, close, reopen
+   - Asset type and metadata should still be set
 
 ---
 
@@ -281,7 +288,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 
 1. **See TESTING.md** for manual testing workflow
 2. **See README.md** in plugin folder for usage documentation
-3. **Check preferences** and run Auto-Detect for your Unity project
+3. **Set up your project**: follow the [setup guide](SETUP_GUIDE.md)
 4. **Test with a sample .blend** (provided in TESTING.md)
 
 ---
@@ -293,7 +300,7 @@ tests/test_path_generation.py::TestPathGeneration::test_plug_asset_export_path P
 - Verify Blender version is **5.0 or later**
 - On Windows, ensure file paths don't have invalid characters
 
-For unresolved issues, save the System Console output and check the main Space1 repository issues tracker.
+For unresolved issues, save the System Console output and open an issue on the [SceneLink issue tracker](https://github.com/Togusa09/scene-link/issues).
 
 ---
 

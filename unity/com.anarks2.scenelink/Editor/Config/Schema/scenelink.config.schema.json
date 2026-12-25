@@ -1,0 +1,530 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Togusa09/scene-link/schema/scenelink.config.schema.json",
+  "title": "SceneLink project config",
+  "description": "Shared project config read by the SceneLink Blender add-on and its engine packages. Design: docs/design/shared-config-and-engine-packages.md. Engine-only settings (render-pipeline property names, layers, output folders, import order, hooks) do not belong here.",
+  "type": "object",
+  "required": ["schemaVersion", "project", "assetTypes"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Optional pointer to this schema, for editor support.",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "description": "Config format version. Readers reject versions they do not know.",
+      "enum": ["1.0"]
+    },
+    "project": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "engine": {
+          "description": "Engine the project targets, e.g. \"unity\". Informational for the Blender side.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "engineRoot": {
+          "description": "Engine project folder, relative to the folder holding this config file. Path templates are resolved under it.",
+          "type": "string",
+          "default": ".",
+          "pattern": "^(?![/\\\\])(?![A-Za-z]:)[^\\\\]+$"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "propertyPrefix": {
+          "description": "Prefix for custom-property keys written to .blend and FBX files.",
+          "$ref": "#/$defs/propertyPrefix",
+          "default": "scenelink_"
+        },
+        "legacyPrefixes": {
+          "description": "Older prefixes that are still read, never written, in order of preference.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/propertyPrefix" },
+          "uniqueItems": true,
+          "default": []
+        },
+        "definitions": {
+          "description": "Enumerated metadata fields. Each key is also a path-template placeholder and, with propertyPrefix, a custom-property key.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/definitionKey" },
+          "additionalProperties": { "$ref": "#/$defs/metadataDefinition" },
+          "default": {}
+        }
+      }
+    },
+    "assetTypes": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/valueKey" },
+      "additionalProperties": { "$ref": "#/$defs/assetType" }
+    },
+    "genericPart": {
+      "description": "The built-in Generic part kind (key GENERIC), which every asset type gets besides its own part kinds: reusable parts without special rules, such as detail greebles. Each child collection of collectionPath exports to folder, named after the collection, and needs no metadata. A part kind an asset type itself defines as GENERIC replaces it there.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "label": { "$ref": "#/$defs/label", "default": "Generic" },
+        "collectionPath": { "$ref": "#/$defs/collectionPath", "default": "90_Export/EXP_Generic" },
+        "folder": {
+          "description": "Output folder, relative to project.engineRoot. No placeholders.",
+          "$ref": "#/$defs/plainPath",
+          "default": "Assets/Models/Generic"
+        }
+      }
+    },
+    "export": {
+      "description": "Options that apply to every export.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metadataSidecar": {
+          "description": "Write <file>.scenelink.json beside every exported file: its asset type, part kind, metadata and per-object custom properties. For tools and engines that don't read custom properties from the model file.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "conventions": {
+      "description": "Naming conventions shared by Blender and the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prefabMarkerPrefix": { "$ref": "#/$defs/namePrefix", "default": "Prefab_" },
+        "pinMarkerPrefix": { "$ref": "#/$defs/namePrefix", "default": "Pin_" },
+        "colliders": {
+          "description": "Object-name prefixes that mark collision geometry, per collider shape.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mesh": { "$ref": "#/$defs/namePrefixList", "default": ["UCX_", "MCDCX_"] },
+            "box": { "$ref": "#/$defs/namePrefixList", "default": ["UBX_"] },
+            "sphere": { "$ref": "#/$defs/namePrefixList", "default": ["USP_"] },
+            "capsule": { "$ref": "#/$defs/namePrefixList", "default": ["UCP_"] }
+          }
+        },
+        "textureSuffixes": {
+          "description": "Texture file-name suffixes, appended to the model's base name.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "albedo": { "$ref": "#/$defs/nameSuffix", "default": "_Albedo" },
+            "normal": { "$ref": "#/$defs/nameSuffix", "default": "_Normal" },
+            "mask": { "$ref": "#/$defs/nameSuffix", "default": "_Mask" }
+          }
+        },
+        "upAxis": {
+          "description": "Up axis of exported files.",
+          "enum": ["X", "Y", "Z", "-X", "-Y", "-Z"],
+          "default": "Z"
+        }
+      }
+    },
+    "customProperties": {
+      "description": "Per-object custom properties exported in FBX files for the engine to read. The full key is metadata.propertyPrefix + this key.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/definitionKey" },
+      "additionalProperties": { "$ref": "#/$defs/customProperty" },
+      "default": {}
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "valueKey": {
+      "description": "Upper-case key: asset types, part kinds, metadata values and aliases.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "definitionKey": {
+      "description": "Lower-case key: metadata definitions and custom properties. 'name' and 'section' are built-in free-text fields, and 'part' and 'collection' are placeholders of file-name templates.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "not": { "enum": ["name", "section", "part", "collection"] }
+    },
+    "fieldKey": {
+      "description": "A metadata definition key or a built-in field ('name', 'section').",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "propertyPrefix": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*_$"
+    },
+    "namePrefix": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9]*_$"
+    },
+    "namePrefixList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/namePrefix" },
+      "uniqueItems": true
+    },
+    "nameSuffix": {
+      "type": "string",
+      "pattern": "^_[A-Za-z0-9_]+$"
+    },
+    "pathTemplate": {
+      "description": "Output folder, relative to project.engineRoot, with {placeholder} fields. Forward slashes only; no leading or trailing slash, empty segment or '..' segment. The file name is not part of the template.",
+      "type": "string",
+      "pattern": "^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.(?:/|$))(?:[^{}\\\\]|\\{[a-z][a-z0-9_]*\\})+$"
+    },
+    "plainPath": {
+      "description": "A pathTemplate without placeholders.",
+      "type": "string",
+      "pattern": "^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.(?:/|$))[^{}\\\\]+$"
+    },
+    "nameToken": {
+      "description": "Letters, digits, '_' and '-'.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "templateName": {
+      "description": "A Blender object or collection name in a scene template. {name} is the asset's name. In an entry with forEach, {item} is the list item and {index} its two-digit position (01, 02, ...).",
+      "type": "string",
+      "pattern": "^(?:[^/{}]|\\{[a-z][a-z0-9_]*\\})+$"
+    },
+    "templatePath": {
+      "description": "Slash-separated Blender collection names, with the same placeholders as templateName.",
+      "type": "string",
+      "pattern": "^(?:[^/{}]|\\{[a-z][a-z0-9_]*\\})+(?:/(?:[^/{}]|\\{[a-z][a-z0-9_]*\\})+)*$"
+    },
+    "vector": {
+      "description": "Three numbers: X, Y, Z.",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "fileNameTemplate": {
+      "description": "Suggested export file name, without extension. Letters, digits, '_' and '-', {placeholder} fields as in pathTemplate, {part}, the part kind's label, and {collection}, the export collection's name (without EXP_ or a .001 suffix, spaces as '_'; the .blend file's name for loose objects). Values have spaces removed; an empty value shows the field's label. Text in [brackets] holds at least one placeholder and is left out when one of them is empty or its conditionalMetadata condition doesn't hold. Groups don't nest.",
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\}|\\[(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\})*\\{[a-z][a-z0-9_]*\\}(?:[A-Za-z0-9_-]|\\{[a-z][a-z0-9_]*\\})*\\])+$"
+    },
+    "collectionPath": {
+      "description": "Slash-separated Blender collection names.",
+      "type": "string",
+      "pattern": "^[^/]+(?:/[^/]+)*$"
+    },
+    "condition": {
+      "description": "Matches when every listed metadata field has the given value key.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/definitionKey" },
+      "additionalProperties": { "$ref": "#/$defs/valueKey" }
+    },
+    "pathTemplateOverrides": {
+      "description": "Alternative templates, tried in order. One is used when its condition matches and all of its placeholders have values; otherwise pathTemplate is used.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["when", "pathTemplate"],
+        "additionalProperties": false,
+        "properties": {
+          "when": { "$ref": "#/$defs/condition" },
+          "pathTemplate": { "$ref": "#/$defs/pathTemplate" }
+        }
+      }
+    },
+    "metadataDefinition": {
+      "type": "object",
+      "required": ["label", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "#/$defs/label" },
+        "description": { "type": "string" },
+        "values": {
+          "description": "Value key to display name. The display name is what path templates receive.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/valueKey" },
+          "additionalProperties": { "$ref": "#/$defs/label" }
+        },
+        "aliases": {
+          "description": "Old value keys, read and mapped to a current value key.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/valueKey" },
+          "additionalProperties": { "$ref": "#/$defs/valueKey" }
+        },
+        "nameTokens": {
+          "description": "Object-name suffix that also selects a value, for files without the custom property.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/valueKey" },
+          "additionalProperties": { "$ref": "#/$defs/nameSuffix" }
+        }
+      }
+    },
+    "assetType": {
+      "type": "object",
+      "required": ["label"],
+      "anyOf": [
+        { "required": ["pathTemplate"] },
+        { "required": ["partKinds"] }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "#/$defs/label" },
+        "requiredMetadata": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fieldKey" },
+          "uniqueItems": true,
+          "default": []
+        },
+        "conditionalMetadata": {
+          "description": "Fields required only when a condition holds.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/fieldKey" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["when"],
+            "additionalProperties": false,
+            "properties": {
+              "when": { "$ref": "#/$defs/condition" }
+            }
+          }
+        },
+        "pathTemplate": {
+          "description": "Output folder for single (non-bulk) export of this asset type.",
+          "$ref": "#/$defs/pathTemplate"
+        },
+        "pathTemplateOverrides": { "$ref": "#/$defs/pathTemplateOverrides" },
+        "fileNameTemplate": {
+          "description": "File name for this asset type. Without one, single export suggests the name and bulk export the collection's own name.",
+          "$ref": "#/$defs/fileNameTemplate"
+        },
+        "requiresPartKind": {
+          "description": "Single export needs a part kind to be chosen.",
+          "type": "boolean",
+          "default": false
+        },
+        "partKinds": {
+          "description": "Bulk-export part kinds.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/valueKey" },
+          "additionalProperties": { "$ref": "#/$defs/partKind" }
+        },
+        "assembly": {
+          "description": "Engine-side assembly of part prefabs at Prefab_ markers. Output folders are engine settings, not part of this block.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "modulePrefix": {
+              "description": "Parts whose token starts with this prefix are placed only at markers, never at the assembly root.",
+              "$ref": "#/$defs/namePrefix"
+            }
+          }
+        },
+        "sceneTemplate": {
+          "description": "What Create Export Collections adds to a scene of this asset type, besides its part kinds' collectionPaths. Without one: 00_Reference and 01_Models.",
+          "$ref": "#/$defs/sceneTemplate"
+        }
+      }
+    },
+    "sceneTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lists": {
+          "description": "Lists of names the artist fills in, e.g. deck names. An entry with forEach is repeated for each item.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/fieldKey" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["label"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "$ref": "#/$defs/label" },
+              "default": { "type": "array", "items": { "$ref": "#/$defs/label" }, "default": [] }
+            }
+          }
+        },
+        "options": {
+          "description": "Switches the artist sets. An entry with option is created only when that switch is on.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/fieldKey" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["label"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "$ref": "#/$defs/label" },
+              "default": { "type": "boolean", "default": false }
+            }
+          }
+        },
+        "collections": {
+          "description": "Collections to create, in order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "$ref": "#/$defs/templatePath" },
+              "children": {
+                "description": "Collections inside path.",
+                "type": "array",
+                "items": { "$ref": "#/$defs/templateName" }
+              },
+              "forEach": { "$ref": "#/$defs/fieldKey" },
+              "option": { "$ref": "#/$defs/fieldKey" }
+            }
+          }
+        },
+        "objects": {
+          "description": "Marker empties and blockout primitives to create. An object that already exists in the scene is left alone.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "collection"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "$ref": "#/$defs/templateName" },
+              "collection": {
+                "description": "Path of the collection that holds the object. It is created when missing.",
+                "$ref": "#/$defs/templatePath"
+              },
+              "type": {
+                "description": "EMPTY, or a primitive mesh 2 units across: scale sets its size.",
+                "enum": ["EMPTY", "CUBE", "CYLINDER"],
+                "default": "EMPTY"
+              },
+              "location": { "$ref": "#/$defs/vector", "default": [0, 0, 0] },
+              "rotation": {
+                "description": "XYZ Euler angles in degrees.",
+                "$ref": "#/$defs/vector",
+                "default": [0, 0, 0]
+              },
+              "scale": { "$ref": "#/$defs/vector", "default": [1, 1, 1] },
+              "forEach": { "$ref": "#/$defs/fieldKey" },
+              "offset": {
+                "description": "With forEach, added to location once for each item before this one.",
+                "$ref": "#/$defs/vector",
+                "default": [0, 0, 0]
+              },
+              "option": { "$ref": "#/$defs/fieldKey" }
+            }
+          }
+        },
+        "pins": {
+          "description": "A ring of connector pin markers, <pinMarkerPrefix><Name>_<label>_<Index>__<type>, repeated in each listed collection. The artist chooses how many.",
+          "type": "object",
+          "required": ["collections"],
+          "additionalProperties": false,
+          "properties": {
+            "collections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["collection", "label"],
+                "additionalProperties": false,
+                "properties": {
+                  "collection": { "$ref": "#/$defs/templatePath" },
+                  "label": { "$ref": "#/$defs/nameToken" },
+                  "mirror": {
+                    "description": "Mirror the ring, for the mating side.",
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            },
+            "defaultCount": { "type": "integer", "minimum": 1, "maximum": 64, "default": 4 },
+            "radius": { "type": "number", "minimum": 0, "default": 0.12 },
+            "axis": {
+              "description": "The ring's axis: the connector's mating direction.",
+              "enum": ["X", "Y", "Z"],
+              "default": "X"
+            },
+            "type": {
+              "description": "Resource type new pins get.",
+              "$ref": "#/$defs/nameToken",
+              "default": "Power_Low"
+            }
+          }
+        }
+      }
+    },
+    "partKind": {
+      "type": "object",
+      "required": ["collectionPath", "pathTemplate"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "#/$defs/label" },
+        "collectionPath": { "$ref": "#/$defs/collectionPath" },
+        "pathTemplate": { "$ref": "#/$defs/pathTemplate" },
+        "pathTemplateOverrides": { "$ref": "#/$defs/pathTemplateOverrides" },
+        "fileNameTemplate": {
+          "description": "File name for this part kind, in place of its asset type's.",
+          "$ref": "#/$defs/fileNameTemplate"
+        },
+        "requiresSection": {
+          "description": "The part needs a section value (e.g. one deck of several).",
+          "type": "boolean",
+          "default": false
+        },
+        "exportChildren": {
+          "description": "True: each child collection of collectionPath is one export. False: the collection itself is.",
+          "type": "boolean",
+          "default": false
+        },
+        "includeLooseObjects": {
+          "description": "With exportChildren, objects linked directly to the collection (not in a child) are one more export, named after the .blend file.",
+          "type": "boolean",
+          "default": false
+        },
+        "groupRoot": {
+          "description": "Export several top-level objects under one temporary empty, <Collection>_Root, so the engine imports them with a common root.",
+          "type": "boolean",
+          "default": false
+        },
+        "instanceMarkers": {
+          "description": "Export collection instances as conventions.prefabMarkerPrefix marker empties for the engine to place prefabs at, instead of their geometry.",
+          "type": "boolean",
+          "default": false
+        },
+        "pinManifest": {
+          "description": "Write connector pin sidecars (<file>.splicing.json and <file>.svg) beside each export, from the pinMarkerPrefix empties.",
+          "$ref": "#/$defs/pinManifest"
+        }
+      }
+    },
+    "pinManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "definitions": {
+          "description": "Collection holding the pin markers; {name} is the asset's name. Without one, the exported objects' own pins are used.",
+          "$ref": "#/$defs/templatePath"
+        },
+        "mirror": {
+          "description": "Mirror pin positions left to right, for the mating side.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "customProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "definition": {
+          "description": "Metadata definition listing the allowed values. Without one, the value is free text.",
+          "$ref": "#/$defs/definitionKey"
+        },
+        "description": { "type": "string" }
+      }
+    }
+  }
+}

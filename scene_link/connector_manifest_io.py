@@ -2,12 +2,10 @@
 
 The exporter treats pin marker empties as the source of truth for pin layout.
 Convention:
-- Marker object name starts with ``Pin_``.
-- Optional custom props can override name/type/order:
-    - ``scenelink_pin_name``
-    - ``scenelink_pin_type``
-    - ``scenelink_pin_order``
-    - Legacy fallback: ``space1_pin_name``, ``space1_pin_type``, ``space1_pin_order``
+- Marker object name starts with the config's ``pinMarkerPrefix`` (``Pin_``).
+- Optional custom props can override name, type and order: ``pin_name``,
+  ``pin_type`` and ``pin_order`` after the config's ``propertyPrefix``, or one
+  of its ``legacyPrefixes``.
 
 The module writes a JSON manifest next to the FBX, and can optionally emit a
 blueprint-style SVG schematic from the same metadata.
@@ -21,17 +19,22 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from . import project_domain
 
-_PIN_PREFIX = "Pin_"
 _DEFAULT_SVG_SIZE = 512
 
 
-def _get_pin_prop(obj: Any, suffix: str, default: Any = None) -> Any:
-    value = _get_custom_prop(obj, f"scenelink_pin_{suffix}")
-    if value is not None:
-        return value
+def _pin_prefix() -> str:
+    return project_domain.conventions()["pinMarkerPrefix"]
 
-    return _get_custom_prop(obj, f"space1_pin_{suffix}", default)
+
+def _get_pin_prop(obj: Any, suffix: str, default: Any = None) -> Any:
+    key = f"pin_{suffix}"
+    for prop_key in (project_domain.property_key(key), *project_domain.legacy_property_keys(key)):
+        value = _get_custom_prop(obj, prop_key)
+        if value is not None:
+            return value
+    return default
 
 
 def _get_custom_prop(obj: Any, key: str, default: Any = None) -> Any:
@@ -84,7 +87,7 @@ def _is_pin_marker(obj: Any) -> bool:
         return False
 
     name = str(getattr(obj, "name", "") or "")
-    if name.startswith(_PIN_PREFIX):
+    if name.startswith(_pin_prefix()):
         return True
 
     return _get_pin_prop(obj, "name") is not None or _get_pin_prop(obj, "type") is not None
@@ -96,8 +99,9 @@ def _parse_pin_name(obj: Any) -> str:
         return str(custom_name).strip()
 
     name = str(getattr(obj, "name", "") or "")
-    if name.startswith(_PIN_PREFIX):
-        name = name[len(_PIN_PREFIX):]
+    prefix = _pin_prefix()
+    if name.startswith(prefix):
+        name = name[len(prefix):]
 
     if "__" in name:
         name = name.split("__", 1)[0]
@@ -111,8 +115,9 @@ def _parse_pin_type(obj: Any) -> str:
         return str(custom_type).strip()
 
     name = str(getattr(obj, "name", "") or "")
-    if name.startswith(_PIN_PREFIX):
-        name = name[len(_PIN_PREFIX):]
+    prefix = _pin_prefix()
+    if name.startswith(prefix):
+        name = name[len(prefix):]
 
     if "__" in name:
         suffix = name.split("__", 1)[1].strip()

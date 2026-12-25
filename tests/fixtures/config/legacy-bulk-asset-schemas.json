@@ -1,0 +1,114 @@
+{
+  "asset_types": {
+    "SPACECRAFT": {
+      "part_kinds": {
+        "BLOCKOUT": {
+          "collection_path": "90_Export/EXP_Blockout",
+          "export_children": true,
+          "label": "Blockout",
+          "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requires_section": false
+        },
+        "DECK": {
+          "collection_path": "90_Export/EXP_Deck",
+          "export_children": true,
+          "label": "Deck",
+          "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requires_section": true
+        },
+        "HULL": {
+          "collection_path": "90_Export/EXP_Hull",
+          "export_children": true,
+          "label": "Hull",
+          "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requires_section": false
+        },
+        "MODULE": {
+          "collection_path": "90_Export/EXP_Module",
+          "export_children": true,
+          "label": "Module",
+          "path_template": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
+          "requires_section": true
+        }
+      },
+      "required_metadata": [
+        "faction",
+        "name"
+      ]
+    },
+    "SPLICING_CONNECTOR": {
+      "conditional_metadata": {
+        "standard": "faction == CORP"
+      },
+      "part_kinds": {
+        "PLUG": {
+          "collection_path": "90_Export/EXP_Plug",
+          "label": "Plug",
+          "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+          "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+        },
+        "SOCKET": {
+          "collection_path": "90_Export/EXP_Socket",
+          "label": "Socket",
+          "path_template": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+          "path_template_corp": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
+        }
+      },
+      "required_metadata": [
+        "faction",
+        "role"
+      ]
+    }
+  },
+  "metadata_definitions": {
+    "collision_domain": {
+      "description": "Optional collider-domain metadata for objects in exported FBX files.",
+      "name": "Collision Domain",
+      "prop_key": "scenelink_collision_domain",
+      "tokens": {
+        "EXTERNAL_HIFI": "_EXTERNAL_HIFI",
+        "EXTERNAL_LOFI": "_EXTERNAL_LOFI",
+        "INTERNAL": "_INTERNAL",
+        "MOVABLE": "_MOVABLE"
+      },
+      "values": {
+        "EXTERNAL_HIFI": "External HiFi",
+        "EXTERNAL_LOFI": "External LoFi",
+        "INTERNAL": "Internal",
+        "MOVABLE": "Movable"
+      }
+    },
+    "faction": {
+      "description": "Grouping faction used for bulk export paths and filenames.",
+      "name": "Faction",
+      "prop_key": "scenelink_faction",
+      "values": {
+        "ARES": "Ares",
+        "CORP": "Corp",
+        "LEGACY": "Legacy"
+      }
+    },
+    "role": {
+      "description": "Connector role used for bulk export paths and filenames.",
+      "name": "Role",
+      "prop_key": "scenelink_role",
+      "values": {
+        "CONTROLANALOG": "ControlAnalog",
+        "CORE": "Core",
+        "DATADIGITAL": "DataDigital",
+        "POWERHV": "PowerHV",
+        "SUITUMBILICAL": "SuitUmbilical"
+      }
+    },
+    "standard": {
+      "description": "Optional Corp connector standard used in CORP bulk export paths and filenames.",
+      "name": "Standard",
+      "prop_key": "scenelink_standard",
+      "values": {
+        "HVDEADBOLT": "HVDeadbolt",
+        "MANIFOLD": "Manifold",
+        "SECURLINK": "SecureLink"
+      }
+    }
+  }
+}

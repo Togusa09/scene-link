@@ -13,7 +13,7 @@ Or in Blender Python console:
 
 import unittest
 from pathlib import Path
-from scene_link import path_utils, constants
+from scene_link import path_utils
 
 
 class TestPathGeneration(unittest.TestCase):
@@ -84,7 +84,8 @@ class TestPathGeneration(unittest.TestCase):
     def test_plug_asset_export_path(self):
         """Test path generation for Plug splicing assets"""
         path, is_valid = path_utils.generate_export_path(
-            asset_type="PLUG",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
             standard=None,
@@ -101,7 +102,8 @@ class TestPathGeneration(unittest.TestCase):
     def test_plug_asset_export_path_with_corp_standard(self):
         """Test path generation for Corp Plug assets with selected standard."""
         path, is_valid = path_utils.generate_export_path(
-            asset_type="PLUG",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
             standard="SECURLINK",
@@ -118,7 +120,8 @@ class TestPathGeneration(unittest.TestCase):
     def test_socket_asset_export_path(self):
         """Test path generation for Socket splicing assets"""
         path, is_valid = path_utils.generate_export_path(
-            asset_type="SOCKET",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="SOCKET",
             faction="ARES",
             role="POWERHV",
             unity_project_root=self.unity_root,
@@ -145,7 +148,8 @@ class TestPathGeneration(unittest.TestCase):
     def test_missing_faction_for_splicing_asset(self):
         """Test that splicing assets fail validation without Faction"""
         path, is_valid = path_utils.generate_export_path(
-            asset_type="PLUG",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction=None,  # Missing faction
             role="CORE",
             unity_project_root=self.unity_root,
@@ -158,7 +162,8 @@ class TestPathGeneration(unittest.TestCase):
     def test_missing_role_for_splicing_asset(self):
         """Test that splicing assets fail validation without Role"""
         path, is_valid = path_utils.generate_export_path(
-            asset_type="SOCKET",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="SOCKET",
             faction="CORP",
             role=None,  # Missing role
             unity_project_root=self.unity_root,
@@ -252,10 +257,15 @@ class TestPathValidation(unittest.TestCase):
         path = "/path/to/Unity-Project/Models/Battery.fbx"
         self.assertFalse(path_utils.is_valid_unity_path(path))
     
-    def test_invalid_missing_destination(self):
-        """Test that paths without Models or Splicing are invalid"""
-        path = "/path/to/Unity-Project/Assets/_Game/Battery.fbx"
-        self.assertFalse(path_utils.is_valid_unity_path(path))
+    def test_any_folder_under_assets_is_valid(self):
+        self.assertTrue(path_utils.is_valid_unity_path("/path/to/Unity-Project/Assets/Battery.fbx"))
+        self.assertTrue(path_utils.is_valid_unity_path("/path/to/Unity-Project/Assets/Art/Props/Battery.fbx"))
+
+    def test_the_engine_roots_own_assets_folder_is_the_one_that_counts(self):
+        root = "C:/Projects/Game"
+        self.assertTrue(path_utils.is_valid_unity_path("C:\\Projects\\Game\\Assets\\Art\\A.fbx", root))
+        self.assertFalse(path_utils.is_valid_unity_path("C:/Projects/Other/Assets/Art/A.fbx", root))
+        self.assertFalse(path_utils.is_valid_unity_path("C:/Projects/Game/Assets/../A.fbx", root))
     
     def test_windows_backslash_path_validation(self):
         """Test that Windows backslash paths are validated correctly"""
@@ -295,7 +305,7 @@ def run_tests():
 # ---------------------------------------------------------------------------
 
 class TestBulkExportPath(unittest.TestCase):
-    """Tests for path_utils.generate_bulk_export_path using BULK_ASSET_SCHEMAS."""
+    """Tests for path_utils.generate_bulk_export_path using the space1.json part kinds."""
 
     def setUp(self):
         self.unity_root = "/home/user/Space1/Unity-Project"
@@ -410,8 +420,8 @@ class TestBulkExportPath(unittest.TestCase):
     def test_get_part_kind_schema_returns_entry(self):
         entry = path_utils.get_part_kind_schema("SPACECRAFT", "HULL")
         self.assertIsNotNone(entry)
-        self.assertIn("collection_path", entry)
-        self.assertIn("path_template", entry)
+        self.assertIn("collectionPath", entry)
+        self.assertIn("pathTemplate", entry)
 
     def test_get_bulk_asset_type_registry_uses_asset_types_parent(self):
         registry = path_utils.get_bulk_asset_type_registry()
@@ -421,7 +431,7 @@ class TestBulkExportPath(unittest.TestCase):
     def test_get_bulk_metadata_definition_returns_shared_values(self):
         definition = path_utils.get_bulk_metadata_definition("faction")
         self.assertIsNotNone(definition)
-        self.assertEqual(definition.get("name"), "Faction")
+        self.assertEqual(definition.get("label"), "Faction")
         self.assertIn("LEGACY", definition.get("values", {}))
 
     def test_get_part_kind_schema_unknown_returns_none(self):
@@ -438,23 +448,23 @@ class TestBulkExportPath(unittest.TestCase):
 
     def test_schema_requires_section_deck(self):
         entry = path_utils.get_part_kind_schema("SPACECRAFT", "DECK")
-        self.assertTrue(entry.get("requires_section"))
+        self.assertTrue(entry.get("requiresSection"))
 
     def test_schema_requires_section_hull_false(self):
         entry = path_utils.get_part_kind_schema("SPACECRAFT", "HULL")
-        self.assertFalse(entry.get("requires_section", False))
+        self.assertFalse(entry.get("requiresSection", False))
 
     def test_schema_export_children_spacecraft(self):
         """Spacecraft part kinds should list children, not the grouping collection itself."""
         for kind in ("HULL", "DECK", "MODULE", "BLOCKOUT"):
             entry = path_utils.get_part_kind_schema("SPACECRAFT", kind)
-            self.assertTrue(entry.get("export_children", False), f"{kind} should have export_children=True")
+            self.assertTrue(entry.get("exportChildren", False), f"{kind} should have exportChildren=True")
 
     def test_schema_export_children_connector_false(self):
         """Connector part kinds export the collection itself, not its children."""
         for kind in ("PLUG", "SOCKET"):
             entry = path_utils.get_part_kind_schema("SPLICING_CONNECTOR", kind)
-            self.assertFalse(entry.get("export_children", False), f"{kind} should have export_children=False (default)")
+            self.assertFalse(entry.get("exportChildren", False), f"{kind} should have exportChildren=False (default)")
 
     def test_unknown_asset_type_fails(self):
         path, ok = path_utils.generate_bulk_export_path(

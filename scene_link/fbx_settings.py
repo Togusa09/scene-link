@@ -12,7 +12,7 @@ def build_export_settings(base_settings, valid_props, filepath, **overrides):
         base_settings: Base export settings dict to start from.
         valid_props: Iterable of valid FBX operator property names.
         filepath: Export file path to always preserve.
-        overrides: Optional property overrides such as use_selected or
+        overrides: Optional property overrides such as use_selection or
             use_active_collection.
 
     Returns:

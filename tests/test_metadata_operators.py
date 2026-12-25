@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 import bpy
-from scene_link import operators, constants
+from scene_link import operators
 
 def make_object(name):
     obj = MagicMock()
@@ -16,25 +16,8 @@ def make_object(name):
 
 class TestMetadataOperators(unittest.TestCase):
 
-    def setUp(self):
-        self.registry_backup = constants.BULK_ASSET_SCHEMAS.copy()
-        
-        # Ensure collision_domain is in the schema for tests
-        constants.BULK_ASSET_SCHEMAS["metadata_definitions"]["collision_domain"] = {
-            "name": "Collision Domain",
-            "prop_key": "scenelink_collision_domain",
-            "values": {
-                "INTERNAL": "Internal",
-                "EXTERNAL_LOFI": "External LoFi",
-            },
-            "tokens": {
-                "INTERNAL": "_INTERNAL",
-                "EXTERNAL_LOFI": "_EXTERNAL_LOFI",
-            }
-        }
-
-    def tearDown(self):
-        constants.BULK_ASSET_SCHEMAS = self.registry_backup
+    # collision_domain comes from space1.json's customProperties, which
+    # conftest.py makes the active project config.
 
     @patch("scene_link.operators._iter_selected_with_optional_children")
     def test_apply_metadata_sets_property(self, mock_iter):
@@ -114,6 +97,39 @@ class TestMetadataOperators(unittest.TestCase):
         # For collision_domain it is "scenelink_collision_domain"
         obj.__delitem__.assert_any_call("scenelink_collision_domain")
         self.assertEqual(obj.name, "TestObj")
+
+
+class TestObjectMetadataDefinitions(unittest.TestCase):
+
+    def test_object_menu_lists_config_custom_properties(self):
+        definitions = operators.object_metadata_definitions()
+        self.assertEqual(list(definitions), ["collision_domain"])
+        entry = definitions["collision_domain"]
+        self.assertEqual(entry["label"], "Collision Domain")
+        self.assertEqual(entry["prop_key"], "scenelink_collision_domain")
+        self.assertEqual(entry["tokens"]["MOVABLE"], "_MOVABLE")
+
+    def test_apply_unknown_key_is_cancelled(self):
+        mock_self = MagicMock()
+        mock_self.metadata_key = "faction"  # a definition, but not a customProperty
+        result = operators.SCENELINK_OT_apply_metadata.execute(mock_self, MagicMock())
+        self.assertEqual(result, {"CANCELLED"})
+
+    @patch("scene_link.operators._iter_selected_with_optional_children")
+    def test_apply_and_clear_redraw_open_editors(self, mock_iter):
+        # Without a redraw, the Custom Properties list stays stale until the file is saved.
+        mock_iter.return_value = [make_object("TestObj")]
+        area = MagicMock()
+        context = MagicMock()
+        context.window_manager.windows = [MagicMock(screen=MagicMock(areas=[area]))]
+
+        apply_self = MagicMock(metadata_key="collision_domain", value="INTERNAL", include_children=True, append_name_token=False)
+        operators.SCENELINK_OT_apply_metadata.execute(apply_self, context)
+        self.assertEqual(area.tag_redraw.call_count, 1)
+
+        clear_self = MagicMock(metadata_key="collision_domain", include_children=True, strip_name_tokens=False)
+        operators.SCENELINK_OT_clear_metadata.execute(clear_self, context)
+        self.assertEqual(area.tag_redraw.call_count, 2)
 
 
 if __name__ == "__main__":

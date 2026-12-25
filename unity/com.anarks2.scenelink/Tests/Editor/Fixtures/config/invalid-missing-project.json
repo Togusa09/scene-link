@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "1.0",
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  }
+}

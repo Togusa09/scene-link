@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Dangling alias" },
+  "metadata": {
+    "definitions": {
+      "faction": {
+        "label": "Faction",
+        "values": { "LEGACY": "Legacy" },
+        "aliases": { "NASA": "OLD_SPACE" }
+      }
+    }
+  },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  }
+}

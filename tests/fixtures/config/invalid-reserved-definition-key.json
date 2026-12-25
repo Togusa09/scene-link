@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Redefines a built-in field" },
+  "metadata": {
+    "definitions": {
+      "name": { "label": "Name", "values": { "ALPHA": "Alpha" } }
+    }
+  },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  }
+}

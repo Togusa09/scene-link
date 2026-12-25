@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "project": { "name": "Custom property without its definition" },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  },
+  "customProperties": {
+    "collision_domain": { "definition": "collision_domain" }
+  }
+}

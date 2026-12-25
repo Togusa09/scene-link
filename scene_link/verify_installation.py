@@ -27,6 +27,8 @@ def check_plugin_structure():
     required_files = [
         "__init__.py",
         "constants.py",
+        "project_config.py",
+        "project_domain.py",
         "path_utils.py",
         "logging_utils.py",
         "validation.py",
@@ -75,7 +77,9 @@ def check_imports():
     print("="*60)
     
     modules_to_check = [
-        ("constants", "Asset types and FBX settings"),
+        ("constants", "FBX settings and plugin metadata"),
+        ("project_config", "Project config loading and validation"),
+        ("project_domain", "Active project config and export paths"),
         ("path_utils", "Path generation and validation"),
         ("logging_utils", "Logger with color support"),
         ("validation", "Comprehensive validation framework"),
@@ -102,14 +106,60 @@ def check_imports():
     return all_pass
 
 
+# A small config used by the checks below, so that they do not depend on the
+# project config in use.
+_CHECK_CONFIG = {
+    "schemaVersion": "1.0",
+    "project": {"name": "Verification"},
+    "metadata": {
+        "definitions": {
+            "faction": {"label": "Faction", "values": {"CORP": "Corp", "ARES": "Ares"}},
+            "role": {"label": "Role", "values": {"CORE": "Core"}},
+            "standard": {"label": "Standard", "values": {"SECURLINK": "SecureLink"}},
+        }
+    },
+    "assetTypes": {
+        "GENERAL": {"label": "General Model", "pathTemplate": "Assets/_Game/Models"},
+        "SPLICING_CONNECTOR": {
+            "label": "Splicing Connector",
+            "requiredMetadata": ["faction", "role"],
+            "requiresPartKind": True,
+            "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+            "pathTemplateOverrides": [
+                {"when": {"faction": "CORP"}, "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"}
+            ],
+            "partKinds": {
+                "PLUG": {
+                    "label": "Plug",
+                    "collectionPath": "90_Export/EXP_Plug",
+                    "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{role}/Models",
+                }
+            },
+        },
+    },
+}
+
+
+def _with_check_config(check):
+    """Run ``check`` with ``_CHECK_CONFIG`` active, then restore the project config."""
+    from scene_link import project_domain
+
+    saved = project_domain.snapshot()
+    project_domain.activate(_CHECK_CONFIG)
+    try:
+        return check()
+    finally:
+        project_domain.restore(saved)
+
+
 def check_path_utils():
     """Verify path generation logic works"""
     print("\n" + "="*60)
     print("CHECK 3: Path Utilities")
     print("="*60)
     
-    try:
-        from scene_link import path_utils, constants
+    def run():
+        from scene_link import path_utils
         
         # Test 1: General model path
         path, valid = path_utils.generate_export_path(
@@ -120,16 +170,17 @@ def check_path_utils():
         assert valid and "Models" in path
         print("  ✓ General asset path generation")
         
-        # Test 2: Splicing plug path
+        # Test 2: Splicing plug path, with a path template override
         path, valid = path_utils.generate_export_path(
-            asset_type="PLUG",
+            asset_type="SPLICING_CONNECTOR",
+            ship_part_kind="PLUG",
             faction="CORP",
             role="CORE",
-            name="Plug_Corp_SecureLink_Core",
+            standard="SECURLINK",
             unity_project_root="/path/to/Unity-Project",
-            filename="Plug_Corp_SecureLink_Core",
+            filename="Model_Plug_Corp_SecureLink_Core",
         )
-        assert valid and "Splicing/Factions/Corp/Core" in path
+        assert valid and "Splicing/Factions/Corp/SecureLink/Core" in path
         print("  ✓ Splicing asset path generation")
         
         # Test 3: Path validation
@@ -142,6 +193,9 @@ def check_path_utils():
         print("  ✓ Filename extraction from .blend")
         
         return True
+
+    try:
+        return _with_check_config(run)
     except Exception as e:
         print(f"  ✗ Path utilities check failed: {e}")
         return False
@@ -153,16 +207,16 @@ def check_validation():
     print("CHECK 4: Validation Framework")
     print("="*60)
     
-    try:
+    def run():
         from scene_link import validation
         
         # Test 1: Valid metadata
-        result = validation.validate_metadata("PLUG", faction="CORP", role="CORE", name="Example_Plug")
-        assert result.is_valid
+        result = validation.validate_metadata("SPLICING_CONNECTOR", faction="ARES", role="CORE", ship_part_kind="PLUG")
+        assert result.is_valid, result.error_messages()
         print("  ✓ Valid metadata validation")
         
         # Test 2: Invalid metadata (missing faction)
-        result = validation.validate_metadata("PLUG", faction=None, role="CORE", name="Example_Plug")
+        result = validation.validate_metadata("SPLICING_CONNECTOR", faction=None, role="CORE", ship_part_kind="PLUG")
         assert not result.is_valid
         print("  ✓ Invalid metadata detection")
         
@@ -180,41 +234,30 @@ def check_validation():
         print("  ✓ Filename validation")
         
         return True
+
+    try:
+        return _with_check_config(run)
     except Exception as e:
         print(f"  ✗ Validation check failed: {e}")
         return False
 
 
 def check_constants():
-    """Verify constants are defined correctly"""
+    """Verify constants and the project config in use"""
     print("\n" + "="*60)
-    print("CHECK 5: Plugin Constants")
+    print("CHECK 5: Plugin Constants and Project Config")
     print("="*60)
     
     try:
-        from scene_link import constants
-        
-        # Check ASSET_TYPES
-        assert "PLUG" in constants.ASSET_TYPES
-        assert "SOCKET" in constants.ASSET_TYPES
-        assert "CONTROL" in constants.ASSET_TYPES
-        assert "GENERAL" in constants.ASSET_TYPES
-        print(f"  ✓ Asset types defined ({len(constants.ASSET_TYPES)} types)")
-        
-        # Check FAMILIES
-        assert "CORP" in constants.FAMILIES
-        assert "LEGACY" in constants.FAMILIES
-        assert "ARES" in constants.FAMILIES
-        assert "LEGACY" in constants.FAMILIES
-        print(f"  ✓ Families defined ({len(constants.FAMILIES)} families)")
-        
-        # Check ROLES
-        assert "CORE" in constants.ROLES
-        assert "POWERHV" in constants.ROLES
-        assert "DATADIGITAL" in constants.ROLES
-        assert "CONTROLANALOG" in constants.ROLES
-        assert "SUITUMBILICAL" in constants.ROLES
-        print(f"  ✓ Roles defined ({len(constants.ROLES)} roles)")
+        from scene_link import constants, project_domain
+
+        # Project config in use (loaded from scenelink.config.json, or the default)
+        config_errors = project_domain.errors()
+        for error in config_errors:
+            print(f"  ✗ Project config: {error}")
+        assert not config_errors, "the project config is invalid"
+        source = project_domain.source() or "generic default (no scenelink.config.json found)"
+        print(f"  ✓ Project config: {source} ({len(project_domain.asset_types())} asset types)")
         
         # Check FBX settings
         assert "use_visible" in constants.FBX_EXPORT_SETTINGS

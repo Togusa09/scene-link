@@ -1,54 +1,60 @@
 """
-Path utilities for Space1 Blender Export Plugin.
-Handles auto-detection of Unity project, path generation, and validation.
+Path utilities for the SceneLink Blender add-on.
+Handles auto-detection of the Unity project and export path generation from
+the project config (see ``project_domain``).
 """
 
 import os
+import posixpath
 import re
 from pathlib import Path, PurePosixPath
 from typing import Optional, Tuple
-from . import constants
+from . import project_config, project_domain
 
 
-UNITY_PROJECT_ROOT_MARKERS = ("Space1.slnx", "Unity-Project.slnx")
+# A folder holding either of these ends the upward search: it is the top of the
+# project (or repository) the .blend belongs to.
+SEARCH_BOUNDARY_MARKERS = (".git", "scenelink.config.json")
 
 
 def _is_unity_project_root(candidate: Path) -> bool:
-    """Return True when a path looks like the Space1 Unity project root."""
+    """Return True when a folder looks like a Unity project root."""
     if not candidate or not candidate.is_dir():
         return False
+    return (
+        (candidate / "ProjectSettings" / "ProjectVersion.txt").is_file()
+        and (candidate / "Assets").is_dir()
+        and (candidate / "Packages").is_dir()
+    )
 
-    # Primary marker files used in this repository.
-    for marker in UNITY_PROJECT_ROOT_MARKERS:
-        if (candidate / marker).exists():
-            return True
 
-    # Fallback Unity markers for environments where solution files are absent.
-    has_project_version = (candidate / "ProjectSettings" / "ProjectVersion.txt").exists()
-    has_assets = (candidate / "Assets").is_dir()
-    has_packages = (candidate / "Packages").is_dir()
-    return has_project_version and has_assets and has_packages
+def _unity_child_projects(folder: Path) -> list:
+    try:
+        children = sorted(child for child in folder.iterdir() if child.is_dir())
+    except OSError:
+        return []
+    return [child for child in children if _is_unity_project_root(child)]
 
 
 def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
     """
-    Auto-detect the Unity project root by scanning for Space1.slnx or Unity-Project.slnx.
-    
-    Search strategy:
-    1. Start from start_path (or current working directory)
-    2. Scan up the directory tree until root
-    3. Look for files: Space1.slnx, Unity-Project.slnx
-    4. Return parent directory of the found .slnx file
-    
-    Args:
-        start_path: Starting directory (default: current working directory)
-    
-    Returns:
-        String path to Unity project root, or None if not found
-    
+    Auto-detect the Unity project root from a path inside or beside it.
+
+    A Unity project root holds ``ProjectSettings/ProjectVersion.txt``,
+    ``Assets/`` and ``Packages/``. Starting at ``start_path`` (a .blend file
+    or folder; default: the current working directory), each folder up the
+    tree is checked, then its child folders, so a Unity project beside the
+    art folder is found. Several Unity projects among one folder's children
+    are ambiguous: nothing is detected, and the config's ``engineRoot`` or the
+    preference has to name one.
+
+    The search stops after a folder holding ``.git`` or
+    ``scenelink.config.json``, so a .blend is never matched to an unrelated
+    project higher up.
+
     Example:
-        find_unity_project_root("C:\\Source\\Unity\\Space1\\Art-Source")
-        -> "C:\\Source\\Unity\\Space1\\Unity-Project"
+        find_unity_project_root("C:/Source/Game/Art-Source/Ship.blend")
+        -> "C:/Source/Game/Unity-Project"
     """
     if start_path is None:
         start_path = os.getcwd()
@@ -56,32 +62,48 @@ def find_unity_project_root(start_path: Optional[str] = None) -> Optional[str]:
     current = Path(start_path).resolve()
 
     # If a file path is passed (e.g., .blend path), scan from its directory.
-    if current.exists() and current.is_file():
+    if current.is_file() or (not current.exists() and current.suffix):
         current = current.parent
-    elif current.suffix:
-        current = current.parent
-    
-    # Scan up the tree
-    while True:
-        # Check the current path and common sibling project folder names.
-        candidates = [
-            current,
-            current / "Unity-Project",
-            current / "Engine",
-        ]
 
-        for candidate in candidates:
-            if _is_unity_project_root(candidate):
-                return str(candidate)
-        
-        # Move to parent directory
+    while True:
+        if _is_unity_project_root(current):
+            return str(current)
+
+        children = _unity_child_projects(current)
+        if len(children) == 1:
+            return str(children[0])
+        if len(children) > 1:
+            return None
+
+        if any((current / marker).exists() for marker in SEARCH_BOUNDARY_MARKERS):
+            return None
+
         parent = current.parent
         if parent == current:
-            # Reached filesystem root
-            break
+            return None
         current = parent
-    
-    return None
+
+
+def _metadata(faction=None, role=None, standard=None, name=None, section=None, extra=None) -> dict:
+    """Metadata dict for path and file-name resolution.
+
+    ``extra`` holds any other fields the project config defines (field key ->
+    value key); the named arguments win where both are given.
+    """
+    metadata = dict(extra or {})
+    for key, value in (("faction", faction), ("role", role), ("standard", standard), ("name", name), ("section", section)):
+        if value is not None or key not in metadata:
+            metadata[key] = value
+    return metadata
+
+
+def _join_export_path(engine_root: Optional[str], folder: str, filename: Optional[str]) -> str:
+    root = str(engine_root).replace("\\", "/").rstrip("/")
+    full_folder = f"{root}/{folder}"
+    if filename:
+        base = filename[:-4] if filename.endswith(".fbx") else filename
+        return f"{full_folder}/{base}.fbx"
+    return f"{full_folder}/"
 
 
 def generate_export_path(
@@ -94,110 +116,64 @@ def generate_export_path(
     ship_section: Optional[str] = None,
     unity_project_root: Optional[str] = None,
     filename: Optional[str] = None,
+    metadata: Optional[dict] = None,
 ) -> Tuple[str, bool]:
     """
-    Generate the export path based on asset metadata.
-    
-    Logic:
-    - If asset_type is SPACECRAFT:
-      -> Assets/_Game/Spacecraft/Factions/{Faction}/{Name}/Models/{filename}.fbx
-    - If asset_type is splicing (Plug, Socket, Control):
-      -> Assets/_Game/Splicing/Factions/{Faction}/{Role}/Models/{filename}.fbx
-    - Otherwise (General Model, Other):
-      -> Assets/_Game/Models/{filename}.fbx
-    
+    Generate a single-export path from the project config.
+
+    The folder is the asset type's ``pathTemplate`` (or its part kind's, when
+    the type has none), with ``pathTemplateOverrides`` applied; see
+    ``project_domain.resolve_folder``. Asset types with ``requiresPartKind``
+    need ``ship_part_kind``. A stored asset type that is now a part kind
+    (``PLUG``) is read as its owning asset type.
+
     Args:
-        asset_type: One of ASSET_TYPES keys (e.g., "PLUG", "GENERAL")
-        faction: Faction key (e.g., "CORP") - required for typed assets
-        role: Splicing role (e.g., "CORE") - required for splicing assets
-        standard: Corp sub-standard key (e.g., "SECURLINK") - optional
-        name: Asset name - required for typed assets
-        unity_project_root: Path to Unity project root; if None, auto-detect
-        filename: Base filename (without extension); if None, return folder path only
-    
+        asset_type: An asset type key from the config, e.g. "GENERAL".
+        faction, role, standard: Metadata value keys, e.g. "CORP".
+        name: Asset name ({name} placeholder).
+        ship_part_kind: Part kind key, e.g. "HULL" or "PLUG".
+        ship_section: Section name ({section} placeholder).
+        unity_project_root: Engine project root; auto-detected if None.
+        filename: Base filename (without extension); if None, return folder path only.
+        metadata: Values of other fields the config defines, e.g. {"biome": "CAVE"}.
+
     Returns:
-        Tuple of (path: str, is_valid: bool)
-        - path: Full export path (or folder if filename is None)
-        - is_valid: True if path is valid, False if missing required metadata
-    
-    Examples:
-        generate_export_path("PLUG", "CORP", "CORE", "/path/to/Unity-Project", "Plug_Corp_SecureLink_Core")
-        -> ("/path/to/Unity-Project/Assets/_Game/Splicing/Factions/Corp/Core/Models/Plug_Corp_SecureLink_Core.fbx", True)
-        
-        generate_export_path("SPACECRAFT", faction="ARES", name="Example_UtilityShuttle", ...)
-        -> (".../Assets/_Game/Spacecraft/Factions/Ares/Example_UtilityShuttle/Models/...", True)
-        
-        generate_export_path("GENERAL", None, None, "/path/to/Unity-Project", "Battery")
-        -> ("/path/to/Unity-Project/Assets/_Game/Models/Battery.fbx", True)
+        (path, is_valid). is_valid is False, with an empty path, when the
+        metadata is not enough to fill the template.
     """
     if unity_project_root is None:
-        auto_detected = find_unity_project_root()
-        if auto_detected:
-            unity_project_root = auto_detected
-        else:
-            # Return empty path and invalid flag
-            return ("", False)
-    
-    # Ensure path uses forward slashes for cross-platform compatibility
-    unity_project_root = str(unity_project_root).replace("\\", "/")
-    
-    # Determine folder path based on asset type
-    if asset_type == "SPACECRAFT":
-        if not name or not ship_part_kind or not faction:
+        unity_project_root = find_unity_project_root()
+        if not unity_project_root:
             return ("", False)
 
-        faction_name = constants.FACTIONS.get(faction, faction)
-        folder = f"{unity_project_root}/Assets/_Game/Spacecraft/{faction_name}/{name}/Models"
-    elif asset_type in constants.SPLICING_ASSET_TYPES:
-        # Splicing asset: requires Faction and Role
-        if not faction or not role:
-            return ("", False)
-        
-        faction_name = constants.FACTIONS.get(faction, faction)
-        role_name = constants.ROLES.get(role, role)
-
-        standard_name = constants.CORP_STANDARDS.get(standard, standard) if standard else None
-
-        if faction == "CORP" and standard_name:
-            folder = f"{unity_project_root}/Assets/_Game/Splicing/Factions/{faction_name}/{standard_name}/{role_name}/Models"
-        else:
-            folder = f"{unity_project_root}/Assets/_Game/Splicing/Factions/{faction_name}/{role_name}/Models"
-    else:
-        # Quick-export asset (GENERAL/OTHER): export to Models folder
-        folder = f"{unity_project_root}/Assets/_Game/Models"
-    
-    # Append filename if provided
-    if filename:
-        # Ensure filename has no extension (will add .fbx)
-        if filename.endswith(".fbx"):
-            filename = filename[:-4]
-        path = f"{folder}/{filename}.fbx"
-    else:
-        path = folder + "/"
-    
-    return (path, True)
+    asset_type, ship_part_kind = project_domain.normalize_asset_type(asset_type, ship_part_kind)
+    folder = project_domain.resolve_folder(
+        asset_type,
+        ship_part_kind,
+        _metadata(faction, role, standard, name, ship_section, metadata),
+        bulk=False,
+    )
+    if folder is None:
+        return ("", False)
+    return (_join_export_path(unity_project_root, folder, filename), True)
 
 
-def is_valid_unity_path(path: str) -> bool:
+def is_valid_unity_path(path: str, engine_root: Optional[str] = None) -> bool:
+    """True when ``path`` is a file in the engine project's ``Assets/`` folder.
+
+    With ``engine_root`` the path must be inside ``<engine_root>/Assets``.
+    Without it, any path with an ``Assets`` folder in it is accepted.
+    ``..`` segments are resolved first, and case is ignored, as it is on
+    Windows and macOS.
     """
-    Validate that a path looks like a valid Unity export destination.
-    
-    Checks:
-    - Contains /Assets/ directory
-    - Contains either /Models/, /Splicing/, or /Spacecraft/ folder
-    
-    Args:
-        path: Path to validate (forward slashes)
-    
-    Returns:
-        True if path appears valid, False otherwise
-    """
-    path = path.replace("\\", "/").lower()
-    
-    has_assets = "/assets/" in path
-    has_valid_dest = "/models/" in path or "/splicing/" in path or "/spacecraft/" in path
-    
-    return has_assets and has_valid_dest
+    text = str(path or "").strip().replace("\\", "/")
+    if not text or text.endswith("/"):
+        return False
+    normalized = posixpath.normpath(text).lower()
+    if engine_root:
+        root = posixpath.normpath(str(engine_root).strip().replace("\\", "/")).lower().rstrip("/")
+        return normalized.startswith(f"{root}/assets/")
+    return "/assets/" in f"/{normalized}"
 
 
 def resolve_relative_path(blender_path: str, unity_root: str) -> str:
@@ -242,175 +218,269 @@ def get_filename_from_blend(blender_path: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Schema-driven bulk path generation
+# Config-driven bulk path generation
 # ---------------------------------------------------------------------------
-
-def get_bulk_schema_registry() -> dict:
-    """Return the raw bulk schema registry, or an empty dict."""
-    registry = getattr(constants, "BULK_ASSET_SCHEMAS", None)
-    return registry if isinstance(registry, dict) else {}
-
+# Part kind entries are returned as the config holds them (camelCase keys:
+# collectionPath, pathTemplate, requiresSection, exportChildren).
 
 def get_bulk_asset_type_registry() -> dict:
-    """Return bulk asset-type schemas, supporting both nested and legacy layouts."""
-    registry = get_bulk_schema_registry()
-    asset_types = registry.get("asset_types")
-    if isinstance(asset_types, dict) and asset_types:
-        return asset_types
-
-    # Backward compatibility for legacy flat layouts.
-    return {
-        key: value
-        for key, value in registry.items()
-        if key != "metadata_definitions" and isinstance(value, dict)
-    }
+    """Asset type key -> config entry, for asset types that have part kinds."""
+    config_types = project_domain.active()["assetTypes"]
+    return {key: config_types[key] for key in project_domain.bulk_asset_types()}
 
 
 def get_bulk_metadata_definitions() -> dict:
-    """Return shared metadata definitions, with legacy fallback synthesis."""
-    registry = get_bulk_schema_registry()
-    metadata_definitions = registry.get("metadata_definitions")
-    if isinstance(metadata_definitions, dict) and metadata_definitions:
-        return metadata_definitions
-
-    return {
-        "faction": {
-            "name": "Faction",
-            "description": "Grouping faction used for bulk export paths and filenames.",
-            "values": dict(constants.FACTIONS),
-        },
-        "role": {
-            "name": "Role",
-            "description": "Connector role used for bulk export paths and filenames.",
-            "values": dict(constants.ROLES),
-        },
-        "standard": {
-            "name": "Standard",
-            "description": "Optional Corp connector standard used in bulk export paths and filenames.",
-            "values": dict(constants.CORP_STANDARDS),
-        },
-    }
+    """Metadata definitions from the config (label, values, aliases, nameTokens)."""
+    return project_domain.definitions()
 
 
 def get_bulk_metadata_definition(metadata_key: str) -> Optional[dict]:
-    """Return one shared metadata definition from the bulk schema."""
-    return get_bulk_metadata_definitions().get(metadata_key)
+    """Return one metadata definition from the config, or None."""
+    return project_domain.definition(metadata_key)
 
 
 def get_metadata_values_for_asset_type(asset_type: Optional[str], metadata_key: str, fallback: Optional[dict] = None) -> dict:
-    """Return metadata values for an asset type from shared schema definitions."""
-    map_key_by_metadata = {
-        "faction": "faction_values",
-        "role": "role_values",
-        "standard": "standard_values",
-    }
-    map_key = map_key_by_metadata.get(metadata_key)
-    if not map_key:
-        metadata_definition = get_bulk_metadata_definition(metadata_key) or {}
-        values = metadata_definition.get("values")
-        if isinstance(values, dict) and values:
-            return values
-        return fallback or {}
-    return _get_schema_value_map(asset_type, map_key, fallback)
+    """Value key -> display name for a metadata definition.
+
+    Values are shared by every asset type; ``asset_type`` is accepted for
+    older callers. ``fallback`` is returned when the config has no such
+    definition.
+    """
+    return project_domain.values(metadata_key) or dict(fallback or {})
 
 
 def get_required_metadata_for_asset_type(asset_type: str) -> list:
     """Return required metadata keys for an asset type."""
-    schema = get_asset_type_schema(asset_type) or {}
-    required = schema.get("required_metadata")
-    if isinstance(required, list):
-        return [str(item) for item in required if item]
-    return []
+    return project_domain.required_metadata(asset_type)
 
 
 def get_conditional_metadata_for_asset_type(asset_type: str) -> dict:
-    """Return conditional metadata rules for an asset type."""
-    schema = get_asset_type_schema(asset_type) or {}
-    conditional = schema.get("conditional_metadata")
-    if isinstance(conditional, dict):
-        return conditional
-    return {}
+    """Field -> ``when`` condition dict for an asset type."""
+    return project_domain.conditional_metadata(asset_type)
 
 
-def get_part_kind_values_for_asset_type(asset_type: str, include_other: bool = False) -> dict:
-    """Return part kind key->label mapping for an asset type from schema."""
-    schema = get_asset_type_schema(asset_type) or {}
-    part_kinds = schema.get("part_kinds")
-    values = {}
-    if isinstance(part_kinds, dict):
-        for key, entry in part_kinds.items():
-            if not isinstance(entry, dict):
-                continue
-            values[key] = str(entry.get("label") or _default_display_value(key))
+def get_part_kind_values_for_asset_type(asset_type: str) -> dict:
+    """Return part kind key->label mapping for an asset type."""
+    return project_domain.part_kind_labels(asset_type)
 
-    if include_other and "OTHER" not in values:
-        values["OTHER"] = "Other"
-    return values
 
 def get_part_kind_schema(asset_type: str, part_kind: str) -> Optional[dict]:
-    """Return the schema entry for a specific asset-type/part-kind pair, or None."""
-    schema = get_bulk_asset_type_registry().get(asset_type, {})
-    return schema.get("part_kinds", {}).get(part_kind)
+    """Return the config entry for a specific asset-type/part-kind pair, or None."""
+    return project_domain.part_kind(asset_type, part_kind)
 
 
 def get_asset_type_schema(asset_type: str) -> Optional[dict]:
-    """Return the top-level schema entry for an asset type, or None."""
-    return get_bulk_asset_type_registry().get(asset_type)
-
-
-def _default_display_value(key: Optional[str]) -> str:
-    if not key:
-        return ""
-    return str(key).replace("_", " ").title().replace(" ", "")
-
-
-def _get_schema_value_map(asset_type: Optional[str], map_key: str, fallback: Optional[dict] = None) -> dict:
-    if asset_type:
-        schema = get_asset_type_schema(asset_type) or {}
-        values = schema.get(map_key)
-        if isinstance(values, dict) and values:
-            return values
-
-    shared_key = None
-    if map_key == "faction_values":
-        shared_key = "faction"
-    elif map_key == "role_values":
-        shared_key = "role"
-    elif map_key == "standard_values":
-        shared_key = "standard"
-
-    if shared_key:
-        metadata_definition = get_bulk_metadata_definition(shared_key) or {}
-        values = metadata_definition.get("values")
-        if isinstance(values, dict) and values:
-            return values
-
-    return fallback or {}
+    """Return the config entry for an asset type, or None."""
+    return project_domain.asset_type(asset_type)
 
 
 def get_faction_values_for_asset_type(asset_type: Optional[str]) -> dict:
-    """Return faction key->label mapping for a bulk asset type."""
-    return get_metadata_values_for_asset_type(asset_type, "faction", constants.FACTIONS)
+    """Return faction key->label mapping."""
+    return project_domain.values("faction")
 
 
 def get_standard_values_for_asset_type(asset_type: Optional[str]) -> dict:
-    """Return standard key->label mapping for a bulk asset type."""
-    return get_metadata_values_for_asset_type(asset_type, "standard", constants.CORP_STANDARDS)
+    """Return standard key->label mapping."""
+    return project_domain.values("standard")
 
 
 def get_role_values_for_asset_type(asset_type: Optional[str]) -> dict:
-    """Return role key->label mapping from bulk schema config, with legacy fallback."""
-    if not asset_type and "SPLICING_CONNECTOR" in get_bulk_asset_type_registry():
-        asset_type = "SPLICING_CONNECTOR"
-    return get_metadata_values_for_asset_type(asset_type, "role", constants.ROLES)
+    """Return role key->label mapping."""
+    return project_domain.values("role")
 
 
 def get_part_kind_label(asset_type: Optional[str], part_kind: Optional[str]) -> str:
-    """Return bulk schema label for a part kind, or a readable fallback."""
-    entry = get_part_kind_schema(asset_type or "", part_kind or "")
-    if entry and entry.get("label"):
-        return str(entry.get("label"))
-    return _default_display_value(part_kind)
+    """Return the config label for a part kind, or a readable fallback."""
+    return project_domain.part_kind_label(asset_type, part_kind)
+
+
+def _token(value) -> str:
+    return str(value or "").replace(" ", "").strip()
+
+
+# A value a file name doesn't know yet, in validation patterns.
+_ANY_TOKEN_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]*"
+
+
+def collection_filename_token(collection_name: Optional[str]) -> str:
+    """Turn an export collection name into a file-name token: the ``{collection}`` value.
+
+    Drops Blender's numeric suffix (".001") and a leading "EXP_" prefix, and
+    replaces spaces with underscores: "EXP_Battery Pack.001" -> "Battery_Pack".
+    """
+    token = re.sub(r"\.\d{3}$", "", str(collection_name or "").strip())
+    if token.upper().startswith("EXP_"):
+        token = token[len("EXP_"):]
+    return token.strip().replace(" ", "_")
+
+
+def _file_name_parts(asset_type, part_kind, metadata, collection=None):
+    """The applying template's parts with each field's token ('' when empty), or None."""
+    template = project_domain.file_name_template(asset_type, part_kind)
+    if not template:
+        return None
+
+    def token(field):
+        if field == "part":
+            return _token(project_domain.part_kind_label(asset_type, part_kind)) if part_kind else ""
+        if field == "collection":
+            return collection_filename_token(collection)
+        raw = metadata.get(field)
+        if raw is None or str(raw).strip() == "":
+            return ""
+        if project_domain.definition(field):
+            return _token(project_domain.display_value(field, raw))
+        return _token(raw)
+
+    def resolve(parts):
+        resolved = []
+        for kind, value in parts:
+            if kind == "field":
+                resolved.append(("field", value, token(value)))
+            elif kind == "optional":
+                fields = [field for inner_kind, field in value if inner_kind == "field"]
+                excluded = any(project_domain.field_excluded(asset_type, field, metadata) for field in fields)
+                resolved.append(("optional", resolve(value), excluded))
+            else:
+                resolved.append(("text", value, None))
+        return resolved
+
+    return resolve(project_config.parse_file_name_template(template))
+
+
+def _missing_label(field: str) -> str:
+    if field == "part":
+        return "Part"
+    if field == "collection":
+        return "Collection"
+    return _token(project_domain.field_label(field)) or "Value"
+
+
+def _file_name_segments(parts) -> list:
+    """The rendered file name as ``(text, field or None)`` pieces, without the groups that are left out."""
+    out = []
+    for kind, value, extra in parts:
+        if kind == "text":
+            out.append((value, None))
+        elif kind == "field":
+            out.append((extra or _missing_label(value), value))
+        else:
+            inner_filled = all(token for inner_kind, _, token in value if inner_kind == "field")
+            if inner_filled and not extra:
+                out.extend(_file_name_segments(value))
+    return out
+
+
+def _render_file_name(parts) -> str:
+    return "".join(text for text, _ in _file_name_segments(parts))
+
+
+def _file_name_regex(parts) -> str:
+    out = []
+    for kind, value, extra in parts:
+        if kind == "text":
+            out.append(re.escape(value))
+        elif kind == "field":
+            out.append(re.escape(extra) if extra else _ANY_TOKEN_PATTERN)
+        elif not extra:
+            inner = _file_name_regex(value)
+            inner_filled = all(token for inner_kind, _, token in value if inner_kind == "field")
+            out.append(inner if inner_filled else f"(?:{inner})?")
+    return "".join(out)
+
+
+def section_from_collection_name(asset_type: Optional[str], part_kind: Optional[str], collection_name: Optional[str]) -> str:
+    """The section an export collection stands for: its name without ``EXP_``, ``.001`` and the part kind.
+
+    "EXP_Deck_01_Bridge.001" and "EXP_01_Bridge" are both "01_Bridge" for a
+    part kind labelled Deck.
+    """
+    token = "_".join(piece for piece in collection_filename_token(collection_name).split("_") if piece)
+    for prefix in (_token(project_domain.part_kind_label(asset_type, part_kind)), part_kind or ""):
+        if prefix and token.upper().startswith(f"{prefix.upper()}_"):
+            return token[len(prefix) + 1:]
+    return token
+
+
+# The fields that tell one asset's parts apart in their file names.
+PART_TOKEN_FIELDS = ("part", "section", "collection")
+
+
+def part_token(asset_type: Optional[str], part_kind: Optional[str], collection_name: str, metadata: Optional[dict] = None) -> str:
+    """The token the engine package knows an exported part by.
+
+    It is the part of the file name from the first to the last of ``{part}``,
+    ``{section}`` and ``{collection}`` in the ``fileNameTemplate``: "Deck_01_Bridge"
+    for ``Model_{name}_{part}_{section}``. Without a template the file is named
+    after the collection, and so is the token.
+    """
+    values = dict(metadata or {})
+    values["section"] = section_from_collection_name(asset_type, part_kind, collection_name)
+    parts = _file_name_parts(asset_type, part_kind, values, collection_name)
+    segments = _file_name_segments(parts) if parts else []
+    marked = [index for index, (_, field) in enumerate(segments) if field in PART_TOKEN_FIELDS]
+    if not marked:
+        return collection_filename_token(collection_name)
+    return "".join(text for text, _ in segments[marked[0]: marked[-1] + 1])
+
+
+def expected_filename(
+    asset_type: Optional[str],
+    part_kind: Optional[str] = None,
+    *,
+    faction: Optional[str] = None,
+    name: Optional[str] = None,
+    role: Optional[str] = None,
+    standard: Optional[str] = None,
+    section: Optional[str] = None,
+    metadata: Optional[dict] = None,
+    collection: Optional[str] = None,
+    bulk: bool = False,
+) -> str:
+    """Suggested file name (no extension) for an asset.
+
+    From the ``fileNameTemplate`` of the part kind, else of the asset type
+    (see the schema): placeholders get the value's display name with spaces
+    removed, ``{part}`` the part kind's label, ``{collection}`` the export
+    collection's name (``collection_filename_token``), and an empty value the
+    field's label (``Faction``). A ``[group]`` is left out when one of its fields is
+    empty or its ``conditionalMetadata`` condition doesn't hold.
+
+    Without a template, single export suggests the name and bulk export ''
+    (the panel then uses the collection's own name), so bulk items don't share
+    one file name.
+    """
+    asset_type, part_kind = project_domain.normalize_asset_type(asset_type, part_kind)
+    values = _metadata(faction, role, standard, name, section, metadata)
+    parts = _file_name_parts(asset_type, part_kind, values, collection)
+    if parts is None:
+        return "" if bulk else _token(name)
+    return _render_file_name(parts)
+
+
+def file_name_pattern(
+    asset_type: Optional[str],
+    part_kind: Optional[str] = None,
+    *,
+    faction: Optional[str] = None,
+    name: Optional[str] = None,
+    role: Optional[str] = None,
+    standard: Optional[str] = None,
+    section: Optional[str] = None,
+    metadata: Optional[dict] = None,
+    collection: Optional[str] = None,
+) -> Optional[str]:
+    """Regex (anchored) for file names that follow the applying ``fileNameTemplate``, or None.
+
+    Filled fields must match exactly; an empty field matches any token, and a
+    group with an empty field may be present or not.
+    """
+    asset_type, part_kind = project_domain.normalize_asset_type(asset_type, part_kind)
+    values = _metadata(faction, role, standard, name, section, metadata)
+    parts = _file_name_parts(asset_type, part_kind, values, collection)
+    if parts is None:
+        return None
+    return f"^{_file_name_regex(parts)}$"
 
 
 def generate_bulk_expected_filename(
@@ -422,31 +492,26 @@ def generate_bulk_expected_filename(
     role: Optional[str] = None,
     standard: Optional[str] = None,
     section: Optional[str] = None,
+    metadata: Optional[dict] = None,
+    collection: Optional[str] = None,
 ) -> str:
-    """Return schema-driven bulk filename suggestion without extension."""
-    faction_values = get_faction_values_for_asset_type(asset_type)
-    role_values = get_role_values_for_asset_type(asset_type)
-    standard_values = get_standard_values_for_asset_type(asset_type)
-    part_kind_entry = get_part_kind_schema(asset_type, part_kind) or {}
+    """Return the suggested bulk export file name, without extension; '' when the config has none.
 
-    faction_token = str(faction_values.get(faction, faction) or "Faction").replace(" ", "").strip()
-    role_token = str(role_values.get(role, role) or "Role").replace(" ", "").strip()
-    standard_token = str(standard_values.get(standard, standard) or "Standard").replace(" ", "").strip()
-    name_token = str(name or "Name").replace(" ", "").strip()
-    part_token = str(part_kind_entry.get("label") or get_part_kind_label(asset_type, part_kind) or "Part").replace(" ", "").strip()
-    section_token = str(section or "").replace(" ", "").strip()
-
-    if asset_type == "SPACECRAFT":
-        if part_kind_entry.get("requires_section"):
-            return f"Model_{name_token}_{part_token}_{section_token or 'Section'}"
-        return f"Model_{name_token}_{part_token}"
-
-    if asset_type == "SPLICING_CONNECTOR":
-        if faction == "CORP" and standard:
-            return f"Model_{part_token}_{faction_token}_{standard_token}_{role_token}"
-        return f"Model_{part_token}_{faction_token}_{role_token}"
-
-    return "Model_Name"
+    ``collection`` is the export item's collection name (or the .blend file's
+    name for loose objects), for ``{collection}``.
+    """
+    return expected_filename(
+        asset_type,
+        part_kind,
+        faction=faction,
+        name=name,
+        role=role,
+        standard=standard,
+        section=section,
+        metadata=metadata,
+        collection=collection,
+        bulk=True,
+    )
 
 
 def resolve_bulk_collection_segments(asset_type: str, part_kind: str) -> list:
@@ -455,12 +520,12 @@ def resolve_bulk_collection_segments(asset_type: str, part_kind: str) -> list:
 
     e.g. "90_Export/EXP_Plug"  ->  ["90_Export", "EXP_Plug"]
 
-    Returns an empty list when no schema entry exists.
+    Returns an empty list when the config has no such part kind.
     """
     entry = get_part_kind_schema(asset_type, part_kind)
-    if not entry or not entry.get("collection_path"):
+    if not entry or not entry.get("collectionPath"):
         return []
-    return [seg for seg in entry["collection_path"].split("/") if seg]
+    return [seg for seg in entry["collectionPath"].split("/") if seg]
 
 
 def generate_bulk_export_path(
@@ -474,80 +539,43 @@ def generate_bulk_export_path(
     section: Optional[str] = None,
     unity_project_root: Optional[str] = None,
     filename: Optional[str] = None,
+    metadata: Optional[dict] = None,
 ) -> Tuple[str, bool]:
     """
-    Generate the bulk export file path using the BULK_ASSET_SCHEMAS registry.
+    Generate the bulk export file path from the part kind's path template.
 
-    Selects path_template_corp when faction is CORP and standard is provided;
-    otherwise uses path_template.  Placeholder values are resolved to display
-    names via the FACTIONS/ROLES/CORP_STANDARDS dicts before substitution.
+    Overrides in ``pathTemplateOverrides`` are tried first (see
+    ``project_domain.resolve_folder``). Placeholder values are replaced by
+    their display names from the config's metadata definitions.
 
     Args:
-        asset_type  : Top-level schema key, e.g. "SPACECRAFT".
-        part_kind   : Part kind key within that schema, e.g. "HULL" or "PLUG".
-        faction     : Faction key (e.g. "CORP").
+        asset_type  : Asset type key, e.g. "SPACECRAFT".
+        part_kind   : Part kind key within that asset type, e.g. "HULL" or "PLUG".
+        faction, role, standard : Metadata value keys.
         name        : Asset/ship name string.
-        role        : Role key (e.g. "POWERHV").
-        standard    : Corp standard key (e.g. "SECURLINK"), optional.
         section     : Named section for DECK/MODULE kinds, optional.
-        unity_project_root : Path to the Unity project root; auto-detected if None.
+        unity_project_root : Path to the engine project root; auto-detected if None.
         filename    : Base filename without extension; if None the folder path is returned.
+        metadata    : Values of other fields the config defines, e.g. {"biome": "CAVE"}.
 
     Returns:
         (path, is_valid) tuple.  is_valid is False when required metadata is
-        missing or no schema entry exists for the given asset_type/part_kind.
+        missing or the config has no such asset_type/part_kind.
     """
-    entry = get_part_kind_schema(asset_type, part_kind)
-    if not entry:
+    if get_part_kind_schema(asset_type, part_kind) is None:
         return ("", False)
 
-    # Resolve unity project root
     if unity_project_root is None:
         unity_project_root = find_unity_project_root()
         if not unity_project_root:
             return ("", False)
-    unity_project_root = str(unity_project_root).replace("\\", "/").rstrip("/")
 
-    # Resolve display names
-    faction_values = get_faction_values_for_asset_type(asset_type)
-    faction_display = faction_values.get(faction, faction) if faction else None
-    role_values = get_role_values_for_asset_type(asset_type)
-    role_display = role_values.get(role, role) if role else None
-    standard_values = get_standard_values_for_asset_type(asset_type)
-    standard_display = standard_values.get(standard, standard) if standard else None
-
-    # Choose template
-    use_corp_template = (
-        faction == "CORP"
-        and standard_display
-        and "path_template_corp" in entry
+    folder = project_domain.resolve_folder(
+        asset_type,
+        part_kind,
+        _metadata(faction, role, standard, name, section, metadata),
+        bulk=True,
     )
-    template = entry["path_template_corp"] if use_corp_template else entry.get("path_template", "")
-    if not template:
+    if folder is None:
         return ("", False)
-
-    # Build substitution map; missing values become empty string so format_map
-    # does not raise KeyError for optional placeholders.
-    subs: dict = {
-        "faction": faction_display or "",
-        "name": name or "",
-        "role": role_display or "",
-        "standard": standard_display or "",
-        "section": section or "",
-    }
-
-    # Validate that required placeholders in the chosen template are filled.
-    import re as _re
-    required_keys = _re.findall(r"\{(\w+)\}", template)
-    for key in required_keys:
-        if not subs.get(key):
-            return ("", False)
-
-    folder = template.format_map(subs)
-    full_folder = f"{unity_project_root}/{folder}"
-
-    if filename:
-        base = filename[:-4] if filename.endswith(".fbx") else filename
-        return (f"{full_folder}/{base}.fbx", True)
-
-    return (f"{full_folder}/", True)
+    return (_join_export_path(unity_project_root, folder, filename), True)

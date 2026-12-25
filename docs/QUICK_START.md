@@ -5,7 +5,7 @@ Use this checklist to quickly verify the plugin is installed and working correct
 ## Pre-Installation
 
 - [ ] Blender 5.0 or later is installed
-- [ ] Space1 Unity project accessible on this computer
+- [ ] A Unity project and a committed `scenelink.config.json` (see the [setup guide](SETUP_GUIDE.md); the [Hangar example](../examples/hangar/scenelink.config.json) is a ready-made one)
 - [ ] Have administrator access (may be needed for symlink installation)
 
 ## Installation
@@ -22,34 +22,33 @@ Use this checklist to quickly verify the plugin is installed and working correct
 - [ ] Went to Edit → Preferences → Add-ons
 - [ ] Searched for "SceneLink" and found the plugin
 - [ ] Enabled the plugin (checkbox is checked)
-- [ ] Saw "SceneLink Publisher initialized" in System Console
+- [ ] Saw `[SceneLink] Plugin registered successfully ✓` in the System Console
 
 ## First Run
 
 - [ ] Opened or created a .blend file
 - [ ] Opened 3D Viewport (if not already visible)
-- [ ] Looked for "SceneLink Publisher" panel on the right side
+- [ ] Pressed `N` and opened the **SceneLink** tab: it shows the "SceneLink Export" panel
 - [ ] Panel shows:
-  - [ ] Asset Type dropdown
-  - [ ] Faction dropdown (may be empty)
-  - [ ] Role dropdown (may be empty)
-  - [ ] Export Path field
-  - [ ] Refresh Path button
-  - [ ] Export to Unity button
+  - [ ] Asset Type dropdown, listing the config's asset types that have part kinds
+  - [ ] Metadata rows for the chosen asset type (for example Name)
+  - [ ] Unity Root row with an Auto-Detect button
+  - [ ] Scaffolding section with Create Export Collections
+  - [ ] Refresh List and Export All Included buttons
 
 ## Metadata Setup
 
-- [ ] Selected "General" from Asset Type dropdown
-- [ ] Saw the export path auto-populate to: `Assets/_Game/Models/[filename].fbx`
-- [ ] Changed Asset Type to "Plug"
-- [ ] Selected "Corp" from Faction dropdown
-- [ ] Selected "Core" from Role dropdown
-- [ ] Saw path update to: `Assets/_Game/Splicing/Factions/Corp/Core/Models/[filename].fbx`
+With the [Hangar example](../examples/hangar/scenelink.config.json) config:
+
+- [ ] Saved the .blend file as `Crate.blend` below the config
+- [ ] Selected "Prop" from the Asset Type dropdown and entered the Name "Crate"
+- [ ] Clicked **Create Export Collections** and moved a cube into `90_Export`
+- [ ] Clicked **Refresh List** and saw one item, `Crate`, with the path `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`
 
 ## First Export (Optional)
 
-- [ ] Set up model metadata (Asset Type, Faction, Role)
-- [ ] Clicked "Export to Unity"
+- [ ] Set up model metadata (Asset Type and the fields it asks for)
+- [ ] Clicked "Export All Included"
 - [ ] Blender showed success message or error
 - [ ] Export file created in expected location
 
@@ -64,6 +63,7 @@ If any step failed:
 
 ## Next Steps
 
+- [ ] Read the [setup guide](SETUP_GUIDE.md) to set up the Unity side
 - [ ] Read README.md for detailed feature documentation
 - [ ] Follow TESTING.md for comprehensive test scenarios
 - [ ] Set up your actual models for export

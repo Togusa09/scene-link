@@ -1,5 +1,5 @@
 """
-Logging utilities for Space1 Blender Export Plugin.
+Logging utilities for the SceneLink Blender add-on.
 Provides color-coded console output and structured logging.
 """
 
@@ -17,7 +17,7 @@ class LogLevel(Enum):
 
 
 class Logger:
-    """Simple logger for Space1 plugin with console output"""
+    """Simple logger for the SceneLink add-on with console output"""
     
     # ANSI color codes for console output
     COLORS = {
@@ -31,7 +31,7 @@ class Logger:
         "GRAY": "\033[90m",
     }
     
-    def __init__(self, name: str = "Space1", level: LogLevel = LogLevel.INFO):
+    def __init__(self, name: str = "SceneLink", level: LogLevel = LogLevel.INFO):
         """Initialize logger"""
         self.name = name
         self.level = level
@@ -93,7 +93,7 @@ class Logger:
 _logger: Optional[Logger] = None
 
 
-def get_logger(name: str = "Space1") -> Logger:
+def get_logger(name: str = "SceneLink") -> Logger:
     """Get or create the global logger instance"""
     global _logger
     if _logger is None:

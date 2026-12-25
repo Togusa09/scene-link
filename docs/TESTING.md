@@ -2,6 +2,10 @@
 
 This guide walks you through testing the plugin in Blender. Follow each section to validate features and workflows.
 
+For an end-to-end pass on a fresh project (new Unity project, new .blend files, config changes and several projects), use the [manual test pass](MANUAL_TEST_GUIDE.md).
+
+> **Out of date:** the tests below that use the **SceneLink Publisher** panel (**Refresh Path**, **Export to Unity**) predate its removal. Export now goes through the **SceneLink Export** panel's **Refresh List** and **Export All Included**; the [manual test pass](MANUAL_TEST_GUIDE.md) covers it.
+
 ---
 
 ## Pre-Test Checklist
@@ -322,54 +326,28 @@ Check System Console for log:
 
 ---
 
-## Test 11: Spacecraft Template Scaffold UI
+## Test 11: Spacecraft Scene Template
 
-**Objective:** Verify artists can create spacecraft scaffolds from the Space1 panel without Python console usage.
+**Objective:** Verify that **Create Export Collections** builds the scene template of Space1's config (`tests/fixtures/config/space1.json`).
 
 ### Steps:
 
-1. **Open a blank scene**
-2. **In Space1 panel, set Asset Type to "Spacecraft"**
-3. In **Scaffold New Spacecraft** section, set:
-   - Ship Name: `Example_UtilityShuttle`
-   - Deck Count: `3`
-   - Deck Names: `Bridge, Hab, Engineering`
-   - Include Splicing Markers: ON
-   - Seed Export Collections: ON
-   - Create Example Blockout: OFF
-4. **Click "Create Spacecraft Template"**
-5. Verify expected collections exist:
-   - `00_Reference`
-   - `01_Hull`
-   - `02_Decks`
-   - `03_Modules`
-   - `05_Markers`
-   - `90_Export`
-6. Verify expected marker empties exist:
-   - `ShipRoot`
-   - `ShipOrigin`
-   - `BoundarySeam_Fwd`
-   - `BoundarySeam_Aft`
-   - `PlugOriginMarker`
-   - `CableConnectMarker`
+1. **Open a blank scene** saved in a folder below a copy of that config, named `scenelink.config.json`
+2. In the **SceneLink Export** panel, set Asset Type to **Spacecraft** and Name to `Example_UtilityShuttle`
+3. Under **Scaffolding**, click **Create Export Collections**
+4. In the dialog, set the deck names to `Bridge, Hab, Engineering` and click OK
 
 ### Expected Results:
 
-- ✅ Operator reports success in Blender status bar
-- ✅ Collections and markers are created with no errors
-- ✅ Asset Type remains `Spacecraft` and Ship Name metadata is populated
-- ✅ Export path can be refreshed immediately for spacecraft exports
+- ✅ The status bar says what was added
+- ✅ `00_Reference`, `01_Hull`, `02_Decks`, `03_Modules`, `05_Markers` and `90_Export` exist, with one collection per deck in `02_Decks`
+- ✅ The marker empties, such as `ShipRoot` and `ShipOrigin`, are in `05_Markers`
 
 ### Rerun/Idempotency Check:
 
-1. Click "Create Spacecraft Template" again with same inputs
-2. Verify no harmful duplicate top-level collections are created
-
-### Blockout Variant:
-
-1. Enable **Create Example Blockout**
-2. Click "Create Spacecraft Template"
-3. Verify primitive blockout meshes are created in the expected hull/deck/module collections
+1. Click **Create Export Collections** again: the dialog shows the same answers, and OK adds nothing
+2. Tick the blockout option and click OK: primitive meshes are added, and nothing else changes
+3. Clear Name and click it again: a warning asks for the name, and nothing is added
 
 ---
 

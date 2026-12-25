@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "2.0",
+  "project": { "name": "Future" },
+  "assetTypes": {
+    "GENERAL": { "label": "General Model", "pathTemplate": "Assets/Models" }
+  }
+}
