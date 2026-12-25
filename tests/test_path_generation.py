@@ -257,10 +257,15 @@ class TestPathValidation(unittest.TestCase):
         path = "/path/to/Unity-Project/Models/Battery.fbx"
         self.assertFalse(path_utils.is_valid_unity_path(path))
     
-    def test_invalid_missing_destination(self):
-        """Test that paths without Models or Splicing are invalid"""
-        path = "/path/to/Unity-Project/Assets/_Game/Battery.fbx"
-        self.assertFalse(path_utils.is_valid_unity_path(path))
+    def test_any_folder_under_assets_is_valid(self):
+        self.assertTrue(path_utils.is_valid_unity_path("/path/to/Unity-Project/Assets/Battery.fbx"))
+        self.assertTrue(path_utils.is_valid_unity_path("/path/to/Unity-Project/Assets/Art/Props/Battery.fbx"))
+
+    def test_the_engine_roots_own_assets_folder_is_the_one_that_counts(self):
+        root = "C:/Projects/Game"
+        self.assertTrue(path_utils.is_valid_unity_path("C:\\Projects\\Game\\Assets\\Art\\A.fbx", root))
+        self.assertFalse(path_utils.is_valid_unity_path("C:/Projects/Other/Assets/Art/A.fbx", root))
+        self.assertFalse(path_utils.is_valid_unity_path("C:/Projects/Game/Assets/../A.fbx", root))
     
     def test_windows_backslash_path_validation(self):
         """Test that Windows backslash paths are validated correctly"""

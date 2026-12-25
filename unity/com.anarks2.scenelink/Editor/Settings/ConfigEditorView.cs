@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
@@ -351,9 +352,12 @@ namespace SceneLink.Editor
                 {
                     row.Add(Scalar(null, item, schema.Items, true, itemPath, edited => session.SetItem(array, index, edited)));
                 }
-                AddOrderButtons(buttons, itemPath, offset => session.MoveItem(array, index, offset), () => session.RemoveItem(array, index));
+                if (schema.FixedLength != array.Count)
+                    AddOrderButtons(buttons, itemPath, offset => session.MoveItem(array, index, offset), () => session.RemoveItem(array, index));
                 AddErrorLabel(parent, itemPath);
             }
+            if (schema.FixedLength == array.Count)
+                return;
             parent.Add(SmallButton("Add Item", "Adds an item to the end of the list.", path + ":new", () =>
             {
                 Expand(JsonPath.Child(path, array.Count));
@@ -406,6 +410,14 @@ namespace SceneLink.Editor
                     control = dropdown;
                     break;
 
+                case ConfigNodeKind.Number:
+                    var number = new TextField(label) { value = NumberText(value) };
+                    number.textEdition.placeholder = schema.Default != null ? NumberText(schema.Default) : required ? "required" : string.Empty;
+                    number.RegisterValueChangedCallback(change =>
+                        Apply(change.newValue.Length == 0 && !required ? null : ParseNumber(change.newValue)));
+                    control = number;
+                    break;
+
                 default:
                     var text = new TextField(label) { value = (string)value ?? string.Empty };
                     text.textEdition.placeholder = (string)schema.Default ?? (required ? "required" : string.Empty);
@@ -416,6 +428,18 @@ namespace SceneLink.Editor
             }
             control.tooltip = schema.Description;
             return Fill(control, path);
+        }
+
+        static string NumberText(JToken value) => value == null ? string.Empty : value.ToString(Formatting.None);
+
+        /// <summary>The number typed, whole ones without a decimal point; anything else stays text, which validation reports.</summary>
+        static JValue ParseNumber(string text)
+        {
+            if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole))
+                return new JValue(whole);
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && !double.IsNaN(number) && !double.IsInfinity(number))
+                return new JValue(number);
+            return new JValue(text);
         }
 
         VisualElement KeyField(string label, JObject map, string key, string mapPath)

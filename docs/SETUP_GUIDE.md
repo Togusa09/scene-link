@@ -108,12 +108,21 @@ An asset type is a kind of thing you export. Its `pathTemplate` is the folder it
 - A template is a folder, never a file name. It uses forward slashes, and it can't be absolute or contain `..`.
 - A placeholder of a definition receives the value's display name: faction `ROVERS` gives `Rovers`. If any placeholder is empty, no path is made, and the add-on won't export.
 - `requiredMetadata` lists the fields the export panel asks for and checks.
-- `partKinds` are what the export panel writes. An asset type without them isn't listed in the panel. Each part kind names a collection (`collectionPath`, a `/`-separated path such as `90_Export`) and the folder its files go to (`pathTemplate`). With `exportChildren`, each collection inside it becomes one FBX; with `includeLooseObjects` as well, the objects directly in it become one more, named after the .blend file. Without `exportChildren`, the whole collection is one file.
-- `fileNameTemplate` is the file name the add-on suggests, without `.fbx`: letters, digits, `_` and `-`, the same placeholders as a path, `{part}` for the part kind's label and `{collection}` for the exported collection's name (an `EXP_` prefix and a `.001` suffix are dropped, spaces become `_`). Values have spaces removed. Text in `[brackets]` is left out when one of its placeholders is empty or its `conditionalMetadata` condition doesn't hold: `"Model_{part}_{faction}[_{grade}]"`. A part kind can have its own, which wins over the asset type's. Without one, each item is named after its collection. A field a template uses gets a row in the export panel.
+- `partKinds` are what the export panel writes. An asset type without them can export only [Generic parts](#generic-parts). Each part kind names a collection (`collectionPath`, a `/`-separated path such as `90_Export`) and the folder its files go to (`pathTemplate`). With `exportChildren`, each collection inside it becomes one FBX; with `includeLooseObjects` as well, the objects directly in it become one more, named after the .blend file. Without `exportChildren`, the whole collection is one file.
+- `fileNameTemplate` is the file name the add-on suggests, without `.fbx`: letters, digits, `_` and `-`, the same placeholders as a path, `{part}` for the part kind's label and `{collection}` for the exported collection's name (an `EXP_` prefix and a `.001` suffix are dropped, spaces become `_`). Values have spaces removed. Text in `[brackets]` is left out when one of its placeholders is empty or its `conditionalMetadata` condition doesn't hold: `"Model_{part}_{faction}[_{grade}]"`. A part kind can have its own, which wins over the asset type's. Without one, each item is named after its collection. Unity uses the same template to recognise part files. A field a template uses gets a row in the export panel.
 - `pathTemplateOverrides` gives alternative folders under conditions, tried in order. For example, `[{ "when": { "faction": "MINERS" }, "pathTemplate": "Assets/Art/Mining/{name}/Models" }]`. `conditionalMetadata` makes a field required only under a condition.
+- `sceneTemplate` lists the collections, markers and placeholder objects a new scene starts with, and a part kind can group its objects or turn collection instances into markers. [PROJECT_CONFIG.md](PROJECT_CONFIG.md#scene-templates) describes these.
 - `assembly` is read only by the engine side. With `"enabled": true`, Unity builds a prefab per part file and an assembly prefab per asset (see [Assembled prefabs](#assembled-prefabs)).
 
 The same templates tell Unity which imported files came from SceneLink, so Blender and Unity can't disagree about the folder layout.
+
+### Generic parts
+
+Besides your part kinds, every asset type can export **Generic** parts: reusable pieces such as detail greebles that need no metadata. Each collection inside `90_Export/EXP_Generic` exports as `<collection>.fbx` to one folder, `Assets/Models/Generic` unless you change it:
+
+```json
+"genericPart": { "folder": "Assets/Art/Greebles" }
+```
 
 ### Conventions
 
@@ -181,9 +190,9 @@ The Unity project comes from the config's `engineRoot`, then the **Unity Project
 1. Save the .blend file. Metadata is stored in it.
 2. In the 3D viewport, press **N** and open the **SceneLink** tab. The **SceneLink Export** panel is the only export panel.
 3. Pick the **Asset Type** and fill in the metadata it asks for.
-4. Under **Scaffolding**, click **Create Export Collections** to add `00_Reference`, `01_Models` and each part kind's `collectionPath`. It leaves collections that already exist alone.
+4. Under **Scaffolding**, click **Create Export Collections** to add the asset type's scene template (`00_Reference` and `01_Models` when the config has none) and each part kind's `collectionPath`. It leaves collections that already exist alone.
 5. Put what you want to export in the export collection: a collection inside it per file, or, with `includeLooseObjects`, objects directly in it.
-6. Click **Refresh List**. Each row is one file, with its name, part kind and path from the config. Untick **Include** to skip one, or click **Edit** to change its name or path.
+6. Click **Refresh List**. Each row is one file, with its name, part kind and path from the config. Untick **Include** to skip one, or click **Edit** to change its part kind or path. A path can be anywhere inside the Unity project's `Assets/`.
 7. Click **Export All Included**. Each FBX is written with SceneLink's export settings: Z up, -Y forward, scale 1 and custom properties included. Hidden objects are exported too unless **Filter Export Set by Visible** is ticked.
 
 Without a project config, the add-on uses a generic default: one asset type, General, whose part kind exports `90_Export` to `Assets/Models` in the Unity project.
@@ -250,9 +259,9 @@ Changing the config or the settings asset reimports the models SceneLink process
 
 For an asset type with `"assembly": { "enabled": true }`, each asset's folder is the parent of its template folder, for example `Assets/Art/Vehicles/Rovers/Rover` for `.../Rover/Models`. Its name is the `{name}` value, or the folder's name.
 
-- Each part file `Model_<Name>_<Token>.fbx` gets a prefab, `Model_<Name>_<Token>.prefab`, in the generated prefab folder.
+- Each part file gets a prefab of the same name in the generated prefab folder. Its **token** is the part of the file name that `{part}`, `{section}` and `{collection}` give in the `fileNameTemplate`: with `Model_{name}_{collection}`, `Model_Rover_Wheel.fbx` has the token `Wheel`. Without a template, the whole file name is the token.
 - `<Name>_Assembly.prefab` holds every part, except modules (tokens starting with `modulePrefix`) and parts that a marker places.
-- Each `Prefab_<Token>` empty inside a placed part gets that token's prefab at the empty's position and rotation, recursively. A token is looked up in the asset's own parts first, then in the group's shared folder, then in the shared modules root.
+- Each `Prefab_<Token>` empty inside a placed part gets that token's prefab at the empty's position and rotation, recursively. A token is looked up in the asset's own parts first, then in the group's shared folder, then in the shared modules root, then among the Generic parts.
 - **Tools → SceneLink → Regenerate All Assembly Prefabs** rebuilds everything.
 
 ### Hooks
@@ -270,12 +279,10 @@ A subclass can add its own inspector fields, such as a table from metadata value
 
 ## Current limits
 
-These come from the add-on still carrying some of the conventions of Space1, the first project to use SceneLink. They are tracked in the [roadmap](design/shared-config-and-engine-packages.md#roadmap).
+These are tracked in the [roadmap](design/shared-config-and-engine-packages.md#roadmap).
 
 - **Export panel rows.** The panel can set Name, Faction, Standard and Role. Other definitions are valid in the config, and usable as custom properties, but the panel can't set them as scene metadata yet. Name your grouping field `faction` if it should appear in paths.
-- **Scaffolding** (the spacecraft and connector scene templates) is built in. Step S6 makes it config-driven. Other asset types get the plain **Create Export Collections**.
-- **Asset types without part kinds** can't be exported from the panel. Give each one at least one part kind.
-- **Assembly part names** use the built-in `Model_<Name>_<Token>` pattern, whatever the asset type's `fileNameTemplate` says. Unity doesn't read the template.
+- **FBX only.** Other engines would use their own standard format; none is supported yet.
 
 ## Troubleshooting
 
@@ -284,9 +291,10 @@ These come from the add-on still carrying some of the conventions of Space1, the
 | The export panel shows config errors and won't export | The config is invalid. Each error names its JSON path; fix it and click **Reload** in the add-on preferences. |
 | The export path is empty | A field in the template is empty. Fill in the metadata the panel asks for. |
 | **Refresh List** finds nothing to export | Add the part kind's `collectionPath` collection (**Create Export Collections**) and put collections or objects in it. |
-| An asset type is missing from the panel | It has no `partKinds`. |
+| An asset type lists only Generic parts | It has no `partKinds`. |
 | Unity logs "no settings asset is chosen" | Create or pick one in **Project Settings → SceneLink**. |
 | Unity logs config errors on import | The Shared Config path is wrong, or the file is invalid. The settings page shows which. |
 | Colliders or textures are missing on a model | With *Config Paths* scope, the file must sit in a template's folder, or one subfolder below it, with a `.fbx` extension. Check that a definition placeholder's folder uses the display name (`Rovers`, not `ROVERS`). |
-| A marker didn't place its prefab | Look in the console for the marker's name. The token must match a part's `Model_<Name>_<Token>` name, a prefab in the shared folders, or, for modules, a name starting with `modulePrefix`. |
+| A marker didn't place its prefab | Look in the console for the marker's name. The token must be that of one of the asset's part files (see [Assembled prefabs](#assembled-prefabs)), of a prefab in the shared folders, or the file name of a Generic part. |
+| A part is missing from the assembly | Unity logs the part files whose names don't fit the asset type's `fileNameTemplate`s, and the names it expects. |
 | An edit to the config didn't reimport | Switch away from Unity and back, or click **Reimport Affected Assets** on the settings page. The config is checked when the editor regains focus. |

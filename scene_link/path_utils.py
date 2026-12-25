@@ -5,6 +5,7 @@ the project config (see ``project_domain``).
 """
 
 import os
+import posixpath
 import re
 from pathlib import Path, PurePosixPath
 from typing import Optional, Tuple
@@ -157,26 +158,22 @@ def generate_export_path(
     return (_join_export_path(unity_project_root, folder, filename), True)
 
 
-def is_valid_unity_path(path: str) -> bool:
+def is_valid_unity_path(path: str, engine_root: Optional[str] = None) -> bool:
+    """True when ``path`` is a file in the engine project's ``Assets/`` folder.
+
+    With ``engine_root`` the path must be inside ``<engine_root>/Assets``.
+    Without it, any path with an ``Assets`` folder in it is accepted.
+    ``..`` segments are resolved first, and case is ignored, as it is on
+    Windows and macOS.
     """
-    Validate that a path looks like a valid Unity export destination.
-    
-    Checks:
-    - Contains /Assets/ directory
-    - Contains either /Models/, /Splicing/, or /Spacecraft/ folder
-    
-    Args:
-        path: Path to validate (forward slashes)
-    
-    Returns:
-        True if path appears valid, False otherwise
-    """
-    path = path.replace("\\", "/").lower()
-    
-    has_assets = "/assets/" in path
-    has_valid_dest = "/models/" in path or "/splicing/" in path or "/spacecraft/" in path
-    
-    return has_assets and has_valid_dest
+    text = str(path or "").strip().replace("\\", "/")
+    if not text or text.endswith("/"):
+        return False
+    normalized = posixpath.normpath(text).lower()
+    if engine_root:
+        root = posixpath.normpath(str(engine_root).strip().replace("\\", "/")).lower().rstrip("/")
+        return normalized.startswith(f"{root}/assets/")
+    return "/assets/" in f"/{normalized}"
 
 
 def resolve_relative_path(blender_path: str, unity_root: str) -> str:
@@ -359,18 +356,23 @@ def _missing_label(field: str) -> str:
     return _token(project_domain.field_label(field)) or "Value"
 
 
-def _render_file_name(parts) -> str:
+def _file_name_segments(parts) -> list:
+    """The rendered file name as ``(text, field or None)`` pieces, without the groups that are left out."""
     out = []
     for kind, value, extra in parts:
         if kind == "text":
-            out.append(value)
+            out.append((value, None))
         elif kind == "field":
-            out.append(extra or _missing_label(value))
+            out.append((extra or _missing_label(value), value))
         else:
             inner_filled = all(token for inner_kind, _, token in value if inner_kind == "field")
             if inner_filled and not extra:
-                out.append(_render_file_name(value))
-    return "".join(out)
+                out.extend(_file_name_segments(value))
+    return out
+
+
+def _render_file_name(parts) -> str:
+    return "".join(text for text, _ in _file_name_segments(parts))
 
 
 def _file_name_regex(parts) -> str:
@@ -385,6 +387,41 @@ def _file_name_regex(parts) -> str:
             inner_filled = all(token for inner_kind, _, token in value if inner_kind == "field")
             out.append(inner if inner_filled else f"(?:{inner})?")
     return "".join(out)
+
+
+def section_from_collection_name(asset_type: Optional[str], part_kind: Optional[str], collection_name: Optional[str]) -> str:
+    """The section an export collection stands for: its name without ``EXP_``, ``.001`` and the part kind.
+
+    "EXP_Deck_01_Bridge.001" and "EXP_01_Bridge" are both "01_Bridge" for a
+    part kind labelled Deck.
+    """
+    token = "_".join(piece for piece in collection_filename_token(collection_name).split("_") if piece)
+    for prefix in (_token(project_domain.part_kind_label(asset_type, part_kind)), part_kind or ""):
+        if prefix and token.upper().startswith(f"{prefix.upper()}_"):
+            return token[len(prefix) + 1:]
+    return token
+
+
+# The fields that tell one asset's parts apart in their file names.
+PART_TOKEN_FIELDS = ("part", "section", "collection")
+
+
+def part_token(asset_type: Optional[str], part_kind: Optional[str], collection_name: str, metadata: Optional[dict] = None) -> str:
+    """The token the engine package knows an exported part by.
+
+    It is the part of the file name from the first to the last of ``{part}``,
+    ``{section}`` and ``{collection}`` in the ``fileNameTemplate``: "Deck_01_Bridge"
+    for ``Model_{name}_{part}_{section}``. Without a template the file is named
+    after the collection, and so is the token.
+    """
+    values = dict(metadata or {})
+    values["section"] = section_from_collection_name(asset_type, part_kind, collection_name)
+    parts = _file_name_parts(asset_type, part_kind, values, collection_name)
+    segments = _file_name_segments(parts) if parts else []
+    marked = [index for index, (_, field) in enumerate(segments) if field in PART_TOKEN_FIELDS]
+    if not marked:
+        return collection_filename_token(collection_name)
+    return "".join(text for text, _ in segments[marked[0]: marked[-1] + 1])
 
 
 def expected_filename(

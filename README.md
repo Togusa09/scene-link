@@ -132,7 +132,7 @@ Rover.blend: 90_Export/Body, 90_Export/Wheel
 
 ### Panel Layout
 
-The panel's rows come from the project config: the asset types with part kinds, in file order, and the metadata the chosen type needs.
+The panel's rows come from the project config: the asset types in file order, and the metadata the chosen type needs.
 
 ```
 ┌─ SceneLink Export ───────────────────────────────┐
@@ -151,7 +151,7 @@ The panel's rows come from the project config: the asset types with part kinds, 
 └──────────────────────────────────────────────────┘
 ```
 
-**Create Export Collections** adds `00_Reference`, `01_Models` and each part kind's `collectionPath`. **Edit** changes one item's name, part kind or path.
+**Create Export Collections** adds the asset type's [scene template](docs/PROJECT_CONFIG.md#scene-templates) (`00_Reference` and `01_Models` by default) and each part kind's `collectionPath`. **Edit** changes one item's part kind or path. Every asset type can also export [Generic parts](docs/PROJECT_CONFIG.md#generic-parts), such as detail greebles, which need no metadata.
 
 ## Preferences
 
@@ -168,13 +168,9 @@ Open **Edit → Preferences → Add-ons → SceneLink Publisher**:
 Blender collection nesting is organizational metadata, not object parenting in FBX.
 If an export collection contains multiple top-level objects, Unity will normally import them as sibling roots.
 
-The exporter now creates a temporary Empty root when needed:
+A part kind with `"groupRoot": true` in the config avoids that: when its collection has more than one top-level object, the exporter parents them to a temporary Empty named `<ExportCollection>_Root`. World transforms are kept, and the original parenting is restored after the export.
 
-- Trigger: the selected export collection has more than one top-level object.
-- Effect in Unity: imported FBX has one common parent transform (named `<ExportCollection>_Root`).
-- Safety: object world transforms are preserved, and original Blender parenting is restored immediately after export.
-
-To preserve custom hierarchy exactly as-authored, keep using explicit object parenting in Blender. The synthetic root is only a fallback for grouped multi-root exports.
+To preserve custom hierarchy exactly as-authored, keep using explicit object parenting in Blender. The root is only added when there is more than one top-level object.
 
 ### Path Generation
 
@@ -270,7 +266,7 @@ The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on t
 
 1. Click **Create Export Collections** under **Scaffolding**, or add the part kind's `collectionPath` collection (for example `90_Export`) yourself.
 2. Put a collection inside it for each file, or, if the part kind has `includeLooseObjects`, objects directly in it.
-3. Check that the asset type has `partKinds` in the config: types without them aren't listed.
+3. Check that the asset type has `partKinds` in the config: types without them export only Generic parts, from `90_Export/EXP_Generic`.
 
 ### Metadata not saved
 
@@ -285,9 +281,7 @@ The [setup guide](docs/SETUP_GUIDE.md#troubleshooting) also covers problems on t
 
 ## Advanced: Manual Path Override
 
-Click **Edit** on a row of the export list to change that item's path, then **Export All Included**. **Refresh List** puts the generated paths back.
-
-**Warning:** Manual paths are not validated; ensure path is valid before export.
+Click **Edit** on a row of the export list to change that item's path, then **Export All Included**. The path must be inside the Unity project's `Assets/` folder. Clear it, or click **Refresh List**, to go back to the generated path.
 
 ## API Reference (for scripting)
 
@@ -311,13 +305,16 @@ Click **Edit** on a row of the export list to change that item's path, then **Ex
 
 - `find_unity_project_root(start_path)` → Scan up for `Space1.slnx` or `Unity-Project.slnx` (a leftover; prefer `engineRoot`)
 - `generate_export_path(asset_type, faction, role, standard, name, ...)` -> Auto-generate export path
-- `is_valid_unity_path(path)` → Validate path format
+- `is_valid_unity_path(path, engine_root)` → Whether the path is inside the engine project's `Assets/`
 - `get_filename_from_blend(blender_path)` → Extract stem from .blend filename
+
+**`collection_export.py`**
+
+- `export_collection(context, collection, filepath, asset_type=..., part_kind=...)` — Export one collection as its part kind asks for
 
 **`operators.py`**
 
 - `SCENELINK_OT_export_to_unity` — Main export operator
-- `persist_metadata(scene, ...)` — Save metadata to .blend
 - `load_metadata(scene)` → Retrieve metadata from .blend
 
 ### Example: Programmatic Export
@@ -398,7 +395,7 @@ Issues and improvements:
 
 ## Roadmap
 
-A committed `scenelink.config.json` describes a project's domain. The Blender add-on reads it, and the Unity package (`unity/com.anarks2.scenelink`) validates it, edits it in the inspector and processes imports from it. Next: config-driven scene templates (S6), and removing the add-on's remaining Space1 conventions, such as built-in file names. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
+A committed `scenelink.config.json` describes a project's domain. The Blender add-on reads it, and the Unity package (`unity/com.anarks2.scenelink`) validates it, edits it in the inspector and processes imports from it. Scene templates and export options are config-driven too. See [Shared project config and engine packages](docs/design/shared-config-and-engine-packages.md).
 
 ## Migrating from `space1_unity_export`
 

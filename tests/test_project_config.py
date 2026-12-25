@@ -345,9 +345,10 @@ class TestLegacyMigration(unittest.TestCase):
         for type_key, migrated in config["assetTypes"].items():
             expected = self.space1["assetTypes"][type_key]
             with self.subTest(asset_type=type_key):
-                # The legacy format had no file names, so migration adds no fileNameTemplate.
+                # The legacy format had no file names or built-in passes, so migration adds none.
+                new_keys = {"fileNameTemplate", "groupRoot", "instanceMarkers", "pinManifest"}
                 expected_kinds = {
-                    key: {k: v for k, v in kind.items() if k != "fileNameTemplate"}
+                    key: {k: v for k, v in kind.items() if k not in new_keys}
                     for key, kind in expected["partKinds"].items()
                 }
                 self.assertEqual(migrated["partKinds"], expected_kinds)

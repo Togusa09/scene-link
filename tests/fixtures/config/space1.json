@@ -87,7 +87,9 @@
           "collectionPath": "90_Export/EXP_Hull",
           "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
           "requiresSection": false,
-          "exportChildren": true
+          "exportChildren": true,
+          "groupRoot": true,
+          "instanceMarkers": true
         },
         "DECK": {
           "label": "Deck",
@@ -95,7 +97,9 @@
           "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
           "fileNameTemplate": "Model_{name}_{part}_{section}",
           "requiresSection": true,
-          "exportChildren": true
+          "exportChildren": true,
+          "groupRoot": true,
+          "instanceMarkers": true
         },
         "MODULE": {
           "label": "Module",
@@ -103,19 +107,80 @@
           "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
           "fileNameTemplate": "Model_{name}_{part}_{section}",
           "requiresSection": true,
-          "exportChildren": true
+          "exportChildren": true,
+          "groupRoot": true,
+          "instanceMarkers": true
         },
         "BLOCKOUT": {
           "label": "Blockout",
           "collectionPath": "90_Export/EXP_Blockout",
           "pathTemplate": "Assets/_Game/Spacecraft/{faction}/{name}/Models",
           "requiresSection": false,
-          "exportChildren": true
+          "exportChildren": true,
+          "groupRoot": true,
+          "instanceMarkers": true
         }
       },
       "assembly": {
         "enabled": true,
         "modulePrefix": "Module_"
+      },
+      "sceneTemplate": {
+        "lists": {
+          "decks": {
+            "label": "Deck Names",
+            "default": ["Bridge", "Hab", "Engineering"]
+          }
+        },
+        "options": {
+          "splicing_markers": {
+            "label": "Splicing Markers"
+          },
+          "export_examples": {
+            "label": "Example Export Collections",
+            "default": true
+          },
+          "blockout": {
+            "label": "Example Blockout"
+          }
+        },
+        "collections": [
+          { "path": "00_Reference", "children": ["Reference_Datums", "Reference_Sections", "Reference_Openings", "Reference_Clearance"] },
+          { "path": "01_Hull", "children": ["Hull_Exterior", "Hull_Structure", "Hull_Detail"] },
+          { "path": "02_Decks" },
+          { "path": "02_Decks/Deck_{index}_{item}", "children": ["Deck_{index}_{item}_Interior", "Deck_{index}_{item}_Structure", "Deck_{index}_{item}_SetDress", "Deck_{index}_{item}_Sockets", "Deck_{index}_{item}_Openings"], "forEach": "decks" },
+          { "path": "03_Modules", "children": ["Module_Airlock_Main", "Module_DockingCollar_Port", "Module_ServiceCore"] },
+          { "path": "04_Props" },
+          { "path": "05_Markers" },
+          { "path": "06_Collision" },
+          { "path": "07_LOD" },
+          { "path": "90_Export" },
+          { "path": "90_Export/EXP_Hull", "children": ["EXP_Ship_Hull"], "option": "export_examples" },
+          { "path": "90_Export/EXP_Deck", "children": ["EXP_{index}_{item}"], "forEach": "decks", "option": "export_examples" },
+          { "path": "90_Export/EXP_Module", "children": ["EXP_Airlock_Main"], "option": "export_examples" }
+        ],
+        "objects": [
+          { "name": "ShipRoot", "collection": "05_Markers", "location": [0, 0, 0] },
+          { "name": "ShipOrigin", "collection": "05_Markers", "location": [0, 0, 0] },
+          { "name": "Centerline_Fwd", "collection": "05_Markers", "location": [0, 6, 0] },
+          { "name": "Centerline_Aft", "collection": "05_Markers", "location": [0, -6, 0] },
+          { "name": "DeckPlane_{index}", "collection": "05_Markers", "location": [0, 0, 0], "forEach": "decks", "offset": [0, 0, 2.8] },
+          { "name": "BoundarySeam_Fwd", "collection": "05_Markers", "location": [0, 7.5, 0] },
+          { "name": "BoundarySeam_Aft", "collection": "05_Markers", "location": [0, -7.5, 0] },
+          { "name": "BoundarySeam_Port", "collection": "05_Markers", "location": [-3.5, 0, 0] },
+          { "name": "BoundarySeam_Starboard", "collection": "05_Markers", "location": [3.5, 0, 0] },
+          { "name": "AirlockAlign_Main", "collection": "05_Markers", "location": [3, 0, 0] },
+          { "name": "DockingAlign_Port", "collection": "05_Markers", "location": [-3, 1.5, 0] },
+          { "name": "DockingAlign_Starboard", "collection": "05_Markers", "location": [3, 1.5, 0] },
+          { "name": "PlugOriginMarker", "collection": "05_Markers", "location": [3.1, 0, 1], "option": "splicing_markers" },
+          { "name": "CableConnectMarker", "collection": "05_Markers", "location": [-3.1, 0, 1], "option": "splicing_markers" },
+          { "name": "{name}_Hull_MainShell", "collection": "01_Hull/Hull_Exterior", "type": "CYLINDER", "location": [0, 0, 2.8], "rotation": [90, 0, 0], "scale": [2.5, 2.5, 6], "option": "blockout" },
+          { "name": "{name}_Hull_NoseCap", "collection": "01_Hull/Hull_Exterior", "type": "CUBE", "location": [0, 6.5, 2.8], "scale": [1.5, 0.8, 1.6], "option": "blockout" },
+          { "name": "{name}_Hull_TailBlock", "collection": "01_Hull/Hull_Exterior", "type": "CUBE", "location": [0, -6, 2.8], "scale": [1.8, 0.9, 1.7], "option": "blockout" },
+          { "name": "Deck_{index}_{item}_Floor", "collection": "02_Decks/Deck_{index}_{item}/Deck_{index}_{item}_Interior", "type": "CUBE", "scale": [2, 4.5, 0.1], "forEach": "decks", "offset": [0, 0, 2.8], "option": "blockout" },
+          { "name": "Deck_{index}_{item}_Cabin", "collection": "02_Decks/Deck_{index}_{item}/Deck_{index}_{item}_Interior", "type": "CUBE", "location": [0, 0, 0.9], "scale": [1.8, 3, 0.8], "forEach": "decks", "offset": [0, 0, 2.8], "option": "blockout" },
+          { "name": "{name}_Airlock_Blockout", "collection": "03_Modules/Module_Airlock_Main", "type": "CUBE", "location": [3, 0, 1.2], "scale": [0.8, 1.2, 1.1], "option": "blockout" }
+        ]
       }
     },
     "SPLICING_CONNECTOR": {
@@ -143,7 +208,8 @@
               "when": { "faction": "CORP" },
               "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
             }
-          ]
+          ],
+          "pinManifest": { "definitions": "00_Reference/{name}/Pin_Definitions" }
         },
         "SOCKET": {
           "label": "Socket",
@@ -154,7 +220,37 @@
               "when": { "faction": "CORP" },
               "pathTemplate": "Assets/_Game/Splicing/Factions/{faction}/{standard}/{role}/Models"
             }
-          ]
+          ],
+          "pinManifest": { "definitions": "00_Reference/{name}/Pin_Definitions", "mirror": true }
+        }
+      },
+      "sceneTemplate": {
+        "collections": [
+          { "path": "00_Reference/{name}/Pin_Definitions" },
+          { "path": "01_Plug/Plug_01", "children": ["Exterior", "Interior"] },
+          { "path": "02_Socket/Socket_01", "children": ["Exterior", "Interior"] },
+          { "path": "03_Markers" },
+          { "path": "04_Collision" },
+          { "path": "05_LOD" },
+          { "path": "90_Export/EXP_Plug", "children": ["Exterior", "Interior"] },
+          { "path": "90_Export/EXP_Socket", "children": ["Exterior", "Interior"] }
+        ],
+        "objects": [
+          { "name": "ConnectorRoot", "collection": "03_Markers", "location": [0, 0, 0] },
+          { "name": "PlugOriginMarker", "collection": "03_Markers", "location": [0.4, 0, 0] },
+          { "name": "SocketOriginMarker", "collection": "03_Markers", "location": [-0.4, 0, 0] },
+          { "name": "CableConnectMarker", "collection": "03_Markers", "location": [0, 0, 0] }
+        ],
+        "pins": {
+          "collections": [
+            { "collection": "00_Reference/{name}/Pin_Definitions", "label": "Reference" },
+            { "collection": "90_Export/EXP_Plug/Exterior", "label": "Plug" },
+            { "collection": "90_Export/EXP_Socket/Exterior", "label": "Socket", "mirror": true }
+          ],
+          "defaultCount": 4,
+          "radius": 0.12,
+          "axis": "X",
+          "type": "Power_Low"
         }
       }
     },
@@ -177,6 +273,12 @@
       "label": "Other",
       "pathTemplate": "Assets/_Game/Models"
     }
+  },
+  "genericPart": {
+    "folder": "Assets/_Game/Models"
+  },
+  "export": {
+    "metadataSidecar": false
   },
   "conventions": {
     "prefabMarkerPrefix": "Prefab_",

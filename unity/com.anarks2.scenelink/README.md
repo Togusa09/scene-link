@@ -2,7 +2,7 @@
 
 The engine side of SceneLink. It reads the shared project config, `scenelink.config.json`, which the Blender add-on also reads, and it holds the project's Unity-only settings and import hooks. Editor only.
 
-Status: roadmap steps S3 (skeleton), S4 (import processors) and S5 (config editing) of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and edits the config, holds the settings and hooks, and processes imported models: colliders, textures, custom properties, and part and assembly prefabs.
+Status: roadmap steps S3 (skeleton), S4 (import processors), S5 (config editing) and S6 (project profiles) of [the design](../../docs/design/shared-config-and-engine-packages.md). It loads, validates and edits the config, holds the settings and hooks, and processes imported models: colliders, textures, custom properties, and part and assembly prefabs.
 
 For a step-by-step setup of Blender and Unity together, see the [setup guide](../../docs/SETUP_GUIDE.md) and the [Hangar example](../../examples/hangar/README.md).
 
@@ -59,7 +59,7 @@ A file that isn't valid JSON has to be fixed in a text editor first.
 
 Two `AssetPostprocessor`s run on imported models.
 
-**`SceneLinkModelPostprocessor`** (order `-200` by default) processes each model in scope. **Model Scope** in the settings is either *Config Paths* (the default: only FBX files in a folder that one of the config's path templates gives, optionally one subfolder below it) or *All Models*. For each model it:
+**`SceneLinkModelPostprocessor`** (order `-200` by default) processes each model in scope. **Model Scope** in the settings is either *Config Paths* (the default: only FBX files in a folder that one of the config's path templates gives, or in the folder of Generic parts, optionally one subfolder below it) or *All Models*. For each model it:
 
 1. Reads the SceneLink custom properties (`customProperties` in the config) from each object's FBX user properties. A property is named with the config's `propertyPrefix` plus its key, e.g. `scenelink_collision_domain`; the `legacyPrefixes` are read too.
 2. Builds colliders from objects named with the `conventions.colliders` prefixes. A mesh prefix (`UCX_`, `MCDCX_`) gives a convex `MeshCollider` on the object. Box, sphere and capsule prefixes (`UBX_`, `USP_`, `UCP_`) give a primitive fitted to the vertices as an oriented box, on a child named `__SL_PrimitiveCollider`. The object's renderers are disabled. **Collider Layer**, when set, goes on both.
@@ -69,9 +69,9 @@ Two `AssetPostprocessor`s run on imported models.
 **`SceneLinkAssemblyPostprocessor`** (order `200`) handles asset types with `"assembly": { "enabled": true }`. When a part file of one is imported, it regenerates that asset's prefabs once the import finishes:
 
 - The asset's folder is the parent of the template's folder, e.g. `Assets/_Game/Spacecraft/Ares/Shuttle` for `.../Shuttle/Models`. Its name is the template's `{name}`, or the folder's name.
-- Each part file `Model_<Name>_<Token>.fbx` gets `Model_<Name>_<Token>.prefab` in the **Generated Prefab Folder** beside the models folder. A prefab of the same name in its **Authored** subfolder replaces the generated one wherever it is placed.
+- Each part file gets a prefab of the same name in the **Generated Prefab Folder** beside the models folder. Its token is the part of the file name that `{part}`, `{section}` and `{collection}` give in the config's `fileNameTemplate`: `Deck_01_Bridge` for `Model_Shuttle_Deck_01_Bridge.fbx` with `Model_{name}_{part}_{section}`. Without a template it is the whole file name. The older fixed form `Model_<Name>_<Token>` is always recognised. Files that fit nothing are listed in a warning and left out of the assembly. A prefab of the same name in its **Authored** subfolder replaces the generated one wherever it is placed.
 - `<Name>_Assembly.prefab` holds every part that is neither a module (its token starts with `assembly.modulePrefix`) nor placed by a marker. `OnAssemblyBuilt` is called before it is saved.
-- Every `Prefab_<Token>[_<Index>]` marker (`conventions.prefabMarkerPrefix`) in a placed part gets that token's prefab at the marker's position and rotation, recursively. The rotation is corrected for `conventions.upAxis` (`Z` or `Y`). A token is looked up in the asset's own parts, then in the **Group Shared Folder** beside the asset's folder (e.g. `Spacecraft/Ares/Shared`), then in the **Shared Modules Root**.
+- Every `Prefab_<Token>[_<Index>]` marker (`conventions.prefabMarkerPrefix`) in a placed part gets that token's prefab at the marker's position and rotation, recursively. The rotation is corrected for `conventions.upAxis` (`Z` or `Y`). A token is looked up in the asset's own parts, then in the **Group Shared Folder** beside the asset's folder (e.g. `Spacecraft/Ares/Shared`), then in the **Shared Modules Root**, then among the models of Generic parts (the config's `genericPart.folder`). Last, a token without the `modulePrefix` is tried with it.
 
 **Tools → SceneLink → Regenerate All Assembly Prefabs** regenerates every asset that has exported part files.
 
@@ -125,6 +125,7 @@ The defaults do nothing.
 | `SceneLinkSettingsLocator` | Finds the settings asset. `Load()` for editor code; `TryLoadForImport(context, out settings)` inside an import. |
 | `SceneLinkModelPostprocessor`, `SceneLinkAssemblyPostprocessor` | The import steps above. |
 | `PathTemplateMatcher` | Turns the config's path templates into patterns, and tells which asset type and part kind wrote a file, with its placeholder values. |
+| `PartFileNames` | Takes a part's token out of its file name, by the config's file-name templates. |
 | `ColliderBuilder`, `ObbFitter` | Colliders from prefixed objects, and the oriented fit for primitives. |
 | `TextureAssigner` | Textures by suffix. |
 | `CustomPropertyReader` | Picks SceneLink custom properties out of FBX user properties. |
@@ -150,7 +151,7 @@ class MyPostprocessor : AssetPostprocessor
 
 ## Tests
 
-`Tests/Editor/` holds EditMode tests (`SceneLink.Editor.Tests`). They read the shared fixtures in `Tests/Editor/Fixtures/config/`, which are copies of the repository's `tests/fixtures/config/`. Among them is `validation-cases.json`: about 1,900 single edits to valid configs, with the errors the Python validator reports for each. The C# validator must report the same.
+`Tests/Editor/` holds EditMode tests (`SceneLink.Editor.Tests`). They read the shared fixtures in `Tests/Editor/Fixtures/config/`, which are copies of the repository's `tests/fixtures/config/`. Among them is `validation-cases.json`: single edits to valid configs, with the errors the Python validator reports for each. The C# validator must report the same.
 
 `Editor/Config/Schema/` holds a copy of the JSON Schema in the same way.
 

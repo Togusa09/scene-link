@@ -14,6 +14,9 @@ namespace SceneLink.Editor
 
         /// <summary>Shared prefabs: the group's shared folder, then the project-wide shared-module folder.</summary>
         Shared = 2,
+
+        /// <summary>A Generic part's model (<see cref="GenericPart"/>).</summary>
+        Generic = 3,
     }
 
     /// <summary>
@@ -21,23 +24,26 @@ namespace SceneLink.Editor
     /// part prefab it places.
     /// </summary>
     /// <remarks>
-    /// <para>A part file is named <c>Model_&lt;Name&gt;_&lt;Token&gt;</c> by the Blender add-on. The
-    /// <c>Model_</c> prefix is a built-in file-name convention of the add-on, which schema v1 has no field for.</para>
+    /// <para><see cref="PartFileNames"/> takes a part file's token out of its name, by the config's file-name
+    /// templates. The rules here also accept a whole file name in the older fixed form
+    /// <c>Model_&lt;Name&gt;_&lt;Token&gt;</c>, in a marker or as a shared prefab's name.</para>
     /// <para>With a module prefix (<c>assetTypes.*.assembly.modulePrefix</c>, e.g. <c>Module_</c>), tokens
     /// of modules are canonical: <c>Model_Shared_Module_Airlock</c> and <c>Model_Module_Airlock</c> both
     /// become <c>Module_Airlock</c>, and every shared prefab's token starts with the module prefix.</para>
     /// </remarks>
     public sealed class PrefabTokens
     {
-        /// <summary>The add-on's prefix for exported part files.</summary>
-        public const string PartFilePrefix = "Model_";
+        const string PartFilePrefix = "Model_";
 
         readonly Regex markerName;
+        readonly PartFileNames partFileNames;
 
         /// <param name="markerPrefix">The prefab marker prefix (<c>conventions.prefabMarkerPrefix</c>).</param>
         /// <param name="modulePrefix">The module token prefix, or null when the asset type has none.</param>
-        public PrefabTokens(string markerPrefix, string modulePrefix)
+        /// <param name="partFileNames">Finds the token in the name of a shared prefab made from another asset's part file, or null.</param>
+        public PrefabTokens(string markerPrefix, string modulePrefix, PartFileNames partFileNames = null)
         {
+            this.partFileNames = partFileNames;
             if (string.IsNullOrEmpty(markerPrefix))
                 throw new ArgumentException("A prefab marker prefix is required.", nameof(markerPrefix));
             MarkerPrefix = markerPrefix;
@@ -97,6 +103,13 @@ namespace SceneLink.Editor
             if (string.IsNullOrWhiteSpace(canonical))
                 return null;
 
+            if (ModulePrefix != null)
+            {
+                string token = partFileNames?.TokenOfAnyAsset(canonical);
+                if (token != null && token.StartsWith(ModulePrefix, StringComparison.OrdinalIgnoreCase))
+                    canonical = token;
+            }
+
             if (ModulePrefix != null && !canonical.StartsWith(ModulePrefix, StringComparison.OrdinalIgnoreCase))
                 canonical = ModulePrefix + canonical;
 
@@ -112,13 +125,13 @@ namespace SceneLink.Editor
                 || token.StartsWith(PartFilePrefix + assetName + "_" + ModulePrefix, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>The prefix of an asset's part files and prefabs: <c>Model_&lt;Name&gt;_</c>.</summary>
-        public static string PartNamePrefix(string assetName) => PartFilePrefix + assetName + "_";
-
-        /// <summary>The token of an asset's part prefab or file name, or null when the name isn't one of its parts.</summary>
+        /// <summary>
+        /// The token of a part prefab or file named in the fixed form <c>Model_&lt;Name&gt;_&lt;Token&gt;</c>, or
+        /// null. <see cref="PartFileNames.TokenOf"/> also knows the config's templates.
+        /// </summary>
         public static string TokenFromPartName(string assetName, string partName)
         {
-            string prefix = PartNamePrefix(assetName);
+            string prefix = PartFilePrefix + assetName + "_";
             if (string.IsNullOrWhiteSpace(partName) ||
                 !partName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
                 partName.Length <= prefix.Length)
@@ -130,7 +143,9 @@ namespace SceneLink.Editor
         }
 
         /// <summary>
-        /// Finds a token's prefab: in the asset's own lookup first, then the shared one.
+        /// Finds a token's prefab: in the asset's own lookup first, then the shared one, then among the
+        /// Generic parts' models. Last, the token is tried as a module's: a marker for a collection
+        /// that Blender knows no part kind for has its plain name.
         /// <paramref name="hasCollision"/> is true when both hold the token.
         /// </summary>
         public bool TryResolvePrefabPath(
@@ -140,7 +155,8 @@ namespace SceneLink.Editor
             out string canonicalToken,
             out string prefabPath,
             out PrefabLookupScope resolvedScope,
-            out bool hasCollision)
+            out bool hasCollision,
+            IReadOnlyDictionary<string, string> genericLookup = null)
         {
             canonicalToken = CanonicalizeMarkerToken(token);
             prefabPath = null;
@@ -162,6 +178,25 @@ namespace SceneLink.Editor
             {
                 resolvedScope = PrefabLookupScope.Shared;
                 return true;
+            }
+
+            if (genericLookup != null && genericLookup.TryGetValue(canonicalToken, out prefabPath))
+            {
+                resolvedScope = PrefabLookupScope.Generic;
+                return true;
+            }
+
+            if (ModulePrefix != null && !canonicalToken.StartsWith(ModulePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                string moduleToken = ModulePrefix + canonicalToken;
+                resolvedScope = assetLookup.TryGetValue(moduleToken, out prefabPath) ? PrefabLookupScope.Asset
+                    : sharedLookup.TryGetValue(moduleToken, out prefabPath) ? PrefabLookupScope.Shared
+                    : PrefabLookupScope.None;
+                if (resolvedScope != PrefabLookupScope.None)
+                {
+                    canonicalToken = moduleToken;
+                    return true;
+                }
             }
 
             return false;

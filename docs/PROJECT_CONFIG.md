@@ -49,7 +49,13 @@ The Unity package edits the same file in its [settings inspector](../unity/com.a
 | `requiredMetadata`, `conditionalMetadata` | Validation, and which metadata rows the export panel shows |
 | `pathTemplate`, `pathTemplateOverrides` | Export folders, relative to the Unity project root |
 | `requiresPartKind` | A single export of the type must name a part kind |
-| `partKinds` | The export panel: only asset types with part kinds are listed and exportable |
+| `partKinds` | The export panel's rows, together with Generic parts |
+| `partKinds.*.groupRoot` | Puts several top-level objects under one temporary empty, `<Collection>_Root`, so the file has a single root |
+| `partKinds.*.instanceMarkers` | Exports collection instances (also those of Geometry Nodes' Instance on Points) as `Prefab_<Token>_<Index>` empties instead of their content |
+| `partKinds.*.pinManifest` | Writes the connector pin manifests beside the file: `definitions` is the collection holding the pins, `mirror` flips their X |
+| `sceneTemplate` | What **Create Export Collections** adds: see [Scene templates](#scene-templates) |
+| `genericPart` | The Generic part kind: see [Generic parts](#generic-parts) |
+| `export.metadataSidecar` | Writes `<file>.scenelink.json` beside each export: see [Metadata sidecar](#metadata-sidecar) |
 | `partKinds.*.collectionPath`, `exportChildren` | Where **Refresh List** finds export collections, whether each child collection is an item, and what **Create Export Collections** adds |
 | `partKinds.*.includeLooseObjects` | With `exportChildren`, objects directly in the export collection make one more item, named after the .blend file |
 | `fileNameTemplate` (asset type or part kind) | Each export item's file name, and the metadata rows the panel shows |
@@ -68,18 +74,82 @@ The export panel uses the part kind's `pathTemplate`. The `scenelink.export_to_u
 
 Without a template, each export item keeps its collection's name, and `export_to_unity` suggests the asset's name. Validation (`validation.validate_filename_for_asset_type`), which `export_to_unity` runs, warns when a file name doesn't match the template; an empty field matches any token. Types without a template aren't checked.
 
+### Generic parts
+
+Every asset type can also export **Generic** parts: reusable pieces without rules of their own, such as detail greebles. Put each in its own collection inside `90_Export/EXP_Generic` and refresh the list. It needs no metadata, and it exports as `<collection>.fbx` to one folder for the whole project. Objects directly in `EXP_Generic` make one more file, named after the .blend file.
+
+```json
+"genericPart": { "label": "Generic", "collectionPath": "90_Export/EXP_Generic", "folder": "Assets/Models/Generic" }
+```
+
+These are the defaults, so list only what you change. `"enabled": false` turns it off. An asset type that has its own `GENERIC` part kind uses that one instead.
+
+An instance of a Generic part's collection in a part with `instanceMarkers` becomes a `Prefab_<Collection>_<Index>` marker, and Unity places the Generic model there.
+
+### Scene templates
+
+`sceneTemplate` lists what **Create Export Collections** adds to a scene of that asset type, besides the part kinds' own collections:
+
+```json
+"sceneTemplate": {
+  "lists": { "decks": { "label": "Decks", "default": ["Bridge", "Engineering"] } },
+  "options": { "blockout": { "label": "Example blockout" } },
+  "collections": [
+    { "path": "01_Hull", "children": ["Exterior", "Interior"] },
+    { "path": "02_Decks/Deck_{index}_{item}", "forEach": "decks" }
+  ],
+  "objects": [
+    { "name": "ShipRoot", "collection": "05_Markers" },
+    { "name": "BLK_{item}", "collection": "02_Decks/Deck_{index}_{item}", "type": "CUBE",
+      "forEach": "decks", "offset": [0, 0, 3], "option": "blockout" }
+  ]
+}
+```
+
+- `lists` and `options` are what the artist fills in: the button opens a dialog with them, and the scene remembers the answers.
+- `forEach` repeats an entry for each name in a list. `{index}` is then its number (`01`) and `{item}` the name. `offset` moves each repeat of an object along. `{name}`, the asset's name, works everywhere.
+- `option` adds the entry only when that option is ticked.
+- An object is an `EMPTY` (the default), a `CUBE` or a `CYLINDER`, with a `location`, `rotation` (degrees) and `scale`.
+- `pins` seeds rings of connector pins; `space1.json` has an example.
+
+What is already in the scene stays as it is, so the button can be clicked again after changing a list. Without a `sceneTemplate`, a scene gets `00_Reference` and `01_Models`.
+
+### Metadata sidecar
+
+With `"export": { "metadataSidecar": true }`, each export also writes `<file>.scenelink.json`. It is for tools and engines that don't read custom properties from the model file; Unity doesn't need it.
+
+```json
+{
+  "formatVersion": 1,
+  "project": "Space1",
+  "file": "Model_Shuttle_Hull.fbx",
+  "assetType": "SPACECRAFT",
+  "partKind": "HULL",
+  "collection": "EXP_Shuttle_Hull",
+  "metadata": { "faction": { "value": "ARES", "label": "Ares" } },
+  "objects": { "UCX_Hull": { "collision_domain": "MOVABLE" } }
+}
+```
+
+### Export paths
+
+The path of a row can be typed over in **Edit**. Any path inside the engine project's `Assets/` folder is accepted. Clear it to go back to the path from the config.
+
 ## Still built in
 
-These are not in schema v1 and remain in code:
+These are not in the config and remain in code:
 
 - **Scene-level metadata rows**: the export panel offers Name, Faction, Standard and Role. Other definitions are valid in the config and can be passed to `path_utils` and `validation` through their `metadata` argument, but the panel cannot set them yet.
-- **Spacecraft and connector export** (connector plug and socket passes, pin sidecars) and their scaffolding, chosen by the asset type keys `SPACECRAFT` and `SPLICING_CONNECTOR`. Every other type uses the generic export and **Create Export Collections**. Roadmap step S6 makes scene templates config-driven.
+- **The format**: FBX, with the settings in `constants.py`.
+- **The connector manifest format** that `pinManifest` writes, which is the one Space1's importer reads.
 - **The default config** used when no file is found: one asset type, `GENERAL`, with a part kind `MODEL` exporting `90_Export` to `Assets/Models`.
 
 ## In code
 
 - `scene_link/project_config.py`: read, validate, write and migrate config files. No `bpy`.
 - `scene_link/project_domain.py`: the config in use, and the questions the add-on asks of it (asset types, fields, property keys, `resolve_folder`). No `bpy`.
+- `scene_link/scene_template.py`: turns a scene template and the artist's inputs into a plan, and applies it.
+- `scene_link/collection_export.py`: exports one collection to one file, as its part kind asks for.
 - `scene_link/preferences.py`: finding and loading the config, the load handler, and the Load/Save/Reload operators.
 
 Tests run with `space1.json` active (`tests/conftest.py`); `tests/test_project_domain.py` covers the other states and a project with a different domain.

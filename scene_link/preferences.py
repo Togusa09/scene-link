@@ -376,15 +376,6 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
         default='INFO'
     )
 
-    use_synthetic_root_for_hull_exports: bpy.props.BoolProperty(
-        name="Use Synthetic Root For Hull Exports",
-        description=(
-            "When enabled, spacecraft HULL exports with multiple top-level objects are parented "
-            "to a temporary *_Root Empty during FBX export"
-        ),
-        default=True,
-    )
-
     schema_tree_items: bpy.props.CollectionProperty(type=SCENELINK_SchemaTreeItem)
     schema_tree_index: bpy.props.IntProperty(name="Schema Tree Index", default=0)
     schema_tree_expand_state: bpy.props.StringProperty(name="Schema Tree Expand State", default="")
@@ -468,15 +459,6 @@ class SCENELINK_AddonPreferences(bpy.types.AddonPreferences):
         layout.label(text="Logging", icon="CONSOLE")
         layout.prop(self, "log_level", text="Log Level")
         layout.label(text="Set to 'Debug' for detailed logs when diagnosing issues.", icon="INFO")
-        layout.separator()
-
-        # Export behavior toggles
-        layout.label(text="Export Behavior", icon="SETTINGS")
-        layout.prop(self, "use_synthetic_root_for_hull_exports")
-        layout.label(
-            text="Disable for testing if Hull children import with unexpected rotations.",
-            icon="INFO",
-        )
         layout.separator()
 
         _refresh_schema_tree(self)
@@ -711,14 +693,6 @@ def get_unity_project_path(context: bpy.types.Context) -> str:
     addon_dir = os.path.dirname(__file__)
     detected = path_utils.find_unity_project_root(addon_dir)
     return detected or ""
-
-
-def get_use_synthetic_root_for_hull_exports(context: bpy.types.Context) -> bool:
-    """Return preference toggle for synthetic root creation on spacecraft hull exports."""
-    prefs = _get_addon_preferences(context)
-    if prefs is None:
-        return True
-    return bool(getattr(prefs, "use_synthetic_root_for_hull_exports", True))
 
 
 def register():

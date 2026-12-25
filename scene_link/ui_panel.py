@@ -7,12 +7,8 @@ project config (``project_domain.asset_fields``).
 """
 
 import bpy
-from . import path_utils
 from . import project_domain
-from . import operators
-from . import preferences
 from . import logging_utils
-from . import validation
 from . import metadata_props
 
 logger = logging_utils.get_logger("SceneLink")
@@ -61,66 +57,6 @@ def _get_ship_section(self):
 def _set_ship_section(self, value):
     """Write ship section to scene custom properties."""
     metadata_props.set(self, "ship_section", (value or "").strip(), mirror_legacy=True)
-
-
-def _get_template_ship_name(self):
-    """Read template ship name from scene custom properties."""
-    return metadata_props.get(self, "template_ship_name", "")
-
-
-def _set_template_ship_name(self, value):
-    """Write template ship name to scene custom properties."""
-    metadata_props.set(self, "template_ship_name", (value or "").strip(), mirror_legacy=True)
-
-
-def _get_template_deck_count(self):
-    """Read template deck count from scene custom properties."""
-    return int(metadata_props.get(self, "template_deck_count", 3))
-
-
-def _set_template_deck_count(self, value):
-    """Write template deck count to scene custom properties."""
-    metadata_props.set(self, "template_deck_count", max(1, min(10, int(value))), mirror_legacy=True)
-
-
-def _get_template_deck_names(self):
-    """Read template deck names from scene custom properties."""
-    return metadata_props.get(self, "template_deck_names", "Bridge, Hab, Engineering")
-
-
-def _set_template_deck_names(self, value):
-    """Write template deck names to scene custom properties."""
-    metadata_props.set(self, "template_deck_names", (value or "").strip(), mirror_legacy=True)
-
-
-def _get_template_include_splicing_markers(self):
-    """Read template marker toggle from scene custom properties."""
-    return bool(metadata_props.get(self, "template_include_splicing_markers", False))
-
-
-def _set_template_include_splicing_markers(self, value):
-    """Write template marker toggle to scene custom properties."""
-    metadata_props.set(self, "template_include_splicing_markers", bool(value), mirror_legacy=True)
-
-
-def _get_template_seed_exports(self):
-    """Read template export-seeding toggle from scene custom properties."""
-    return bool(metadata_props.get(self, "template_seed_exports", True))
-
-
-def _set_template_seed_exports(self, value):
-    """Write template export-seeding toggle to scene custom properties."""
-    metadata_props.set(self, "template_seed_exports", bool(value), mirror_legacy=True)
-
-
-def _get_template_create_blockout(self):
-    """Read template blockout toggle from scene custom properties."""
-    return bool(metadata_props.get(self, "template_create_blockout", False))
-
-
-def _set_template_create_blockout(self, value):
-    """Write template blockout toggle to scene custom properties."""
-    metadata_props.set(self, "template_create_blockout", bool(value), mirror_legacy=True)
 
 
 def _get_limit_visible(self):
@@ -240,62 +176,6 @@ class SCENELINK_MT_standard(bpy.types.Menu):
                 icon="CHECKMARK" if current == key else "BLANK1",
             )
             op.standard = key
-
-
-class SCENELINK_MT_ship_part_kind(bpy.types.Menu):
-    """Menu for spacecraft part kind selection"""
-    bl_label = "Export Part Kind Filter"
-    bl_idname = "SCENELINK_MT_ship_part_kind"
-
-    def draw(self, context):
-        layout = self.layout
-        scene = context.scene
-        current = metadata_props.get(scene, "ship_part_kind")
-        current_asset_type = metadata_props.get(scene, "asset_type", "GENERAL")
-        part_kind_values = path_utils.get_part_kind_values_for_asset_type(current_asset_type)
-
-        for key, label in part_kind_values.items():
-            op = layout.operator(
-                "scenelink.set_ship_part_kind",
-                text=label,
-                icon="CHECKMARK" if current == key else "BLANK1",
-            )
-            op.ship_part_kind = key
-
-
-class SCENELINK_MT_ship_section(bpy.types.Menu):
-    """Menu for spacecraft section suggestions"""
-    bl_label = "Ship Section"
-    bl_idname = "SCENELINK_MT_ship_section"
-
-    def draw(self, context):
-        layout = self.layout
-        scene = context.scene
-        part_kind = metadata_props.get(scene, "ship_part_kind")
-        current = metadata_props.get(scene, "ship_section")
-
-        section_info = operators.discover_ship_sections(scene, part_kind)
-        section_candidates = section_info.get("sections", [])
-
-        if not section_candidates:
-            layout.label(text="No section suggestions available", icon="INFO")
-            return
-
-        for section in section_candidates:
-            op = layout.operator(
-                "scenelink.set_ship_section",
-                text=section,
-                icon="CHECKMARK" if current == section else "BLANK1",
-            )
-            op.ship_section = section
-
-        layout.separator()
-        custom_op = layout.operator(
-            "scenelink.set_ship_section",
-            text="Use current manual value",
-            icon="GREASEPENCIL",
-        )
-        custom_op.ship_section = current or ""
 
 
 # Operators for menu item callbacks
@@ -496,44 +376,6 @@ def _scene_properties():
             get=_get_ship_section,
             set=_set_ship_section,
         ),
-        "scenelink_template_ship_name": bpy.props.StringProperty(
-            name="Template Ship Name",
-            description="Ship name used when scaffolding a new spacecraft scene",
-            get=_get_template_ship_name,
-            set=_set_template_ship_name,
-        ),
-        "scenelink_template_deck_count": bpy.props.IntProperty(
-            name="Template Deck Count",
-            description="Number of deck collections to scaffold",
-            min=1,
-            max=10,
-            get=_get_template_deck_count,
-            set=_set_template_deck_count,
-        ),
-        "scenelink_template_deck_names": bpy.props.StringProperty(
-            name="Template Deck Names",
-            description="Comma-separated deck names for scaffold generation",
-            get=_get_template_deck_names,
-            set=_set_template_deck_names,
-        ),
-        "scenelink_template_include_splicing_markers": bpy.props.BoolProperty(
-            name="Template Include Splicing Markers",
-            description="Create PlugOriginMarker and CableConnectMarker during scaffold generation",
-            get=_get_template_include_splicing_markers,
-            set=_set_template_include_splicing_markers,
-        ),
-        "scenelink_template_seed_exports": bpy.props.BoolProperty(
-            name="Template Seed Exports",
-            description="Create default EXP_* collections under 90_Export",
-            get=_get_template_seed_exports,
-            set=_set_template_seed_exports,
-        ),
-        "scenelink_template_create_blockout": bpy.props.BoolProperty(
-            name="Template Create Blockout",
-            description="Generate primitive example blockout meshes after scaffold creation",
-            get=_get_template_create_blockout,
-            set=_set_template_create_blockout,
-        ),
     }
 
 
@@ -544,8 +386,6 @@ def register():
     bpy.utils.register_class(SCENELINK_MT_faction)
     bpy.utils.register_class(SCENELINK_MT_role)
     bpy.utils.register_class(SCENELINK_MT_standard)
-    bpy.utils.register_class(SCENELINK_MT_ship_part_kind)
-    bpy.utils.register_class(SCENELINK_MT_ship_section)
     bpy.utils.register_class(SCENELINK_OT_set_asset_type)
     bpy.utils.register_class(SCENELINK_OT_set_faction)
     bpy.utils.register_class(SCENELINK_OT_set_role)
@@ -571,8 +411,6 @@ def unregister():
     bpy.utils.unregister_class(SCENELINK_OT_set_role)
     bpy.utils.unregister_class(SCENELINK_OT_set_faction)
     bpy.utils.unregister_class(SCENELINK_OT_set_asset_type)
-    bpy.utils.unregister_class(SCENELINK_MT_ship_section)
-    bpy.utils.unregister_class(SCENELINK_MT_ship_part_kind)
     bpy.utils.unregister_class(SCENELINK_MT_standard)
     bpy.utils.unregister_class(SCENELINK_MT_role)
     bpy.utils.unregister_class(SCENELINK_MT_faction)

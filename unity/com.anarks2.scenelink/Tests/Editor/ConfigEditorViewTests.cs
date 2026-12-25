@@ -183,6 +183,32 @@ namespace SceneLink.Editor.Tests
         }
 
         [Test]
+        public void NumbersAreTypedAndVectorsKeepThreeItems()
+        {
+            const string pins = "$.assetTypes.SPLICING_CONNECTOR.sceneTemplate.pins";
+            const string marker = "$.assetTypes.SPLICING_CONNECTOR.sceneTemplate.objects[0]";
+            Open("config-editor", "$.assetTypes", "$.assetTypes.SPLICING_CONNECTOR", "$.assetTypes.SPLICING_CONNECTOR.sceneTemplate", pins);
+            var json = Session.Document["assetTypes"]["SPLICING_CONNECTOR"]["sceneTemplate"];
+
+            Find<TextField>(view, pins + ".radius").value = "0.25";
+            Find<TextField>(view, pins + ".defaultCount").value = "6";
+            Assert.That((double)json["pins"]["radius"], Is.EqualTo(0.25));
+            Assert.That(json["pins"]["defaultCount"].Type, Is.EqualTo(JTokenType.Integer));
+            Assert.That(Session.Errors, Is.Empty);
+            Find<TextField>(view, pins + ".defaultCount").value = "six";
+            Assert.That(Session.Errors.Count, Is.EqualTo(1));
+            Find<TextField>(view, pins + ".defaultCount").value = "";
+            Assert.That(json["pins"]["defaultCount"], Is.Null);
+
+            Open("$.assetTypes.SPLICING_CONNECTOR.sceneTemplate.objects", marker);
+            Click(marker + ".offset:add");
+            Assert.That(((JArray)json["objects"][0]["offset"]).Count, Is.EqualTo(3));
+            Assert.That(Session.Errors, Is.Empty);
+            Assert.That(view.Q<Button>(marker + ".offset:new"), Is.Null);
+            Assert.That(view.Q<Button>(marker + ".offset[0]:remove"), Is.Null);
+        }
+
+        [Test]
         public void EveryFixtureCanBeShownInFull()
         {
             foreach (string file in Directory.GetFiles(Fixtures.ConfigFolder, "*.json"))

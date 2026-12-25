@@ -144,6 +144,10 @@ def validate_metadata(
 
     extra = dict(metadata or {})
     metadata = {field: project_domain.resolve_alias(field, value) for field, value in extra.items()}
+    # Generic parts have no rules of their own, whatever the asset type requires.
+    if project_domain.is_generic(asset_type, ship_part_kind):
+        return ValidationResult(True, errors)
+
     metadata.update({
         "faction": project_domain.resolve_alias("faction", faction if faction is not None else extra.get("faction")),
         "role": project_domain.resolve_alias("role", role if role is not None else extra.get("role")),
@@ -303,12 +307,14 @@ def validate_export_path(
     name: str = None,
     ship_part_kind: str = None,
     ship_section: str = None,
+    engine_root: str = None,
 ) -> ValidationResult:
     """
     Validate an export path
 
     Args:
         path: Path to validate
+        engine_root: Engine project folder the path must be in, when known
         check_exists: If True, warn if parent directory doesn't exist
 
     Returns:
@@ -320,15 +326,10 @@ def validate_export_path(
         add_error(errors, "export_path", "Export path is empty")
         return ValidationResult(False, errors)
 
-    if not path_utils.is_valid_unity_path(path):
-        add_error(
-            errors,
-            "export_path",
-            (
-                "Invalid path format. Must contain '/Assets/' and either '/Models/', '/Splicing/', "
-                f"or '/Spacecraft/'. Got: {path}"
-            ),
-        )
+    if not path_utils.is_valid_unity_path(path, engine_root):
+        where = f"{str(engine_root).rstrip('/')}/Assets" if engine_root else "an engine project's Assets folder"
+        where = where.replace("\\", "/")
+        add_error(errors, "export_path", f"The export path must be inside {where}. Got: {path}")
 
     if not path.lower().endswith(".fbx"):
         add_error(errors, "export_path", f"Path must end with .fbx extension. Got: {path}")
@@ -402,6 +403,7 @@ def validate_export_config(
     ship_section: str = None,
     family: str = None,
     ship_name: str = None,
+    engine_root: str = None,
 ) -> ValidationResult:
     """
     Comprehensive validation of entire export configuration
@@ -412,6 +414,7 @@ def validate_export_config(
         role: Role key or None
         export_path: Full export path (with .fbx extension)
         filename: Base filename (optional, for reference)
+        engine_root: Engine project folder the path must be in, when known
 
     Returns:
         ValidationResult combining all validation checks
@@ -432,6 +435,7 @@ def validate_export_config(
             validate_export_path(
                 export_path,
                 check_exists=False,
+                engine_root=engine_root,
                 asset_type=asset_type,
                 faction=faction,
                 role=role,

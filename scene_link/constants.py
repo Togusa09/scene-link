@@ -14,7 +14,7 @@ FBX_EXPORT_SETTINGS = {
     "use_animation": True,
     "use_material": True,
     "use_triangles": False,
-    "use_custom_properties": True,
+    "use_custom_props": True,
     "add_leaf_bones": False,
     "primary_bone_axis": "Y",
     "secondary_bone_axis": "X",

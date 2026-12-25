@@ -31,6 +31,10 @@ namespace SceneLink.Editor
 
         static readonly IReadOnlyList<string> ReservedDefinitionKeys = BuiltinFields.Concat(FileNameFields).ToArray();
 
+        // Placeholders of scene templates: {name} everywhere, the others with forEach.
+        static readonly HashSet<string> TemplateFields = new HashSet<string> { "name" };
+        static readonly HashSet<string> TemplateItemFields = new HashSet<string> { "name", "index", "item" };
+
         public const string DefaultPropertyPrefix = "scenelink_";
 
         internal static readonly Regex PlaceholderRegex = new Regex(@"\{([a-z][a-z0-9_]*)\}", RegexOptions.CultureInvariant);
@@ -50,6 +54,12 @@ namespace SceneLink.Editor
         const string FileNameTemplate =
             @"^(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\}" +
             @"|\[(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\{[a-z][a-z0-9_]*\}(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\])+$";
+        const string PlainPath =
+            @"^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\.\.(?:/|$))[^{}\\]+$";
+        const string NameToken = @"^[A-Za-z0-9_-]+$";
+        const string TemplateName = @"^(?:[^/{}]|\{[a-z][a-z0-9_]*\})+$";
+        const string TemplatePath =
+            @"^(?:[^/{}]|\{[a-z][a-z0-9_]*\})+(?:/(?:[^/{}]|\{[a-z][a-z0-9_]*\})+)*$";
         static readonly string[] UpAxes = { "X", "Y", "Z", "-X", "-Y", "-Z" };
 
         delegate void Checker(JToken value, string path, List<ConfigError> errors);
@@ -133,7 +143,24 @@ namespace SceneLink.Editor
                 errors.Add(new ConfigError(path, $"must be a boolean, not {TypeName(value)}"));
         }
 
-        static Checker ArrayOf(Checker items, bool unique = false)
+        static Checker Number(int? minimum = null, int? maximum = null, bool integer = false)
+        {
+            return (value, path, errors) =>
+            {
+                bool isNumber = value != null && (value.Type == JTokenType.Integer || value.Type == JTokenType.Float);
+                double number = isNumber ? (double)value : 0;
+                if (!isNumber || double.IsNaN(number) || double.IsInfinity(number))
+                    errors.Add(new ConfigError(path, $"must be a number, not {TypeName(value)}"));
+                else if (integer && number != Math.Floor(number)) // 4.0 is an integer in JSON Schema too
+                    errors.Add(new ConfigError(path, "must be a whole number"));
+                else if (number < minimum)
+                    errors.Add(new ConfigError(path, $"must be at least {minimum}"));
+                else if (number > maximum)
+                    errors.Add(new ConfigError(path, $"must be at most {maximum}"));
+            };
+        }
+
+        static Checker ArrayOf(Checker items, bool unique = false, int? length = null)
         {
             return (value, path, errors) =>
             {
@@ -142,6 +169,8 @@ namespace SceneLink.Editor
                     errors.Add(new ConfigError(path, $"must be an array, not {TypeName(value)}"));
                     return;
                 }
+                if (length != null && array.Count != length)
+                    errors.Add(new ConfigError(path, $"must have {length} items"));
                 var seen = new List<JToken>();
                 for (int index = 0; index < array.Count; index++)
                 {
@@ -247,6 +276,63 @@ namespace SceneLink.Editor
             },
             required: new[] { "label", "values" });
 
+        static readonly Checker PlainPathCheck = StringOf(PlainPath);
+        static readonly Checker NameTokenCheck = StringOf(NameToken);
+        static readonly Checker TemplateNameCheck = StringOf(TemplateName);
+        static readonly Checker TemplatePathCheck = StringOf(TemplatePath);
+        static readonly Checker Vector = ArrayOf(Number(), length: 3);
+
+        static readonly Checker PinManifest = ObjectOf(new Dictionary<string, Checker>
+        {
+            ["definitions"] = TemplatePathCheck,
+            ["mirror"] = BooleanCheck,
+        });
+
+        static readonly Checker SceneTemplate = ObjectOf(new Dictionary<string, Checker>
+        {
+            ["lists"] = ObjectOf(
+                keys: FieldKeyCheck,
+                values: ObjectOf(new Dictionary<string, Checker> { ["label"] = Label, ["default"] = ArrayOf(Label) }, required: new[] { "label" })),
+            ["options"] = ObjectOf(
+                keys: FieldKeyCheck,
+                values: ObjectOf(new Dictionary<string, Checker> { ["label"] = Label, ["default"] = BooleanCheck }, required: new[] { "label" })),
+            ["collections"] = ArrayOf(ObjectOf(
+                new Dictionary<string, Checker>
+                {
+                    ["path"] = TemplatePathCheck,
+                    ["children"] = ArrayOf(TemplateNameCheck),
+                    ["forEach"] = FieldKeyCheck,
+                    ["option"] = FieldKeyCheck,
+                },
+                required: new[] { "path" })),
+            ["objects"] = ArrayOf(ObjectOf(
+                new Dictionary<string, Checker>
+                {
+                    ["name"] = TemplateNameCheck,
+                    ["collection"] = TemplatePathCheck,
+                    ["type"] = StringEnum("EMPTY", "CUBE", "CYLINDER"),
+                    ["location"] = Vector,
+                    ["rotation"] = Vector,
+                    ["scale"] = Vector,
+                    ["forEach"] = FieldKeyCheck,
+                    ["offset"] = Vector,
+                    ["option"] = FieldKeyCheck,
+                },
+                required: new[] { "name", "collection" })),
+            ["pins"] = ObjectOf(
+                new Dictionary<string, Checker>
+                {
+                    ["collections"] = ArrayOf(ObjectOf(
+                        new Dictionary<string, Checker> { ["collection"] = TemplatePathCheck, ["label"] = NameTokenCheck, ["mirror"] = BooleanCheck },
+                        required: new[] { "collection", "label" })),
+                    ["defaultCount"] = Number(1, 64, integer: true),
+                    ["radius"] = Number(0),
+                    ["axis"] = StringEnum("X", "Y", "Z"),
+                    ["type"] = NameTokenCheck,
+                },
+                required: new[] { "collections" }),
+        });
+
         static readonly Checker PartKind = ObjectOf(
             new Dictionary<string, Checker>
             {
@@ -258,6 +344,9 @@ namespace SceneLink.Editor
                 ["requiresSection"] = BooleanCheck,
                 ["exportChildren"] = BooleanCheck,
                 ["includeLooseObjects"] = BooleanCheck,
+                ["groupRoot"] = BooleanCheck,
+                ["instanceMarkers"] = BooleanCheck,
+                ["pinManifest"] = PinManifest,
             },
             required: new[] { "collectionPath", "pathTemplate" });
 
@@ -275,6 +364,7 @@ namespace SceneLink.Editor
                 ["requiresPartKind"] = BooleanCheck,
                 ["partKinds"] = ObjectOf(keys: ValueKeyCheck, values: PartKind, minProperties: 1),
                 ["assembly"] = ObjectOf(new Dictionary<string, Checker> { ["enabled"] = BooleanCheck, ["modulePrefix"] = NamePrefixCheck }),
+                ["sceneTemplate"] = SceneTemplate,
             },
             required: new[] { "label" },
             anyOfRequired: new[] { new[] { "pathTemplate" }, new[] { "partKinds" } });
@@ -305,6 +395,14 @@ namespace SceneLink.Editor
                     ["definitions"] = ObjectOf(keys: DefinitionKeyCheck, values: MetadataDefinition),
                 }),
                 ["assetTypes"] = ObjectOf(keys: ValueKeyCheck, values: AssetType, minProperties: 1),
+                ["genericPart"] = ObjectOf(new Dictionary<string, Checker>
+                {
+                    ["enabled"] = BooleanCheck,
+                    ["label"] = Label,
+                    ["collectionPath"] = CollectionPathCheck,
+                    ["folder"] = PlainPathCheck,
+                }),
+                ["export"] = ObjectOf(new Dictionary<string, Checker> { ["metadataSidecar"] = BooleanCheck }),
                 ["conventions"] = ObjectOf(new Dictionary<string, Checker>
                 {
                     ["prefabMarkerPrefix"] = NamePrefixCheck,
@@ -418,6 +516,36 @@ namespace SceneLink.Editor
                     CheckTemplate((string)owner["fileNameTemplate"], JsonPath.Child(path, "fileNameTemplate"), fileNameFields);
             }
 
+            void CheckSceneTemplate(JObject template, string path)
+            {
+                // Checks forEach and option, and returns the placeholders the entry may use.
+                HashSet<string> CheckEntry(JObject entry, string entryPath)
+                {
+                    foreach (var (key, group) in new[] { ("forEach", "lists"), ("option", "options") })
+                    {
+                        if (entry[key] != null && !(template[group] is JObject known && known.ContainsKey((string)entry[key])))
+                            errors.Add(new ConfigError(JsonPath.Child(entryPath, key), $"{Repr((string)entry[key])} is not in {group}"));
+                    }
+                    return entry["forEach"] != null ? TemplateItemFields : TemplateFields;
+                }
+
+                foreach (var (entry, entryPath) in Items(template["collections"], JsonPath.Child(path, "collections")))
+                {
+                    var fields = CheckEntry((JObject)entry, entryPath);
+                    CheckTemplate((string)entry["path"], JsonPath.Child(entryPath, "path"), fields);
+                    foreach (var (child, childPath) in Items(entry["children"], JsonPath.Child(entryPath, "children")))
+                        CheckTemplate((string)child, childPath, fields);
+                }
+                foreach (var (entry, entryPath) in Items(template["objects"], JsonPath.Child(path, "objects")))
+                {
+                    var fields = CheckEntry((JObject)entry, entryPath);
+                    CheckTemplate((string)entry["name"], JsonPath.Child(entryPath, "name"), fields);
+                    CheckTemplate((string)entry["collection"], JsonPath.Child(entryPath, "collection"), fields);
+                }
+                foreach (var (entry, entryPath) in Items(template["pins"]?["collections"], JsonPath.Child(JsonPath.Child(path, "pins"), "collections")))
+                    CheckTemplate((string)entry["collection"], JsonPath.Child(entryPath, "collection"), TemplateFields);
+            }
+
             foreach (var typeProperty in ((JObject)config["assetTypes"]).Properties())
             {
                 string typePath = JsonPath.Child("$.assetTypes", typeProperty.Name);
@@ -444,7 +572,14 @@ namespace SceneLink.Editor
                 }
                 CheckTemplates(assetType, typePath);
                 foreach (var kind in Entries(assetType["partKinds"]))
-                    CheckTemplates((JObject)kind.Value, JsonPath.Child(JsonPath.Child(typePath, "partKinds"), kind.Name));
+                {
+                    string kindPath = JsonPath.Child(JsonPath.Child(typePath, "partKinds"), kind.Name);
+                    CheckTemplates((JObject)kind.Value, kindPath);
+                    if (kind.Value["pinManifest"]?["definitions"] is JToken pinDefinitions)
+                        CheckTemplate((string)pinDefinitions, JsonPath.Child(JsonPath.Child(kindPath, "pinManifest"), "definitions"), TemplateFields);
+                }
+                if (assetType["sceneTemplate"] is JObject sceneTemplate)
+                    CheckSceneTemplate(sceneTemplate, JsonPath.Child(typePath, "sceneTemplate"));
             }
 
             foreach (var property in Entries(config["customProperties"]))
@@ -458,6 +593,11 @@ namespace SceneLink.Editor
             }
 
             return errors;
+        }
+
+        static IEnumerable<(JToken Item, string Path)> Items(JToken array, string path)
+        {
+            return array is JArray items ? items.Select((item, index) => (item, JsonPath.Child(path, index))) : Enumerable.Empty<(JToken, string)>();
         }
 
         static IEnumerable<JProperty> Entries(JToken map)

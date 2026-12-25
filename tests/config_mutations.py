@@ -30,7 +30,7 @@ VALIDATION_CASE_BASES = ("minimal.json", "space1.json")
 SUBSTITUTES = [
     None, True, 0, 1.5, "", "x", "UPPER_KEY", "lower_key", "Prefix_", "_Suffix",
     "Assets/{faction}/Models", "Assets/../Out", "/abs", "Assets/{bad key}",
-    "Z", "1.0", "name", [], ["UCX_"], ["UCX_", "UCX_"], {}, {"when": {"faction": "CORP"}},
+    "Z", "1.0", "name", "{item}", 65, [1, 2, 3], [1, 2], [], ["UCX_"], ["UCX_", "UCX_"], {}, {"when": {"faction": "CORP"}},
 ]
 
 _MAP_KEY = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")

@@ -35,7 +35,7 @@ namespace SceneLink.Editor
         /// <summary>The assembly target of a matched file, or null when its asset type has no enabled assembly.</summary>
         public static AssemblyTarget From(PathTemplateMatch match)
         {
-            if (match?.AssetType.Assembly == null || !match.AssetType.Assembly.Enabled)
+            if (match?.AssetType?.Assembly == null || !match.AssetType.Assembly.Enabled)
                 return null;
             string folder = match.Folder.TrimEnd('/');
             int slash = folder.LastIndexOf('/');
@@ -64,14 +64,16 @@ namespace SceneLink.Editor
     /// Generates an asset's part prefabs and its assembly prefab.
     /// </summary>
     /// <remarks>
-    /// <para>Each exported part file <c>Model_&lt;Name&gt;_&lt;Token&gt;.fbx</c> gets a prefab of the same name
-    /// in the generated prefab folder, beside the models folder. A prefab with the same name in its
-    /// authored folder replaces the generated one wherever it is placed.</para>
+    /// <para>Each exported part file gets a prefab of the same name in the generated prefab folder,
+    /// beside the models folder. A prefab with the same name in its authored folder replaces the
+    /// generated one wherever it is placed. A part's token comes from its file name, by the config's
+    /// <c>fileNameTemplate</c>s (<see cref="PartFileNames"/>).</para>
     /// <para>The assembly prefab <c>&lt;Name&gt;_Assembly</c> holds every part that is neither a module
     /// (<c>assembly.modulePrefix</c>) nor placed by a marker. Each <c>Prefab_&lt;Token&gt;[_&lt;Index&gt;]</c>
     /// marker in a placed part gets the token's prefab, at the marker's position and rotation
     /// (corrected for the export's up axis), recursively. A token resolves to the asset's own parts
-    /// first, then to the group's shared folder beside the asset, then to the project's shared-module folder.</para>
+    /// first, then to the group's shared folder beside the asset, then to the project's shared-module folder,
+    /// then to a Generic part's model (<see cref="GenericPart"/>).</para>
     /// </remarks>
     public sealed class AssemblyBuilder
     {
@@ -136,7 +138,8 @@ namespace SceneLink.Editor
             string assetName = target.Name;
             string modelsFolder = target.ModelsFolder;
             string prefabsFolder = $"{target.Root}/{settings.GeneratedPrefabFolderName}";
-            var tokens = new PrefabTokens(config.Conventions.PrefabMarkerPrefix, target.AssetType.Assembly?.ModulePrefix);
+            var fileNames = new PartFileNames(config, target.AssetType);
+            var tokens = new PrefabTokens(config.Conventions.PrefabMarkerPrefix, target.AssetType.Assembly?.ModulePrefix, fileNames);
             Quaternion axisCompensation = MarkerAxisCompensation(config.Conventions.UpAxis);
 
             if (!AssetDatabase.IsValidFolder(modelsFolder))
@@ -163,13 +166,17 @@ namespace SceneLink.Editor
                     generatedPrefabPaths.Add(prefabPath);
             }
 
-            var generatedLookup = BuildPartLookup(tokens, assetName, generatedPrefabPaths);
-            if (generatedLookup.Count == 0)
-                Debug.LogWarning($"{LogPrefix} No part tokens found for '{assetName}'. Check part file names: {PrefabTokens.PartNamePrefix(assetName)}<Token>.fbx");
+            var generatedLookup = BuildPartLookup(tokens, fileNames, assetName, generatedPrefabPaths);
+            var unrecognised = generatedPrefabPaths.Select(Path.GetFileNameWithoutExtension).Where(name => fileNames.TokenOf(assetName, name) == null).ToList();
+            if (unrecognised.Count > 0)
+            {
+                Debug.LogWarning($"{LogPrefix} Left out of the assembly of '{assetName}', because no file name of {target.AssetType.Label} fits: " +
+                    $"{string.Join(", ", unrecognised)}. Expected: {fileNames.Describe(assetName)}");
+            }
 
             var authoredLookup = string.IsNullOrEmpty(settings.AuthoredPrefabFolderName)
                 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                : BuildPartLookup(tokens, assetName, FindPrefabs($"{prefabsFolder}/{settings.AuthoredPrefabFolderName}"));
+                : BuildPartLookup(tokens, fileNames, assetName, FindPrefabs($"{prefabsFolder}/{settings.AuthoredPrefabFolderName}"));
             if (authoredLookup.Count > 0)
                 Debug.Log($"{LogPrefix} Authored prefab overrides for '{assetName}': {JoinKeys(authoredLookup)}");
 
@@ -182,11 +189,13 @@ namespace SceneLink.Editor
             foreach (var groupShared in BuildSharedLookup(tokens, GroupSharedFolder(target.Root)))
                 sharedLookup[groupShared.Key] = groupShared.Value;
 
-            HashSet<string> referencedTokens = FindReferencedTokens(tokens, assetLookup, sharedLookup);
+            var genericLookup = BuildGenericLookup(config.GenericPart);
+
+            HashSet<string> referencedTokens = FindReferencedTokens(tokens, assetLookup, sharedLookup, genericLookup);
             if (referencedTokens.Count > 0)
                 Debug.Log($"{LogPrefix} Marker-referenced tokens for '{assetName}': {string.Join(", ", referencedTokens.OrderBy(t => t, StringComparer.OrdinalIgnoreCase))}");
 
-            GenerateAssemblyPrefab(tokens, axisCompensation, assetName, prefabsFolder, generatedPrefabPaths, assetLookup, sharedLookup, referencedTokens);
+            GenerateAssemblyPrefab(tokens, fileNames, axisCompensation, assetName, prefabsFolder, generatedPrefabPaths, assetLookup, sharedLookup, genericLookup, referencedTokens);
 
             Debug.Log($"{LogPrefix} Generated or updated {generatedPrefabPaths.Count} part prefabs for '{assetName}'.");
         }
@@ -212,12 +221,12 @@ namespace SceneLink.Editor
                 .Where(path => !string.IsNullOrWhiteSpace(path) && path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase));
         }
 
-        static Dictionary<string, string> BuildPartLookup(PrefabTokens tokens, string assetName, IEnumerable<string> prefabPaths)
+        static Dictionary<string, string> BuildPartLookup(PrefabTokens tokens, PartFileNames fileNames, string assetName, IEnumerable<string> prefabPaths)
         {
             var lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string prefabPath in prefabPaths)
             {
-                string rawToken = PrefabTokens.TokenFromPartName(assetName, Path.GetFileNameWithoutExtension(prefabPath));
+                string rawToken = fileNames.TokenOf(assetName, Path.GetFileNameWithoutExtension(prefabPath));
                 string token = tokens.CanonicalizeMarkerToken(rawToken);
                 if (!string.IsNullOrWhiteSpace(token))
                     lookup[token] = prefabPath;
@@ -237,10 +246,31 @@ namespace SceneLink.Editor
             return lookup;
         }
 
+        /// <summary>The models in the Generic parts' folder and its subfolders one level down, by file name.</summary>
+        static Dictionary<string, string> BuildGenericLookup(GenericPart generic)
+        {
+            var lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!generic.Enabled || !AssetDatabase.IsValidFolder(generic.Folder))
+                return lookup;
+            int FolderDepth(string path) => path.Count(c => c == '/') - generic.Folder.Count(c => c == '/') - 1;
+            var paths = AssetDatabase.FindAssets("t:Model", new[] { generic.Folder })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => path.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && FolderDepth(path) <= 1)
+                .OrderBy(FolderDepth).ThenBy(path => path, StringComparer.OrdinalIgnoreCase);
+            foreach (string path in paths)
+            {
+                string token = Path.GetFileNameWithoutExtension(path);
+                if (!lookup.ContainsKey(token))
+                    lookup[token] = path;
+            }
+            return lookup;
+        }
+
         static HashSet<string> FindReferencedTokens(
             PrefabTokens tokens,
             IReadOnlyDictionary<string, string> assetLookup,
-            IReadOnlyDictionary<string, string> sharedLookup)
+            IReadOnlyDictionary<string, string> sharedLookup,
+            IReadOnlyDictionary<string, string> genericLookup)
         {
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -264,7 +294,7 @@ namespace SceneLink.Editor
                 foreach (Transform marker in FindMarkers(tokens, prefab.transform))
                 {
                     if (tokens.TryResolveMarkerToken(marker.name, out string token) &&
-                        TryResolvePrefabPath(tokens, token, assetLookup, sharedLookup, out _, out string canonicalToken))
+                        TryResolvePrefabPath(tokens, token, assetLookup, sharedLookup, genericLookup, out _, out string canonicalToken))
                     {
                         referenced.Add(canonicalToken);
                     }
@@ -289,29 +319,35 @@ namespace SceneLink.Editor
 
             string modelName = Path.GetFileNameWithoutExtension(modelPath);
             string prefabPath = $"{prefabsFolder}/{modelName}.prefab";
-
-            // An empty root holding the model, so the prefab's root transform stays editable.
-            var prefabRoot = new GameObject(modelName);
-            var modelInstance = PrefabUtility.InstantiatePrefab(modelAsset) as GameObject;
-            if (modelInstance == null)
-                modelInstance = UnityEngine.Object.Instantiate(modelAsset);
-
-            modelInstance.name = modelAsset.name;
-            modelInstance.transform.SetParent(prefabRoot.transform, false);
-
+            GameObject prefabRoot = WrapModel(modelAsset, modelName);
             PrefabUtility.SaveAsPrefabAsset(prefabRoot, prefabPath);
             UnityEngine.Object.DestroyImmediate(prefabRoot);
             return prefabPath;
         }
 
+        /// <summary>An empty root holding an instance of the model, which keeps the transform its import gave it.</summary>
+        static GameObject WrapModel(GameObject modelAsset, string name)
+        {
+            var root = new GameObject(name);
+            var modelInstance = PrefabUtility.InstantiatePrefab(modelAsset) as GameObject;
+            if (modelInstance == null)
+                modelInstance = UnityEngine.Object.Instantiate(modelAsset);
+
+            modelInstance.name = modelAsset.name;
+            modelInstance.transform.SetParent(root.transform, false);
+            return root;
+        }
+
         void GenerateAssemblyPrefab(
             PrefabTokens tokens,
+            PartFileNames fileNames,
             Quaternion axisCompensation,
             string assetName,
             string prefabsFolder,
             List<string> generatedPrefabPaths,
             IReadOnlyDictionary<string, string> assetLookup,
             IReadOnlyDictionary<string, string> sharedLookup,
+            IReadOnlyDictionary<string, string> genericLookup,
             HashSet<string> referencedTokens)
         {
             string assemblyPath = $"{prefabsFolder}/{assetName}_Assembly.prefab";
@@ -321,7 +357,7 @@ namespace SceneLink.Editor
             {
                 foreach (string prefabPath in generatedPrefabPaths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
                 {
-                    string token = PrefabTokens.TokenFromPartName(assetName, Path.GetFileNameWithoutExtension(prefabPath));
+                    string token = fileNames.TokenOf(assetName, Path.GetFileNameWithoutExtension(prefabPath));
                     if (token == null)
                         continue;
 
@@ -344,7 +380,7 @@ namespace SceneLink.Editor
                         child = UnityEngine.Object.Instantiate(prefabAsset);
 
                     child.transform.SetParent(assemblyRoot.transform, false);
-                    ExpandMarkersRecursive(tokens, axisCompensation, child, resolvedPrefabPath, assetLookup, sharedLookup,
+                    ExpandMarkersRecursive(tokens, axisCompensation, child, resolvedPrefabPath, assetLookup, sharedLookup, genericLookup,
                         new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                 }
 
@@ -371,10 +407,11 @@ namespace SceneLink.Editor
             string token,
             IReadOnlyDictionary<string, string> assetLookup,
             IReadOnlyDictionary<string, string> sharedLookup,
+            IReadOnlyDictionary<string, string> genericLookup,
             out string prefabPath,
             out string canonicalToken)
         {
-            return tokens.TryResolvePrefabPath(token, assetLookup, sharedLookup, out canonicalToken, out prefabPath, out _, out _);
+            return tokens.TryResolvePrefabPath(token, assetLookup, sharedLookup, out canonicalToken, out prefabPath, out _, out _, genericLookup);
         }
 
         static void ExpandMarkersRecursive(
@@ -384,6 +421,7 @@ namespace SceneLink.Editor
             string hostPrefabPath,
             IReadOnlyDictionary<string, string> assetLookup,
             IReadOnlyDictionary<string, string> sharedLookup,
+            IReadOnlyDictionary<string, string> genericLookup,
             HashSet<string> expansionStack)
         {
             if (hostRoot == null || string.IsNullOrWhiteSpace(hostPrefabPath) || !expansionStack.Add(hostPrefabPath))
@@ -394,7 +432,7 @@ namespace SceneLink.Editor
                 foreach (Transform marker in FindMarkers(tokens, hostRoot.transform))
                 {
                     if (!tokens.TryResolveMarkerToken(marker.name, out string token) ||
-                        !TryResolvePrefabPath(tokens, token, assetLookup, sharedLookup, out string targetPrefabPath, out _))
+                        !TryResolvePrefabPath(tokens, token, assetLookup, sharedLookup, genericLookup, out string targetPrefabPath, out _))
                     {
                         Debug.LogWarning($"{LogPrefix} Marker '{GetTransformPath(marker)}' could not resolve its token. Name='{marker.name}'.");
                         continue;
@@ -414,7 +452,10 @@ namespace SceneLink.Editor
                         continue;
                     }
 
-                    var instance = PrefabUtility.InstantiatePrefab(targetPrefab) as GameObject;
+                    // A Generic part has no prefab of its own, so its model is placed the way a part prefab holds one.
+                    var instance = targetPrefabPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase)
+                        ? PrefabUtility.InstantiatePrefab(targetPrefab) as GameObject
+                        : WrapModel(targetPrefab, targetPrefab.name);
                     if (instance == null)
                         instance = UnityEngine.Object.Instantiate(targetPrefab);
 
@@ -424,7 +465,7 @@ namespace SceneLink.Editor
                     // A marker's scale is authoring noise: placed prefabs keep their own scale.
                     instance.transform.SetSiblingIndex(marker.GetSiblingIndex() + 1);
 
-                    ExpandMarkersRecursive(tokens, axisCompensation, instance, targetPrefabPath, assetLookup, sharedLookup, expansionStack);
+                    ExpandMarkersRecursive(tokens, axisCompensation, instance, targetPrefabPath, assetLookup, sharedLookup, genericLookup, expansionStack);
                 }
             }
             finally

@@ -1,353 +1,125 @@
+"""Where Geometry Nodes places collection instances."""
+
+from typing import Any, List, Optional, Tuple
 
 import bpy
 import mathutils
-from typing import Any, List, Optional
-from ..common import _PART_KIND_PREFIXES, _sanitize_collection_token, _strip_blender_numeric_suffix
+
 from .. import logging_utils
 
 logger = logging_utils.get_logger("SceneLink")
 
 
-def _normalize_part_kind(part_kind: Optional[str]) -> Optional[str]:
-    if not part_kind:
+def _collection_from_node(inst_node, mod, node_group, visited=None, depth=0, from_socket=None):
+    """Recursively resolve the collection input for an Instance on Points node (Blender 5.1+)."""
+    if visited is None:
+        visited = set()
+    if inst_node is None or id(inst_node) in visited or depth > 20:
         return None
-
-    normalized = str(part_kind).strip().upper()
-    if normalized in _PART_KIND_PREFIXES:
-        return normalized
-
+    visited.add(id(inst_node))
+    if getattr(inst_node, 'bl_idname', None) == 'GeometryNodeCollectionInfo':
+        # The collection is a node property in older Blenders and an input socket in newer ones.
+        found = getattr(inst_node, 'collection', None)
+        if found is None:
+            for inp in inst_node.inputs:
+                if getattr(inp, 'type', None) == 'COLLECTION' and not inp.links:
+                    found = getattr(inp, 'default_value', None)
+        if found is not None:
+            return found
+    if getattr(inst_node, 'bl_idname', None) == 'NodeGroupInput':
+        if from_socket is not None:
+            for out_sock in inst_node.outputs:
+                if out_sock == from_socket and getattr(out_sock, 'type', None) == 'COLLECTION':
+                    sock_id = getattr(out_sock, 'identifier', None)
+                    if sock_id:
+                        try:
+                            val = mod[sock_id]
+                            if hasattr(val, 'name') and hasattr(val, 'library'):
+                                return val
+                        except Exception:
+                            pass
+        for out_sock in inst_node.outputs:
+            if getattr(out_sock, 'type', None) == 'COLLECTION':
+                sock_id = getattr(out_sock, 'identifier', None)
+                if sock_id:
+                    try:
+                        val = mod[sock_id]
+                        if hasattr(val, 'name') and hasattr(val, 'library'):
+                            return val
+                    except Exception:
+                        pass
+        return None
+    for inp in getattr(inst_node, 'inputs', []):
+        if hasattr(inp, 'links'):
+            for link in inp.links:
+                from_node = getattr(link, 'from_node', None)
+                from_socket = getattr(link, 'from_socket', None)
+                result = _collection_from_node(from_node, mod, node_group, visited, depth+1, from_socket=from_socket)
+                if result is not None:
+                    return result
     return None
 
 
-def resolve_marker_part_kind(
-    instance_collection: Any,
-    preferred_part_kind: Optional[str] = None,
-    default_part_kind: Optional[str] = None,
-) -> Optional[str]:
-    """Resolve marker part kind from collection metadata and export context.
+def _input_collection(instance_node: Any, modifier: Any, node_group: Any) -> Optional[Any]:
+    """The collection an Instance on Points node instances, or None."""
+    for node_input in getattr(instance_node, "inputs", []):
+        if node_input.name.lower() == "collection" and getattr(node_input, "default_value", None):
+            return node_input.default_value
+    for node_input in getattr(instance_node, "inputs", []):
+        links = getattr(node_input, "links", None)
+        if node_input.name.lower() == "instance" and links:
+            found = _collection_from_node(links[0].from_node, modifier, node_group, from_socket=links[0].from_socket)
+            if found:
+                return found
+    return None
 
-    Priority:
-    1. Explicit collection metadata (`export_part_kind`)
-    2. Export-context preferred part kind
-    3. Optional default fallback
-    
-    Note: Collection custom properties in Blender must be accessed via dict interface,
-    not as regular attributes.
+
+def _attribute_values(attribute: Any) -> list:
+    data = getattr(attribute, "data", None)
+    return [getattr(item, "value", item) for item in (attribute if data is None else data)]
+
+
+def _evaluated_instances(evaluated: Any) -> List[Tuple[str, Any]]:
+    """(name of the instanced collection, transform) for each instance in an object's evaluated geometry."""
+    geometry = evaluated.evaluated_geometry()
+    attributes = geometry.instances_pointcloud().attributes
+    references = geometry.instance_references()
+    transforms = _attribute_values(attributes["instance_transform"])
+    indices = _attribute_values(attributes[".reference_index"])
+    return [
+        (getattr(references[int(index)], "name", "") or "", mathutils.Matrix(transform))
+        for transform, index in zip(transforms, indices)
+        if 0 <= int(index) < len(references)
+    ]
+
+
+def instance_on_points_placements(context: Any, objects: List[Any]) -> List[Tuple[Any, Any]]:
+    """(collection, world matrix) for each collection that a Geometry Nodes Instance on Points places.
+
+    Needs Blender's evaluated-geometry API (5.1 or later); without it, and for
+    node groups it can't read, there are none.
     """
-    # Try to read custom property from collection's custom properties dict
-    # (Blender custom properties are accessed via [] interface, not getattr())
-    explicit_part_kind = None
-    try:
-        if hasattr(instance_collection, "get") and callable(instance_collection.get):
-            # Use dict-like .get() if available (Blender collection interface)
-            explicit_part_kind = _normalize_part_kind(instance_collection.get("export_part_kind"))
-    except (AttributeError, TypeError):
-        pass
-    
-    if explicit_part_kind:
-        return explicit_part_kind
-
-    preferred = _normalize_part_kind(preferred_part_kind)
-    if preferred:
-        return preferred
-
-    return _normalize_part_kind(default_part_kind)
-
-def get_prefab_marker_name(collection: Any, part_kind: str, index: int = 1, total: int = 1) -> str:
-    """
-    Generate a Prefab_* marker name for a collection instance. Always includes numeric suffix.
-    """
-    kind_upper = str(part_kind).upper() if part_kind else ""
-    prefix = _PART_KIND_PREFIXES.get(kind_upper, "")
-    token = _strip_blender_numeric_suffix(_sanitize_collection_token(collection.name))
-    base = f"Prefab_{prefix}{token}"
-    logger.debug(
-        f"get_prefab_marker_name: collection={getattr(collection, 'name', collection)}, part_kind={part_kind}, kind_upper={kind_upper}, prefix={prefix}, token={token}, base={base}, index={index}, total={total}"
-    )
-    return f"{base}_{index}"
-
-"""
-marker_utils.py
-Utility functions for marker synthesis and collection instance handling.
-"""
-
-
-def _synthesize_instance_on_elements_markers(
-    context: Any,
-    export_collection: Any,
-    export_objects: List[Any],
-    ship_part_kind: Optional[str] = None,
-) -> List[Any]:
-    """
-    Create Prefab_* marker empties for each collection instance generated by 'Instance on Elements' modifiers.
-    """
-    depsgraph = context.evaluated_depsgraph_get()
-    created = []
-    marker_counts = {}
-    logger.debug(f"[Diagnostics] Starting marker synthesis for {len(export_objects)} export objects.")
-    for obj in export_objects:
-        logger.debug(f"[Diagnostics] Checking object: {getattr(obj, 'name', None)} (type: {getattr(obj, 'type', None)})")
-        for mod in getattr(obj, 'modifiers', []):
-            logger.debug(f"[Diagnostics]  Modifier: {getattr(mod, 'name', None)} (type: {getattr(mod, 'type', None)})")
-            if mod.type != "NODES":
+    placements = []
+    depsgraph = None
+    for obj in objects:
+        for modifier in getattr(obj, "modifiers", []):
+            node_group = getattr(modifier, "node_group", None) if modifier.type == "NODES" else None
+            if node_group is None:
                 continue
-
-            node_group = getattr(mod, 'node_group', None)
-            if not node_group:
-                logger.debug(f"[Diagnostics]   Skipped: No node_group on Geometry Nodes modifier.")
+            nodes = [node for node in node_group.nodes if node.bl_idname == "GeometryNodeInstanceOnPoints"]
+            sources = [found for found in (_input_collection(node, modifier, node_group) for node in nodes) if found]
+            if not sources:
                 continue
-
-            instance_nodes = [n for n in getattr(node_group, 'nodes', []) if n.bl_idname == 'GeometryNodeInstanceOnPoints']
-            if not instance_nodes:
-                logger.debug(f"[Diagnostics]   Skipped: No 'GeometryNodeInstanceOnPoints' node in node group.")
+            if depsgraph is None:
+                depsgraph = context.evaluated_depsgraph_get()
+            evaluated = obj.evaluated_get(depsgraph)
+            try:
+                instances = _evaluated_instances(evaluated)
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
+                logger.warning(f"Could not read the instances Geometry Nodes makes on '{obj.name}': {exc}")
                 continue
-
-            def resolve_collection_from_instance_node(inst_node, mod, node_group, visited=None, depth=0, from_socket=None):
-                """Recursively resolve the collection input for an Instance on Points node (Blender 5.1+)."""
-                if visited is None:
-                    visited = set()
-                if inst_node is None or id(inst_node) in visited or depth > 20:
-                    return None
-                visited.add(id(inst_node))
-                if getattr(inst_node, 'bl_idname', None) == 'GeometryNodeCollectionInfo':
-                    return getattr(inst_node, 'collection', None)
-                if getattr(inst_node, 'bl_idname', None) == 'NodeGroupInput':
-                    if from_socket is not None:
-                        for out_sock in inst_node.outputs:
-                            if out_sock == from_socket and getattr(out_sock, 'type', None) == 'COLLECTION':
-                                sock_id = getattr(out_sock, 'identifier', None)
-                                if sock_id:
-                                    try:
-                                        val = mod[sock_id]
-                                        if hasattr(val, 'name') and hasattr(val, 'library'):
-                                            return val
-                                    except Exception:
-                                        pass
-                    for out_sock in inst_node.outputs:
-                        if getattr(out_sock, 'type', None) == 'COLLECTION':
-                            sock_id = getattr(out_sock, 'identifier', None)
-                            if sock_id:
-                                try:
-                                    val = mod[sock_id]
-                                    if hasattr(val, 'name') and hasattr(val, 'library'):
-                                        return val
-                                except Exception:
-                                    pass
-                    return None
-                for inp in getattr(inst_node, 'inputs', []):
-                    if hasattr(inp, 'links'):
-                        for link in inp.links:
-                            from_node = getattr(link, 'from_node', None)
-                            from_socket = getattr(link, 'from_socket', None)
-                            result = resolve_collection_from_instance_node(from_node, mod, node_group, visited, depth+1, from_socket=from_socket)
-                            if result is not None:
-                                return result
-                return None
-
-            for inst_node in instance_nodes:
-                input_collection = None
-                # Try direct 'collection' input first for clarity
-                for inp in getattr(inst_node, 'inputs', []):
-                    if inp.name.lower() == 'collection':
-                        input_collection = getattr(inp, 'default_value', None)
-                        break
-                # If not found, try recursive traversal from 'instance' input
-                if not input_collection:
-                    for inp in getattr(inst_node, 'inputs', []):
-                        if inp.name.lower() == 'instance' and hasattr(inp, 'links'):
-                            links = inp.links
-                            if links and len(links) > 0:
-                                from_node = getattr(links[0], 'from_node', None)
-                                from_socket = getattr(links[0], 'from_socket', None)
-                                input_collection = resolve_collection_from_instance_node(from_node, mod, node_group, from_socket=from_socket)
-                                if input_collection:
-                                    break
-                if not input_collection:
-                    logger.debug(f"[Diagnostics]   Skipped: No collection input set on Instance on Points node.")
-                    # Log group input socket names of type COLLECTION to aid wiring diagnostics.
-                    group_inputs = getattr(node_group, 'inputs', [])
-                    collection_socket_names = []
-                    for group_input in group_inputs:
-                        if getattr(group_input, 'type', None) == 'COLLECTION':
-                            collection_socket_names.append(getattr(group_input, 'name', None))
-                    if collection_socket_names:
-                        logger.debug(f"[Diagnostics]     Available COLLECTION sockets: {collection_socket_names}")
-                    continue
-
-                instanced_collection = input_collection
-                logger.debug(f"[Diagnostics]   Found Geometry Nodes Instance on Points node. instance_collection: {getattr(instanced_collection, 'name', None)}")
-                eval_obj = obj.evaluated_get(depsgraph)
-                # Always attempt Blender 5.1+ instance extraction if eval_obj.evaluated_geometry() is available
-                eval_geom_method = getattr(eval_obj, 'evaluated_geometry', None)
-                eval_geom = None
-                if callable(eval_geom_method):
-                    try:
-                        eval_geom = eval_geom_method()
-                        logger.debug(f"[Diagnostics]   eval_obj.evaluated_geometry() returned type={type(eval_geom)}")
-                    except Exception as e:
-                        logger.debug(f"[Diagnostics]   eval_obj.evaluated_geometry() error: {e}")
-                        continue
-                else:
-                    logger.debug(f"[Diagnostics]   eval_obj.evaluated_geometry not callable or missing.")
-                    continue
-                # If eval_geom is None, fallback to previous diagnostics and skip
-                if eval_geom is None:
-                    logger.debug(f"[Diagnostics]   eval_obj.evaluated_geometry() returned None.")
-                    continue
-                # If we got here, proceed to Blender 5.1+ instance extraction
-                # (skip geometry = getattr(eval_obj, 'geometry', None) check)
-
-                # Blender 5.1+ canonical instance extraction
-                eval_geom_method = getattr(eval_obj, 'evaluated_geometry', None)
-                if not callable(eval_geom_method):
-                    logger.debug(f"[Diagnostics]   eval_obj.evaluated_geometry not callable.")
-                    continue
-                try:
-                    eval_geom = eval_geom_method()
-                except Exception as e:
-                    logger.debug(f"[Diagnostics]   eval_obj.evaluated_geometry() error: {e}")
-                    continue
-
-                instances_pc = getattr(eval_geom, 'instances_pointcloud', None)
-                instance_refs = getattr(eval_geom, 'instance_references', None)
-                if not (callable(instances_pc) and callable(instance_refs)):
-                    logger.debug(f"[Diagnostics]   Blender 5.1+ instance extraction API not available.")
-                    continue
-                try:
-                    pc_result = instances_pc()
-                    ref_result = instance_refs()
-                except Exception as e:
-                    logger.debug(f"[Diagnostics]   Error calling instances_pointcloud or instance_references: {e}")
-                    continue
-                attrs = getattr(pc_result, 'attributes', None)
-                if not (attrs and "instance_transform" in attrs and ".reference_index" in attrs):
-                    logger.debug(f"[Diagnostics]   instances_pointcloud missing required attributes: {list(attrs.keys()) if attrs else 'None'}")
-                    continue
-                transforms_attr = attrs["instance_transform"]
-                ref_indices_attr = attrs[".reference_index"]
-                transforms = getattr(transforms_attr, 'data', None) or getattr(transforms_attr, 'array', None) or transforms_attr
-                ref_indices = getattr(ref_indices_attr, 'data', None) or getattr(ref_indices_attr, 'array', None) or ref_indices_attr
-                try:
-                    transforms = list(transforms)
-                except Exception:
-                    pass
-                try:
-                    ref_indices = list(ref_indices)
-                except Exception:
-                    pass
-                logger.debug(f"[Diagnostics]   Found {len(transforms)} instance transforms and {len(ref_indices)} reference indices.")
-                for i, (mat, ref_idx) in enumerate(zip(transforms, ref_indices)):
-                    try:
-                        ref_idx_int = ref_idx.value if hasattr(ref_idx, 'value') else int(ref_idx)
-                    except Exception:
-                        logger.debug(f"[Diagnostics]   Skipped instance {i}: could not extract int value from reference index {ref_idx}.")
-                        continue
-                    if not (0 <= ref_idx_int < len(ref_result)):
-                        logger.debug(f"[Diagnostics]   Skipped instance {i}: reference index {ref_idx_int} out of range.")
-                        continue
-                    ref = ref_result[ref_idx_int]
-                    ref_name = getattr(ref, 'name', None)
-                    if ref_name:
-                        logger.debug(f"[Diagnostics]   Instance {i}: ref.name={ref_name}")
-                    # If ref is a GeometrySet or nested, log more details
-                    if hasattr(ref, 'geometry') or hasattr(ref, 'instance_references'):
-                        logger.debug(f"[Diagnostics]   Instance {i}: ref appears to be a GeometrySet or nested collection.")
-                    collection_name = ref_name or getattr(instanced_collection, 'name', None) or f"Instance_{i+1}"
-
-                    # Resolve metadata from the actual collection datablock when possible.
-                    # In evaluated GN paths, instance_collection may not expose custom props reliably.
-                    metadata_collection = instanced_collection
-                    metadata_source = "instanced_collection"
-                    if ref_name:
-                        try:
-                            real_collection = bpy.data.collections.get(ref_name)
-                        except Exception:
-                            real_collection = None
-                        if real_collection is not None:
-                            metadata_collection = real_collection
-                            metadata_source = "bpy.data.collections"
-
-                    # Metadata-first resolution for instanced collections.
-                    # Fallback to export context if metadata is missing.
-                    part_kind = resolve_marker_part_kind(metadata_collection)
-                    metadata_value = None
-                    try:
-                        if hasattr(metadata_collection, "get") and callable(metadata_collection.get):
-                            metadata_value = metadata_collection.get("export_part_kind")
-                    except Exception:
-                        metadata_value = None
-
-                    logger.debug(
-                        f"[Diagnostics]   GN part-kind resolution: collection={getattr(metadata_collection, 'name', None)}, "
-                        f"metadata_source={metadata_source}, export_part_kind={metadata_value}, "
-                        f"resolved_from_metadata={part_kind}"
-                    )
-
-                    if not part_kind:
-                        part_kind = resolve_marker_part_kind(
-                            metadata_collection,
-                            preferred_part_kind=ship_part_kind,
-                            default_part_kind="MODULE",
-                        )
-                        logger.debug(
-                            f"[Diagnostics]   GN fallback applied: preferred_part_kind={ship_part_kind}, resolved_part_kind={part_kind}"
-                        )
-
-                    coll_id = collection_name
-                    marker_counts.setdefault(coll_id, 0)
-                    marker_counts[coll_id] += 1
-                    marker_name = get_prefab_marker_name(metadata_collection, part_kind, marker_counts[coll_id])
-                    logger.debug(
-                        f"[Diagnostics]   Creating marker: marker_name={marker_name}, "
-                        f"collection_name={collection_name}, part_kind={part_kind}, matrix_type={type(mat)}"
-                    )
-                    empty = bpy.data.objects.new(marker_name, None)
-                    empty.empty_display_type = "ARROWS"
-                    # Convert mat to mathutils.Matrix (robust, Blender 5.1+)
-                    mat_converted = None
-                    try:
-                        if hasattr(mat, 'value'):
-                            mat_converted = mathutils.Matrix(mat.value)
-                    except Exception as e:
-                        logger.debug(f"[Diagnostics]   Could not convert mat.value to Matrix: {e}")
-                        mat_converted = None
-                    if mat_converted is None:
-                        if isinstance(mat, mathutils.Matrix):
-                            mat_converted = mat.copy()
-                        elif hasattr(mat, 'to_4x4'):
-                            mat_converted = mat.to_4x4()
-                        elif hasattr(mat, 'to_list'):
-                            try:
-                                mat_converted = mathutils.Matrix(mat.to_list())
-                            except Exception as e:
-                                logger.debug(f"[Diagnostics]   Could not convert mat.to_list() to Matrix: {e}")
-                        elif hasattr(mat, '__getitem__'):
-                            try:
-                                mat_list = [[mat[row][col] for col in range(4)] for row in range(4)]
-                                mat_converted = mathutils.Matrix(mat_list)
-                            except Exception as e:
-                                logger.debug(f"[Diagnostics]   Could not convert mat double-indexing to Matrix: {e}")
-                        elif hasattr(mat, '__iter__'):
-                            try:
-                                mat_list = list(mat)
-                                if len(mat_list) == 4 and all(hasattr(row, '__iter__') and len(row) == 4 for row in mat_list):
-                                    mat_converted = mathutils.Matrix([list(row) for row in mat_list])
-                                else:
-                                    mat_converted = mathutils.Matrix(mat_list)
-                            except Exception as e:
-                                logger.debug(f"[Diagnostics]   Could not convert mat to Matrix: {e}")
-                    if mat_converted is None:
-                        logger.debug(f"[Diagnostics]   Could not convert instance transform to Matrix, using identity.")
-                        mat_converted = mathutils.Matrix.Identity(4)
-                    # Apply the object's world transform to the instance matrix
-                    try:
-                        final_matrix = eval_obj.matrix_world @ mat_converted
-                    except Exception as e:
-                        logger.debug(f"[Diagnostics]   Could not apply object offset, using mat_converted only: {e}")
-                        final_matrix = mat_converted
-                    empty.matrix_world = final_matrix
-                    export_collection.objects.link(empty)
-                    created.append(empty)
-                    logger.info(f"Created marker '{marker_name}' for instance {i} (collection: {collection_name}, part_kind: {part_kind})")
-    logger.debug(f"[Diagnostics] Marker synthesis complete. {len(created)} marker(s) created.")
-    return created
+            for name, transform in instances:
+                collection = bpy.data.collections.get(name) or sources[0]
+                placements.append((collection, evaluated.matrix_world @ transform))
+            break  # the evaluated geometry already holds every modifier's instances
+    return placements

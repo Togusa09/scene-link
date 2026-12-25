@@ -21,7 +21,7 @@ from copy import deepcopy
 from typing import Any, Callable, Iterable, Optional
 
 from . import project_config
-from .project_config import ConfigError
+from .project_config import GENERIC_PART_KIND, ConfigError
 
 # Used when no project config is found. Deliberately generic: one asset type,
 # no metadata. Each collection in 90_Export exports to Assets/Models, named
@@ -222,10 +222,50 @@ def asset_type(key: Optional[str]) -> Optional[dict]:
     return active()["assetTypes"].get(key)
 
 
+def config_part_kinds(asset_type_key: Optional[str]) -> dict:
+    """The part kinds an asset type defines itself, without the built-in Generic one."""
+    return (asset_type(asset_type_key) or {}).get("partKinds", {})
+
+
+def generic_part_kind() -> Optional[dict]:
+    """The built-in Generic part kind as a part kind entry, or None when it is off.
+
+    For reusable parts without special rules, such as detail greebles: each
+    child collection of its ``collectionPath`` exports under its own name to
+    one folder, with no metadata. The config's ``genericPart`` sets it up.
+    """
+    settings = project_config.get_generic_part(active())
+    if not settings["enabled"]:
+        return None
+    return {
+        "label": settings["label"],
+        "collectionPath": settings["collectionPath"],
+        "pathTemplate": settings["folder"],
+        "fileNameTemplate": "{collection}",
+        "exportChildren": True,
+        "includeLooseObjects": True,
+    }
+
+
 def part_kinds(asset_type_key: Optional[str]) -> dict:
-    """Part kind key -> config entry for an asset type ({} if it has none)."""
-    entry = asset_type(asset_type_key) or {}
-    return entry.get("partKinds", {})
+    """Part kind key -> entry for an asset type: its own, then Generic ({} for an unknown type)."""
+    if asset_type(asset_type_key) is None:
+        return {}
+    kinds = dict(config_part_kinds(asset_type_key))
+    generic = generic_part_kind()
+    if generic is not None:
+        kinds.setdefault(GENERIC_PART_KIND, generic)
+    return kinds
+
+
+def is_generic(asset_type_key: Optional[str], part_kind_key: Optional[str]) -> bool:
+    """True for the built-in Generic part kind, which needs no metadata."""
+    return (
+        part_kind_key == GENERIC_PART_KIND
+        and asset_type(asset_type_key) is not None
+        and GENERIC_PART_KIND not in config_part_kinds(asset_type_key)
+        and generic_part_kind() is not None
+    )
 
 
 def part_kind(asset_type_key: Optional[str], part_kind_key: Optional[str]) -> Optional[dict]:
@@ -246,8 +286,8 @@ def part_kind_labels(asset_type_key: Optional[str]) -> dict:
 
 
 def bulk_asset_types() -> list[str]:
-    """Asset types that can be bulk exported: the ones with part kinds."""
-    return [key for key, entry in active()["assetTypes"].items() if entry.get("partKinds")]
+    """Asset types with something to export: every one, unless Generic is off and it has no part kinds."""
+    return [key for key in active()["assetTypes"] if part_kinds(key)]
 
 
 def all_part_kinds() -> dict:
@@ -256,6 +296,8 @@ def all_part_kinds() -> dict:
     for type_key in bulk_asset_types():
         for kind_key in part_kinds(type_key):
             result.setdefault(kind_key, part_kind_label(type_key, kind_key))
+    if GENERIC_PART_KIND in result:
+        result[GENERIC_PART_KIND] = result.pop(GENERIC_PART_KIND)  # last in menus
     return result
 
 
@@ -271,7 +313,7 @@ def owner_of_part_kind(key: Optional[str]) -> Optional[str]:
     """The one asset type that has part kind ``key``, or None (none, or several)."""
     if not key:
         return None
-    owners = [type_key for type_key in bulk_asset_types() if key in part_kinds(type_key)]
+    owners = [type_key for type_key in active()["assetTypes"] if key in config_part_kinds(type_key)]
     return owners[0] if len(owners) == 1 else None
 
 
@@ -372,7 +414,8 @@ def asset_fields(asset_type_key: Optional[str]) -> list[str]:
     """Every metadata field an asset type uses, in a stable order.
 
     Required fields, then conditional ones, then any other placeholder in its
-    path and file-name templates.
+    path and file-name templates, then ``name`` when the scene template or a
+    pin manifest uses it.
     """
     entry = asset_type(asset_type_key) or {}
     fields: list[str] = []
@@ -391,7 +434,34 @@ def asset_fields(asset_type_key: Optional[str]) -> list[str]:
             for field in project_config.placeholders(template):
                 if field != "section" and field not in project_config.FILE_NAME_FIELDS:
                     add(field)
+    if scene_template_uses_name(asset_type_key):
+        add("name")
+    for kind in entry.get("partKinds", {}).values():
+        if "{name}" in kind.get("pinManifest", {}).get("definitions", ""):
+            add("name")
     return fields
+
+
+def scene_template(asset_type_key: Optional[str]) -> dict:
+    """The asset type's ``sceneTemplate`` ({} without one)."""
+    return (asset_type(asset_type_key) or {}).get("sceneTemplate", {})
+
+
+def scene_template_uses_name(asset_type_key: Optional[str]) -> bool:
+    """True when the scene template needs the asset's name: a ``{name}``, or pins, which are named after it."""
+    template = scene_template(asset_type_key)
+    texts = []
+    for entry in template.get("collections", []):
+        texts.append(entry["path"])
+        texts.extend(entry.get("children", []))
+    for entry in template.get("objects", []):
+        texts.extend((entry["name"], entry["collection"]))
+    return "pins" in template or any("{name}" in text for text in texts)
+
+
+def metadata_sidecar_enabled() -> bool:
+    """True when exports also write ``<file>.scenelink.json``."""
+    return bool(project_config.get_export_options(active())["metadataSidecar"])
 
 
 def _templates_of(owner: dict) -> list[str]:
@@ -439,12 +509,13 @@ def path_owner(asset_type_key: Optional[str], part_kind_key: Optional[str], bulk
 
     Bulk export uses the part kind's template. A single export uses the asset
     type's template, or the part kind's when the type has none of its own.
+    Generic parts always go to their own folder.
     """
     entry = asset_type(asset_type_key)
     if entry is None:
         return None
     kind = part_kind(asset_type_key, part_kind_key)
-    if bulk:
+    if bulk or is_generic(asset_type_key, part_kind_key):
         return kind
     if entry.get("requiresPartKind") and kind is None:
         return None

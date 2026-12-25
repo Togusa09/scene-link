@@ -64,10 +64,8 @@ Also log an issue for anything that works but is confusing: unclear wording, a m
 These are already tracked in the [roadmap](design/shared-config-and-engine-packages.md#roadmap):
 
 - The export panel can only set Name, Faction, Standard and Role as scene metadata.
-- The spacecraft and connector scaffolding (scene templates) is built in and Space1-specific.
-- Unity's assembly finds part files by `Model_<Name>_<Token>`, whatever `fileNameTemplate` says.
-- Asset types without `partKinds` can't be exported: the panel says so and lists the types that can.
-- The panel doesn't check file names against `fileNameTemplate`: each row's name already comes from it. Two rows given the same name write the same file (test 9.1 notes where).
+- Asset types without `partKinds` can export only Generic parts.
+- The panel doesn't check file names against `fileNameTemplate`: each row's name already comes from it. When two rows would write the same file, the second is skipped with a warning.
 
 ---
 
@@ -163,7 +161,7 @@ Needs: 2.2. Follows [Hangar: A crate prop](../examples/hangar/README.md#a-crate-
 Expected:
 - The asset type menu lists Prop and Vehicle, in that order.
 - Only the fields Prop needs are shown (Name), plus the Unity Root row reading `C:\SceneLinkTest\Hangar\Unity`.
-- Step 3 adds `00_Reference`, `01_Models` and `90_Export` to the scene. The second click adds nothing and doesn't duplicate them.
+- Step 3 adds `00_Reference`, `01_Models` and `90_Export`, with `EXP_Generic` inside it, to the scene. The second click adds nothing and doesn't duplicate them.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 
@@ -177,7 +175,7 @@ Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 Expected:
 - Step 1: one row, `Crate`, part kind Model, path `C:/SceneLinkTest/Hangar/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. The status bar reads **Export list refreshed: 1 item(s) found.** The loose objects are named after the .blend file, `Crate`.
 - Step 2: two rows, `Lid` (`EXP_` is dropped, so `.../Models/Lid.fbx`) and `Crate`.
-- Step 3: the dialog shows the row's name, part kind and export path, which can be edited.
+- Step 3: the dialog shows the row's name, and its part kind and export path, which can be edited.
 - Step 4: back to the one `Crate` row.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
@@ -560,7 +558,20 @@ Needs: 3.5. A part kind's `collectionPath` can be a path, and an asset type can 
 Expected:
 - Step 2 makes `90_Export` with `EXP_Piece` inside it.
 - Step 3: the list shows `Barrel` and `Pallet`, each going to its own file under `Assets/Art/Kits/Kit/Models/`. Two files are written.
-- Step 4: both rows are named `Kit_Kit_Piece`, so they would write the same file. Nothing warns about it (a known limit); note whether that's a problem in practice, then remove the template.
+- Step 4: both rows go to `Kit_Kit_Piece.fbx`. **Export All Included** writes the first and skips the second with a warning that names both. Then remove the template.
+
+Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
+
+### 9.2 Generic parts and typed paths
+
+1. In `Kit.blend`, add a collection `Vent` with a mesh inside `90_Export/EXP_Generic`. Clear **Name**, click **Refresh List** and then **Export All Included**.
+2. Click **Edit** on the `Vent` row and change its path to one in `Assets/Art/Greebles` of the Unity project. Export again.
+3. Change the path to a folder outside the Unity project and export again. Then clear it.
+
+Expected:
+- Step 1: `Vent`, part kind Generic, is written to `Assets/Models/Generic/Vent.fbx`. The `Barrel` and `Pallet` rows are skipped, because Name is missing.
+- Step 2: the file is written to the typed folder.
+- Step 3: the row says that the path must be inside the project's `Assets`, and nothing is written for it. Clearing the path brings the generated one back.
 
 Result: ☐ Pass ☐ Fail ☐ Blocked — Notes:
 

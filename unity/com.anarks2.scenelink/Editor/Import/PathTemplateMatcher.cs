@@ -18,9 +18,13 @@ namespace SceneLink.Editor
             Fields = fields;
         }
 
+        /// <summary>The asset type whose template matched, or null for a Generic part (<see cref="IsGeneric"/>).</summary>
         public AssetType AssetType { get; }
 
-        /// <summary>The part kind whose template matched, or null for the asset type's own template.</summary>
+        /// <summary>Whether the file is in the folder of Generic parts (<see cref="GenericPart"/>), which belong to no asset type.</summary>
+        public bool IsGeneric => AssetType == null;
+
+        /// <summary>The part kind whose template matched, or null for the asset type's own template or a Generic part.</summary>
         public PartKind PartKind { get; }
 
         /// <summary>The template that matched.</summary>
@@ -73,6 +77,9 @@ namespace SceneLink.Editor
                 foreach (var partKind in assetType.PartKinds)
                     AddTemplates(assetType, partKind, partKind.PathTemplate, partKind.PathTemplateOverrides);
             }
+            // Last: an asset type's template for the same folder says more about a file.
+            if (config.GenericPart.Enabled)
+                Add(null, null, config.GenericPart.Folder, null);
         }
 
         void AddTemplates(AssetType assetType, PartKind partKind, string template, IReadOnlyList<PathTemplateOverride> overrides)
@@ -100,7 +107,7 @@ namespace SceneLink.Editor
         /// <summary>The first match for <paramref name="assetPath"/>, or null when no template produced it.</summary>
         public PathTemplateMatch Match(string assetPath) => MatchAll(assetPath).FirstOrDefault();
 
-        /// <summary>Every template match for <paramref name="assetPath"/>, overrides before the templates they override, in config order.</summary>
+        /// <summary>Every template match for <paramref name="assetPath"/>, overrides before the templates they override, in config order, and the Generic folder last.</summary>
         public IEnumerable<PathTemplateMatch> MatchAll(string assetPath)
         {
             if (string.IsNullOrEmpty(assetPath))

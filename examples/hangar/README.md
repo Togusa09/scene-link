@@ -54,15 +54,15 @@ In `Art-Source/Props/Crate.blend`:
 4. Save the file. In the viewport press **N**, open the **SceneLink** tab, and set:
    - **Asset Type:** Prop
    - **Name:** Crate
-5. Open **Scaffolding** and click **Create Export Collections**. It adds `00_Reference`, `01_Models` and `90_Export`. Move `Crate` and `UBX_Crate` into `90_Export`.
-6. Click **Refresh List**. Prop's part kind has `includeLooseObjects`, so the objects directly in `90_Export` make one item named after the .blend file: `Crate`, going to `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. **Edit** changes the name or path.
+5. Open **Scaffolding** and click **Create Export Collections**. It adds `00_Reference`, `01_Models` and `90_Export` (with `EXP_Generic` inside it, for reusable parts without metadata, which this example doesn't use). Move `Crate` and `UBX_Crate` into `90_Export`.
+6. Click **Refresh List**. Prop's part kind has `includeLooseObjects`, so the objects directly in `90_Export` make one item named after the .blend file: `Crate`, going to `…/Unity/Assets/Art/Props/Crate/Models/Crate.fbx`. **Edit** changes the part kind or path.
 7. Click **Export All Included**.
 
 Put the crate's textures beside the models folder, at `Unity/Assets/Art/Props/Crate/Textures/Crate_Albedo.png`, `Crate_Normal.png` and `Crate_Mask.png`. Unity matches them to the model by name.
 
 ### A rover vehicle
 
-A vehicle is several part files in one folder, named `Model_<Name>_<Token>.fbx`. Unity builds a prefab per part and an assembly prefab from them. All the parts live in one file, `Art-Source/Vehicles/Rover.blend`, one collection each inside `90_Export`. Vehicle's part kind has the file name template `Model_{name}_{collection}`, so a collection's name becomes the token.
+A vehicle is several part files in one folder, named by the part kind's `fileNameTemplate`. Unity builds a prefab per part and an assembly prefab from them. All the parts live in one file, `Art-Source/Vehicles/Rover.blend`, one collection each inside `90_Export`. Vehicle's part kind has the file name template `Model_{name}_{collection}`, so a collection's name becomes the token.
 
 Save the file, set **Asset Type** Vehicle, **Faction** Rovers and **Name** Rover, and click **Create Export Collections**. Then add three collections inside `90_Export`:
 

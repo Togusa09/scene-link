@@ -7,10 +7,11 @@ SceneLink is a Blender add-on (`scene_link/`) for publishing assets from Blender
 - `scene_link/` — the add-on package. Only this folder is shipped in the release zip.
   - `scene_link/project_config.py` — reads, validates, writes and migrates project config files (`scenelink.config.json`) in plain Python, with JSON-path errors.
   - `scene_link/project_domain.py` — the active project config and everything the add-on derives from it: asset types, part kinds, metadata values and aliases, property keys, export folders. The add-on's domain comes only from here; `constants.py` holds FBX settings.
-  - `scene_link/bulk_export_panel.py` — the **SceneLink Export** panel, the only export panel: the export list built from part kinds, and the generic export. `SPACECRAFT` and `SPLICING_CONNECTOR` keep their built-in export passes. `ui_panel.py` holds menus and helpers, no panel.
-  - `scene_link/general_template.py` — **Create Export Collections** for asset types without a built-in scaffold.
+  - `scene_link/bulk_export_panel.py` — the **SceneLink Export** panel, the only export panel: the export list built from part kinds, item paths, and **Create Export Collections**. No asset type has code of its own. `ui_panel.py` holds menus and helpers, no panel.
+  - `scene_link/collection_export.py` — exports one collection to one file, as its part kind's config entry asks for (group root, instance markers, pin manifest, metadata sidecar), and restores the scene.
+  - `scene_link/scene_template.py` — plans and applies an asset type's `sceneTemplate`. `scene_collections.py` finds collections by name or path.
 - `schema/scenelink.config.schema.json` — JSON Schema (draft 2020-12) for the project config. Change it together with `project_config.py` and the Unity package's `SceneLinkConfigValidator.cs`; tests check all three agree.
-- `unity/com.anarks2.scenelink/` — the Unity package (editor only): config loader and validator (a C# port of `project_config.py`), the `SceneLinkUnitySettings` ScriptableObject with project hooks, the Project Settings page, the config editor (`ConfigEditorView`, built from the JSON Schema), and the import processors in `Editor/Import/` (colliders, textures, custom properties, part and assembly prefabs, path-template matching). See its `README.md`.
+- `unity/com.anarks2.scenelink/` — the Unity package (editor only): config loader and validator (a C# port of `project_config.py`), the `SceneLinkUnitySettings` ScriptableObject with project hooks, the Project Settings page, the config editor (`ConfigEditorView`, built from the JSON Schema), and the import processors in `Editor/Import/` (colliders, textures, custom properties, part and assembly prefabs, path-template matching, part tokens from file-name templates). See its `README.md`.
   - Every file and folder in it needs a committed `.meta`. `Tests/Editor/Fixtures/config/` holds copies of `tests/fixtures/config/`, and `Editor/Config/Schema/` a copy of the schema. Don't edit the copies: run `python -m tests.unity_package` to refresh them and write missing `.meta` files.
 - `unity/SceneLinkTestProject/` — a minimal Unity 6000.6 project that installs the package by `file:` path to run its EditMode tests, plus a settings-load spike checked on clean imports.
 - `tests/` — headless pytest suite (no Blender runtime needed). `tests/conftest.py` stubs `bpy` and `mathutils`.
@@ -33,7 +34,8 @@ SceneLink is a Blender add-on (`scene_link/`) for publishing assets from Blender
 ## Conventions
 
 - Tests import the add-on as a package: `from scene_link import operators`.
-- Tests that need `bpy` should add minimal shims scoped to the test module (e.g. `bpy.types.Operator`, `bpy.types.Panel`, `bpy.props.StringProperty`) rather than a large fake `bpy` API. See `tests/test_part_kind_inference.py`.
+- Tests that need `bpy` should add minimal shims scoped to the test module (e.g. `bpy.types.Operator`, `bpy.types.Panel`, `bpy.props.StringProperty`) rather than a large fake `bpy` API. See `tests/test_export_panel.py`.
+- A part's token is worked out twice: `path_utils.part_token` names Blender's prefab markers, and the Unity package's `PartFileNames` reads it from file names. Change both together.
 - Operator IDs use the `scenelink.` prefix; panel/menu classes use `SCENELINK_`.
 - Don't hard-code a project's domain (asset types, values, paths) in the add-on; read it from `project_domain`. Read and write scene metadata through `metadata_props`, never `scene["scenelink_..."]` directly.
 - .blend metadata keys are the config's `metadata.propertyPrefix` plus the key (`scenelink_faction`); keys with each `legacyPrefixes` entry (`space1_*`) are still read. Keep that fallback.

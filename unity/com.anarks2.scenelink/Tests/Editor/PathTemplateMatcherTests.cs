@@ -27,7 +27,7 @@ namespace SceneLink.Editor.Tests
 
                 string id = (string)testCase["id"];
                 string assetType = (string)testCase["assetType"];
-                var matches = matcher.MatchAll(expected).Where(m => m.AssetType.Key == assetType).ToList();
+                var matches = matcher.MatchAll(expected).Where(m => m.AssetType?.Key == assetType).ToList();
                 Assert.That(matches, Is.Not.Empty, $"{id}: '{expected}' did not match {assetType}");
 
                 var metadata = (JObject)testCase["metadata"];

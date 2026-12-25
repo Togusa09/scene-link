@@ -85,7 +85,9 @@ After copying, verify the structure exists:
 ├── operators.py
 ├── preferences.py
 ├── bulk_export_panel.py
-├── general_template.py
+├── collection_export.py
+├── scene_collections.py
+├── scene_template.py
 ├── ui_panel.py
 ├── README.md
 └── tests/

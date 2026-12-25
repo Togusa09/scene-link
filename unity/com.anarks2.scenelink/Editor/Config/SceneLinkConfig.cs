@@ -32,6 +32,7 @@ namespace SceneLink.Editor
                 Entries(metadata["definitions"]).Select(p => new MetadataDefinition(p.Name, (JObject)p.Value)));
             AssetTypes = new KeyedList<AssetType>(
                 Entries(document["assetTypes"]).Select(p => new AssetType(p.Name, (JObject)p.Value)));
+            GenericPart = new GenericPart(document["genericPart"] as JObject ?? new JObject());
             Conventions = new Conventions(document["conventions"] as JObject ?? new JObject());
             CustomProperties = new KeyedList<CustomProperty>(
                 Entries(document["customProperties"]).Select(p => new CustomProperty(p.Name, (JObject)p.Value, PropertyPrefix)));
@@ -58,6 +59,10 @@ namespace SceneLink.Editor
         public IReadOnlyList<string> LegacyPrefixes { get; }
         public KeyedList<MetadataDefinition> Definitions { get; }
         public KeyedList<AssetType> AssetTypes { get; }
+
+        /// <summary>The built-in part kind for reusable parts without rules of their own.</summary>
+        public GenericPart GenericPart { get; }
+
         public Conventions Conventions { get; }
         public KeyedList<CustomProperty> CustomProperties { get; }
 
@@ -219,8 +224,8 @@ namespace SceneLink.Editor
         public IReadOnlyList<PathTemplateOverride> PathTemplateOverrides { get; }
 
         /// <summary>
-        /// The Blender add-on's suggested file name, or null. Not used on import: assembly finds part
-        /// files by the built-in <c>Model_&lt;Name&gt;_</c> prefix.
+        /// The file name the Blender add-on gives an export, or null. Assembly recognises part files
+        /// by it (<see cref="PartFileNames"/>).
         /// </summary>
         public string FileNameTemplate { get; }
 
@@ -264,6 +269,28 @@ namespace SceneLink.Editor
 
         /// <summary>With <see cref="ExportChildren"/>, objects linked directly to the collection are one more export.</summary>
         public bool IncludeLooseObjects { get; }
+    }
+
+    /// <summary>
+    /// The built-in Generic part kind (<c>genericPart</c>): reusable parts, such as detail greebles, that any
+    /// scene can export without metadata. Each file is named after its collection.
+    /// </summary>
+    public sealed class GenericPart
+    {
+        public const string DefaultFolder = "Assets/Models/Generic";
+
+        internal GenericPart(JObject json)
+        {
+            Enabled = (bool?)json["enabled"] ?? true;
+            Label = (string)json["label"] ?? "Generic";
+            Folder = (string)json["folder"] ?? DefaultFolder;
+        }
+
+        public bool Enabled { get; }
+        public string Label { get; }
+
+        /// <summary>The folder the files are exported to, relative to the engine project.</summary>
+        public string Folder { get; }
     }
 
     /// <summary>Matches when every listed metadata field has the given value key.</summary>

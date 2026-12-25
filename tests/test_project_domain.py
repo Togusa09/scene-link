@@ -290,7 +290,7 @@ class TestAssetFields(unittest.TestCase):
 
     def test_fields_per_asset_type(self):
         self.assertEqual(project_domain.asset_fields("SPACECRAFT"), ["faction", "name"])
-        self.assertEqual(project_domain.asset_fields("SPLICING_CONNECTOR"), ["faction", "role", "standard"])
+        self.assertEqual(project_domain.asset_fields("SPLICING_CONNECTOR"), ["faction", "role", "standard", "name"])
         self.assertEqual(project_domain.asset_fields("CONTROL"), ["faction", "name", "role", "standard"])
         self.assertEqual(project_domain.asset_fields("GENERAL"), [])
 
@@ -299,11 +299,11 @@ class TestAssetFields(unittest.TestCase):
         self.assertFalse(project_domain.field_applies("SPLICING_CONNECTOR", "standard", {"faction": "ARES"}))
         self.assertTrue(project_domain.field_applies("SPLICING_CONNECTOR", "role", {}))
 
-    def test_bulk_asset_types_are_those_with_part_kinds(self):
-        self.assertEqual(project_domain.bulk_asset_types(), ["GENERAL", "SPACECRAFT", "SPLICING_CONNECTOR"])
+    def test_every_asset_type_exports_because_of_generic_parts(self):
+        self.assertEqual(project_domain.bulk_asset_types(), ["GENERAL", "SPACECRAFT", "SPLICING_CONNECTOR", "CONTROL", "OTHER"])
         self.assertEqual(
             list(project_domain.all_part_kinds()),
-            ["MODEL", "HULL", "DECK", "MODULE", "BLOCKOUT", "PLUG", "SOCKET"],
+            ["MODEL", "HULL", "DECK", "MODULE", "BLOCKOUT", "PLUG", "SOCKET", "GENERIC"],
         )
 
 

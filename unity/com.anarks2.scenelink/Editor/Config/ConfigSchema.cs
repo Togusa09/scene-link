@@ -12,6 +12,7 @@ namespace SceneLink.Editor
     {
         String,
         Boolean,
+        Number,
         Enum,
         Array,
 
@@ -60,12 +61,15 @@ namespace SceneLink.Editor
 
         public ConfigNodeKind Kind { get; }
 
-        public bool IsScalar => Kind == ConfigNodeKind.String || Kind == ConfigNodeKind.Boolean || Kind == ConfigNodeKind.Enum;
+        public bool IsScalar => Kind == ConfigNodeKind.String || Kind == ConfigNodeKind.Boolean || Kind == ConfigNodeKind.Number || Kind == ConfigNodeKind.Enum;
 
         public string Description => (string)json["description"] ?? string.Empty;
 
         /// <summary>The value a reader uses when the property is absent, or null when the schema gives none.</summary>
         public JToken Default => json["default"];
+
+        /// <summary>How many items an array must have, or null when that is free.</summary>
+        public int? FixedLength => json["minItems"] != null && (int?)json["minItems"] == (int?)json["maxItems"] ? (int?)json["minItems"] : null;
 
         public IReadOnlyList<string> EnumValues => SceneLinkConfig.Strings(json["enum"]);
 
@@ -87,6 +91,7 @@ namespace SceneLink.Editor
             switch (Kind)
             {
                 case ConfigNodeKind.Boolean: return value.Type == JTokenType.Boolean;
+                case ConfigNodeKind.Number: return value.Type == JTokenType.Integer || value.Type == JTokenType.Float;
                 case ConfigNodeKind.Array: return value.Type == JTokenType.Array;
                 case ConfigNodeKind.Object:
                 case ConfigNodeKind.Map: return value.Type == JTokenType.Object;
@@ -103,8 +108,9 @@ namespace SceneLink.Editor
             switch (Kind)
             {
                 case ConfigNodeKind.Boolean: return new JValue(false);
+                case ConfigNodeKind.Number: return new JValue(0);
                 case ConfigNodeKind.Enum: return new JValue(EnumValues[0]);
-                case ConfigNodeKind.Array: return new JArray();
+                case ConfigNodeKind.Array: return new JArray(Enumerable.Range(0, FixedLength ?? 0).Select(_ => Items.CreateValue()));
                 case ConfigNodeKind.Map:
                     var map = new JObject();
                     if ((int?)json["minProperties"] > 0)
@@ -141,6 +147,8 @@ namespace SceneLink.Editor
             switch ((string)json["type"])
             {
                 case "boolean": return ConfigNodeKind.Boolean;
+                case "number":
+                case "integer": return ConfigNodeKind.Number;
                 case "array": return ConfigNodeKind.Array;
                 case "object": return json["additionalProperties"] is JObject ? ConfigNodeKind.Map : ConfigNodeKind.Object;
                 default: return ConfigNodeKind.String;

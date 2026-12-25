@@ -22,6 +22,7 @@ export and migrates it to v1 (``migrate_legacy_bulk_schemas``).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from copy import deepcopy
@@ -58,6 +59,21 @@ DEFAULT_CONVENTIONS: dict = {
     "upAxis": "Z",
 }
 
+# The built-in part kind every asset type gets (``genericPart``), and its defaults.
+GENERIC_PART_KIND = "GENERIC"
+DEFAULT_GENERIC_PART: dict = {
+    "enabled": True,
+    "label": "Generic",
+    "collectionPath": "90_Export/EXP_Generic",
+    "folder": "Assets/Models/Generic",
+}
+
+DEFAULT_EXPORT: dict = {"metadataSidecar": False}
+
+# Placeholders of scene templates: {name} everywhere, the others with forEach.
+TEMPLATE_FIELDS = ("name",)
+TEMPLATE_ITEM_FIELDS = ("index", "item")
+
 # Scene-level keys the add-on itself persists. They are add-on vocabulary, not
 # project domain: the config only supplies the prefixes put in front of them.
 ADDON_PROPERTY_KEYS = (
@@ -70,22 +86,14 @@ ADDON_PROPERTY_KEYS = (
     "ship_name",
     "ship_part_kind",
     "ship_section",
-    "template_ship_name",
-    "template_deck_count",
-    "template_deck_names",
-    "template_include_splicing_markers",
-    "template_seed_exports",
-    "template_create_blockout",
-    "template_connector_base_name",
-    "template_connector_count",
-    "template_connector_pin_count",
+    "template_inputs",
     "show_bulk_scaffolding",
     "export_path",
     "limit_visible",
     "plugin_version",
 )
 # Keys added after the space1_ -> scenelink_ rename have no legacy spelling.
-ADDON_KEYS_WITHOUT_LEGACY = frozenset({"show_bulk_scaffolding"})
+ADDON_KEYS_WITHOUT_LEGACY = frozenset({"show_bulk_scaffolding", "template_inputs"})
 
 _PLACEHOLDER_RE = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 
@@ -107,6 +115,14 @@ _COLLECTION_PATH = r"^[^/]+(?:/[^/]+)*$"
 _FILE_NAME_TEMPLATE = (
     r"^(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\}"
     r"|\[(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\{[a-z][a-z0-9_]*\}(?:[A-Za-z0-9_-]|\{[a-z][a-z0-9_]*\})*\])+$"
+)
+_PLAIN_PATH = (
+    r"^(?![/.])(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\.\.(?:/|$))[^{}\\]+$"
+)
+_NAME_TOKEN = r"^[A-Za-z0-9_-]+$"
+_TEMPLATE_NAME = r"^(?:[^/{}]|\{[a-z][a-z0-9_]*\})+$"
+_TEMPLATE_PATH = (
+    r"^(?:[^/{}]|\{[a-z][a-z0-9_]*\})+(?:/(?:[^/{}]|\{[a-z][a-z0-9_]*\})+)*$"
 )
 _UP_AXES = ("X", "Y", "Z", "-X", "-Y", "-Z")
 
@@ -323,11 +339,31 @@ def _boolean(value: Any, path: str, errors: list) -> None:
         errors.append(ConfigError(path, f"must be a boolean, not {_type_name(value)}"))
 
 
-def _array(items: Checker, unique: bool = False) -> Checker:
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _number(minimum: Optional[float] = None, maximum: Optional[float] = None, integer: bool = False) -> Checker:
+    def check(value: Any, path: str, errors: list) -> None:
+        if not _is_number(value) or not math.isfinite(value):
+            errors.append(ConfigError(path, f"must be a number, not {_type_name(value)}"))
+        elif integer and value != int(value):  # 4.0 is an integer in JSON Schema too
+            errors.append(ConfigError(path, "must be a whole number"))
+        elif minimum is not None and value < minimum:
+            errors.append(ConfigError(path, f"must be at least {minimum}"))
+        elif maximum is not None and value > maximum:
+            errors.append(ConfigError(path, f"must be at most {maximum}"))
+
+    return check
+
+
+def _array(items: Checker, unique: bool = False, length: Optional[int] = None) -> Checker:
     def check(value: Any, path: str, errors: list) -> None:
         if not isinstance(value, list):
             errors.append(ConfigError(path, f"must be an array, not {_type_name(value)}"))
             return
+        if length is not None and len(value) != length:
+            errors.append(ConfigError(path, f"must have {length} items"))
         seen: list = []
         for index, item in enumerate(value):
             items(item, _child(path, index), errors)
@@ -420,6 +456,69 @@ _METADATA_DEFINITION = _object(
     required=("label", "values"),
 )
 
+_PLAIN_PATH_CHECK = _string(_PLAIN_PATH)
+_NAME_TOKEN_CHECK = _string(_NAME_TOKEN)
+_TEMPLATE_NAME_CHECK = _string(_TEMPLATE_NAME)
+_TEMPLATE_PATH_CHECK = _string(_TEMPLATE_PATH)
+_VECTOR = _array(_number(), length=3)
+
+_PIN_MANIFEST = _object({"definitions": _TEMPLATE_PATH_CHECK, "mirror": _boolean})
+
+_SCENE_TEMPLATE = _object(
+    {
+        "lists": _object(
+            keys=_FIELD_KEY_CHECK,
+            values=_object({"label": _LABEL, "default": _array(_LABEL)}, required=("label",)),
+        ),
+        "options": _object(
+            keys=_FIELD_KEY_CHECK,
+            values=_object({"label": _LABEL, "default": _boolean}, required=("label",)),
+        ),
+        "collections": _array(
+            _object(
+                {
+                    "path": _TEMPLATE_PATH_CHECK,
+                    "children": _array(_TEMPLATE_NAME_CHECK),
+                    "forEach": _FIELD_KEY_CHECK,
+                    "option": _FIELD_KEY_CHECK,
+                },
+                required=("path",),
+            )
+        ),
+        "objects": _array(
+            _object(
+                {
+                    "name": _TEMPLATE_NAME_CHECK,
+                    "collection": _TEMPLATE_PATH_CHECK,
+                    "type": _enum("EMPTY", "CUBE", "CYLINDER"),
+                    "location": _VECTOR,
+                    "rotation": _VECTOR,
+                    "scale": _VECTOR,
+                    "forEach": _FIELD_KEY_CHECK,
+                    "offset": _VECTOR,
+                    "option": _FIELD_KEY_CHECK,
+                },
+                required=("name", "collection"),
+            )
+        ),
+        "pins": _object(
+            {
+                "collections": _array(
+                    _object(
+                        {"collection": _TEMPLATE_PATH_CHECK, "label": _NAME_TOKEN_CHECK, "mirror": _boolean},
+                        required=("collection", "label"),
+                    )
+                ),
+                "defaultCount": _number(1, 64, integer=True),
+                "radius": _number(0),
+                "axis": _enum("X", "Y", "Z"),
+                "type": _NAME_TOKEN_CHECK,
+            },
+            required=("collections",),
+        ),
+    }
+)
+
 _PART_KIND = _object(
     {
         "label": _LABEL,
@@ -430,6 +529,9 @@ _PART_KIND = _object(
         "requiresSection": _boolean,
         "exportChildren": _boolean,
         "includeLooseObjects": _boolean,
+        "groupRoot": _boolean,
+        "instanceMarkers": _boolean,
+        "pinManifest": _PIN_MANIFEST,
     },
     required=("collectionPath", "pathTemplate"),
 )
@@ -448,6 +550,7 @@ _ASSET_TYPE = _object(
         "requiresPartKind": _boolean,
         "partKinds": _object(keys=_VALUE_KEY_CHECK, values=_PART_KIND, min_properties=1),
         "assembly": _object({"enabled": _boolean, "modulePrefix": _NAME_PREFIX_CHECK}),
+        "sceneTemplate": _SCENE_TEMPLATE,
     },
     required=("label",),
     any_of_required=(("pathTemplate",), ("partKinds",)),
@@ -475,6 +578,15 @@ _CONFIG = _object(
             }
         ),
         "assetTypes": _object(keys=_VALUE_KEY_CHECK, values=_ASSET_TYPE, min_properties=1),
+        "genericPart": _object(
+            {
+                "enabled": _boolean,
+                "label": _LABEL,
+                "collectionPath": _COLLECTION_PATH_CHECK,
+                "folder": _PLAIN_PATH_CHECK,
+            }
+        ),
+        "export": _object({"metadataSidecar": _boolean}),
         "conventions": _object(
             {
                 "prefabMarkerPrefix": _NAME_PREFIX_CHECK,
@@ -554,6 +666,29 @@ def validate_semantics(config: dict) -> list[ConfigError]:
         if "fileNameTemplate" in owner:
             check_template(owner["fileNameTemplate"], _child(path, "fileNameTemplate"), known_fields | set(FILE_NAME_FIELDS))
 
+    def check_scene_template(template: dict, path: str) -> None:
+        def check_entry(entry: dict, entry_path: str) -> set:
+            """Check forEach and option; return the placeholders the entry may use."""
+            for key, group in (("forEach", "lists"), ("option", "options")):
+                if key in entry and entry[key] not in template.get(group, {}):
+                    errors.append(ConfigError(_child(entry_path, key), f"{entry[key]!r} is not in {group}"))
+            return set(TEMPLATE_FIELDS) | (set(TEMPLATE_ITEM_FIELDS) if "forEach" in entry else set())
+
+        for index, entry in enumerate(template.get("collections", [])):
+            entry_path = _child(_child(path, "collections"), index)
+            fields = check_entry(entry, entry_path)
+            check_template(entry["path"], _child(entry_path, "path"), fields)
+            for child_index, child in enumerate(entry.get("children", [])):
+                check_template(child, _child(_child(entry_path, "children"), child_index), fields)
+        for index, entry in enumerate(template.get("objects", [])):
+            entry_path = _child(_child(path, "objects"), index)
+            fields = check_entry(entry, entry_path)
+            check_template(entry["name"], _child(entry_path, "name"), fields)
+            check_template(entry["collection"], _child(entry_path, "collection"), fields)
+        for index, entry in enumerate(template.get("pins", {}).get("collections", [])):
+            entry_path = _child(_child(_child(path, "pins"), "collections"), index)
+            check_template(entry["collection"], _child(entry_path, "collection"), set(TEMPLATE_FIELDS))
+
     for type_key, asset_type in config["assetTypes"].items():
         type_path = _child("$.assetTypes", type_key)
         for index, field in enumerate(asset_type.get("requiredMetadata", [])):
@@ -566,7 +701,13 @@ def validate_semantics(config: dict) -> list[ConfigError]:
             check_condition(rule["when"], _child(rule_path, "when"))
         check_templates(asset_type, type_path)
         for kind_key, part_kind in asset_type.get("partKinds", {}).items():
-            check_templates(part_kind, _child(_child(type_path, "partKinds"), kind_key))
+            kind_path = _child(_child(type_path, "partKinds"), kind_key)
+            check_templates(part_kind, kind_path)
+            definitions_path = part_kind.get("pinManifest", {}).get("definitions")
+            if definitions_path is not None:
+                check_template(definitions_path, _child(_child(kind_path, "pinManifest"), "definitions"), set(TEMPLATE_FIELDS))
+        if "sceneTemplate" in asset_type:
+            check_scene_template(asset_type["sceneTemplate"], _child(type_path, "sceneTemplate"))
 
     for prop_key, prop in config.get("customProperties", {}).items():
         definition = prop.get("definition")
@@ -598,6 +739,16 @@ def get_conventions(config: dict) -> dict:
         else:
             merged[key] = deepcopy(value)
     return merged
+
+
+def get_generic_part(config: dict) -> dict:
+    """Return ``genericPart`` with schema defaults filled in."""
+    return {**DEFAULT_GENERIC_PART, **config.get("genericPart", {})}
+
+
+def get_export_options(config: dict) -> dict:
+    """Return ``export`` with schema defaults filled in."""
+    return {**DEFAULT_EXPORT, **config.get("export", {})}
 
 
 def placeholders(template: str) -> list[str]:
