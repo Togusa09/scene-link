@@ -411,7 +411,7 @@ No performance impact on normal Blender usage.
 
 ## Version Info
 
-- **Plugin Version:** 2.1.0
+- **Plugin Version:** 3.2.0
 - **Blender Version:** 5.0 or later
 - **Python Version:** 3.8 or later
 - **Unity Version:** All (destination only)

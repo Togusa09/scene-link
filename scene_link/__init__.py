@@ -30,7 +30,7 @@ bl_info = {
     "name": "SceneLink Publisher",
     "blender": (5, 0, 0),
     "author": "Anarks2",
-    "version": (3, 0, 0),
+    "version": (3, 2, 0),
     "location": "View3D > UI > SceneLink",
     "description": "Blender-driven asset publishing with metadata validation and auto-path generation",
     "warning": "",

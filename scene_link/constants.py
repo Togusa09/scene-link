@@ -64,7 +64,7 @@ BL_INFO = {
     "name": "SceneLink Publisher",
     "blender": (5, 0, 0),  # Min Blender version
     "author": "Anarks2",
-    "version": (2, 1, 0),
+    "version": (3, 2, 0),
     "location": "File > Export > SceneLink FBX (.fbx)",
     "description": "Blender-driven asset publishing with metadata validation and auto-path generation",
     "warning": "",
@@ -76,4 +76,4 @@ BL_INFO = {
 
 
 # Plugin version
-__version__ = "3.0.0"
+__version__ = "3.2.0"

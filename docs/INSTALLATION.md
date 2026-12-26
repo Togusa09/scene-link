@@ -304,7 +304,7 @@ For unresolved issues, save the System Console output and open an issue on the [
 
 ---
 
-**Version:** 2.1.0  
+**Version:** 3.2.0  
 **Last Updated:** April 4, 2026  
 **Blender Compatibility:** 5.0+
 

@@ -414,7 +414,7 @@ SceneLink is licensed under the [GNU General Public License v3.0](LICENSE).
 
 ---
 
-**Version:** 2.1.0  
+**Version:** 3.2.0  
 **Last Updated:** December 18, 2026  
 **Blender Compatibility:** 5.0+
 
