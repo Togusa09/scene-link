@@ -226,6 +226,21 @@ namespace SceneLink.Editor.Tests
             Assert.That(target.Root, Is.EqualTo("Assets/Kits/Crate"));
         }
 
+        [TestCase("", true)]
+        [TestCase(@", ""combinedPrefab"": true", true)]
+        [TestCase(@", ""combinedPrefab"": false", false)]
+        public void PartPrefabsAreMadeWithOrWithoutACombinedPrefab(string option, bool combined)
+        {
+            var config = SceneLinkConfigLoader.Parse(@"{
+                ""schemaVersion"": ""1.0"",
+                ""project"": { ""name"": ""Props"" },
+                ""assetTypes"": { ""KIT"": { ""label"": ""Kit"", ""pathTemplate"": ""Assets/Kits/{name}/Models"", ""assembly"": { ""enabled"": true" + option + @" } } }
+            }");
+            var target = AssemblyBuilder.FindTarget(new PathTemplateMatcher(config), "Assets/Kits/Crate/Models/Model_Crate_Lid.fbx");
+            Assert.That(target, Is.Not.Null);
+            Assert.That(target.AssetType.Assembly.CombinedPrefab, Is.EqualTo(combined));
+        }
+
         [Test]
         public void DisabledAssembliesHaveNoTarget()
         {

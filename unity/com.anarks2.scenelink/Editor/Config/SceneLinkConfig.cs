@@ -338,16 +338,20 @@ namespace SceneLink.Editor
         }
     }
 
-    /// <summary>Engine-side assembly of part prefabs at prefab markers.</summary>
+    /// <summary>Engine-side part prefabs, and their assembly at prefab markers.</summary>
     public sealed class AssemblySettings
     {
         internal AssemblySettings(JObject json)
         {
             Enabled = (bool?)json["enabled"] ?? true;
+            CombinedPrefab = (bool?)json["combinedPrefab"] ?? true;
             ModulePrefix = (string)json["modulePrefix"];
         }
 
         public bool Enabled { get; }
+
+        /// <summary>Whether an asset also gets the prefab that holds its parts together, or only a prefab per part.</summary>
+        public bool CombinedPrefab { get; }
 
         /// <summary>Parts whose token starts with this are placed only at markers. Null when not set.</summary>
         public string ModulePrefix { get; }

@@ -117,7 +117,7 @@ The first draft's example was illustrative. Where it differed from how `constant
 - Labels are `label` everywhere. The draft used `name` for definitions, which clashed with the built-in `{name}` field.
 - `path_template_corp` and the hard-coded `faction == "CORP"` check became general `pathTemplateOverrides`. `conditionalMetadata` uses the same structured `when` instead of an expression string.
 - `assetTypes` lists all of today's types except `PLUG` and `SOCKET`, each with a `label` (today's `ASSET_TYPES`). Plugs and sockets are only part kinds of `SPLICING_CONNECTOR`. Types that export singly carry the `pathTemplate` that `generate_export_path` hard-codes today. `requiresPartKind` captures its "spacecraft needs a part kind" check.
-- `assembly` keeps only `enabled` and `modulePrefix`. `prefabFolder`, `authoredFolder` and `sharedModulesRoot` are output folders, which [What goes where](#what-goes-where) assigns to the Unity settings asset.
+- `assembly` keeps only `enabled` and `modulePrefix` (`combinedPrefab` was added later). `prefabFolder`, `authoredFolder` and `sharedModulesRoot` are output folders, which [What goes where](#what-goes-where) assigns to the Unity settings asset.
 - Every collider shape takes a list of prefixes, not only `mesh`.
 - `customProperties` names a metadata definition instead of repeating its values. Definitions gained `nameTokens` (today's `tokens`).
 - `metadata`, `conventions` and `customProperties` are optional, with schema defaults. The smallest valid config is `schemaVersion`, `project.name` and one asset type.

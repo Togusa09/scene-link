@@ -549,7 +549,7 @@ _ASSET_TYPE = _object(
         "fileNameTemplate": _FILE_NAME_TEMPLATE_CHECK,
         "requiresPartKind": _boolean,
         "partKinds": _object(keys=_VALUE_KEY_CHECK, values=_PART_KIND, min_properties=1),
-        "assembly": _object({"enabled": _boolean, "modulePrefix": _NAME_PREFIX_CHECK}),
+        "assembly": _object({"enabled": _boolean, "combinedPrefab": _boolean, "modulePrefix": _NAME_PREFIX_CHECK}),
         "sceneTemplate": _SCENE_TEMPLATE,
     },
     required=("label",),

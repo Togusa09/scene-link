@@ -1,7 +1,7 @@
 {
   "name": "com.anarks2.scenelink",
   "displayName": "SceneLink",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "unity": "6000.0",
   "description": "Engine side of SceneLink, the Blender-to-engine asset pipeline. Reads the shared scenelink.config.json, holds the project's Unity settings and import hooks, and turns exported models into colliders, materials and assembled prefabs. Editor only.",
   "keywords": ["blender", "fbx", "import", "pipeline"],

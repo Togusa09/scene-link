@@ -74,6 +74,7 @@ namespace SceneLink.Editor
     /// (corrected for the export's up axis), recursively. A token resolves to the asset's own parts
     /// first, then to the group's shared folder beside the asset, then to the project's shared-module folder,
     /// then to a Generic part's model (<see cref="GenericPart"/>).</para>
+    /// <para>With <c>assembly.combinedPrefab</c> off, only the part prefabs are made.</para>
     /// </remarks>
     public sealed class AssemblyBuilder
     {
@@ -132,14 +133,14 @@ namespace SceneLink.Editor
             return matcher.MatchAll(assetPath).Select(AssemblyTarget.From).FirstOrDefault(target => target != null);
         }
 
-        /// <summary>Generates the part prefabs and the assembly prefab of <paramref name="target"/>.</summary>
+        /// <summary>Generates the part prefabs of <paramref name="target"/>, and its assembly prefab unless the config turns that off.</summary>
         public void Generate(AssemblyTarget target)
         {
             string assetName = target.Name;
             string modelsFolder = target.ModelsFolder;
             string prefabsFolder = $"{target.Root}/{settings.GeneratedPrefabFolderName}";
             var fileNames = new PartFileNames(config, target.AssetType);
-            var tokens = new PrefabTokens(config.Conventions.PrefabMarkerPrefix, target.AssetType.Assembly?.ModulePrefix, fileNames);
+            var tokens = new PrefabTokens(config.Conventions.PrefabMarkerPrefix, target.AssetType.Assembly.ModulePrefix, fileNames);
             Quaternion axisCompensation = MarkerAxisCompensation(config.Conventions.UpAxis);
 
             if (!AssetDatabase.IsValidFolder(modelsFolder))
@@ -164,6 +165,12 @@ namespace SceneLink.Editor
                 string prefabPath = GeneratePrefabFromModel(modelPath, prefabsFolder);
                 if (!string.IsNullOrEmpty(prefabPath))
                     generatedPrefabPaths.Add(prefabPath);
+            }
+
+            if (!target.AssetType.Assembly.CombinedPrefab)
+            {
+                Debug.Log($"{LogPrefix} Generated or updated {generatedPrefabPaths.Count} part prefabs for '{assetName}'.");
+                return;
             }
 
             var generatedLookup = BuildPartLookup(tokens, fileNames, assetName, generatedPrefabPaths);

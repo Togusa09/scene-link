@@ -363,7 +363,7 @@ namespace SceneLink.Editor
                 ["fileNameTemplate"] = FileNameTemplateCheck,
                 ["requiresPartKind"] = BooleanCheck,
                 ["partKinds"] = ObjectOf(keys: ValueKeyCheck, values: PartKind, minProperties: 1),
-                ["assembly"] = ObjectOf(new Dictionary<string, Checker> { ["enabled"] = BooleanCheck, ["modulePrefix"] = NamePrefixCheck }),
+                ["assembly"] = ObjectOf(new Dictionary<string, Checker> { ["enabled"] = BooleanCheck, ["combinedPrefab"] = BooleanCheck, ["modulePrefix"] = NamePrefixCheck }),
                 ["sceneTemplate"] = SceneTemplate,
             },
             required: new[] { "label" },

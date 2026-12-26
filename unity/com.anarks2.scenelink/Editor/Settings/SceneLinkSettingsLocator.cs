@@ -83,7 +83,10 @@ namespace SceneLink.Editor
         /// imported, so it can't be loaded yet. This method first declares an artifact dependency on the
         /// settings asset; Unity then imports the model again, in the same refresh, once the settings
         /// asset is ready, and again whenever it changes.</para>
-        /// <para>Returns false, with <paramref name="settings"/> null, only in that not-imported-yet case:
+        /// <para>In some projects Unity can't load the asset while the editor starts, even though it was imported long ago.
+        /// The artifact dependency then never changes, so the skipped model is also handed to
+        /// <see cref="SceneLinkConfigDependency.RetryAfter"/>, which has it imported again after startup.</para>
+        /// <para>Returns false, with <paramref name="settings"/> null, only when the asset can't be loaded yet:
         /// the caller should skip its work quietly, as the reimport will follow. Every other problem
         /// (no settings asset chosen, the GUID is unknown, the asset isn't a
         /// <see cref="SceneLinkUnitySettings"/>) throws <see cref="SceneLinkSettingsException"/>.</para>
@@ -101,7 +104,10 @@ namespace SceneLink.Editor
                 return true;
             var main = AssetDatabase.LoadMainAssetAtPath(path);
             if (main == null)
+            {
+                SceneLinkConfigDependency.RetryAfter(context);
                 return false;
+            }
             throw new SceneLinkSettingsException(
                 $"SceneLink: the settings asset '{path}' is a {main.GetType().Name}, not a {nameof(SceneLinkUnitySettings)}. " +
                 "Its script may be missing. Check Project Settings > SceneLink.");

@@ -314,11 +314,16 @@
           "additionalProperties": { "$ref": "#/$defs/partKind" }
         },
         "assembly": {
-          "description": "Engine-side assembly of part prefabs at Prefab_ markers. Output folders are engine settings, not part of this block.",
+          "description": "Engine-side prefabs: one per part file, and one that assembles them at Prefab_ markers. Output folders are engine settings, not part of this block.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "enabled": { "type": "boolean", "default": true },
+            "combinedPrefab": {
+              "description": "Also make the assembly prefab, which holds an asset's parts together. False makes only the part prefabs, and Prefab_ markers place nothing.",
+              "type": "boolean",
+              "default": true
+            },
             "modulePrefix": {
               "description": "Parts whose token starts with this prefix are placed only at markers, never at the assembly root.",
               "$ref": "#/$defs/namePrefix"

@@ -112,7 +112,7 @@ An asset type is a kind of thing you export. Its `pathTemplate` is the folder it
 - `fileNameTemplate` is the file name the add-on suggests, without `.fbx`: letters, digits, `_` and `-`, the same placeholders as a path, `{part}` for the part kind's label and `{collection}` for the exported collection's name (an `EXP_` prefix and a `.001` suffix are dropped, spaces become `_`). Values have spaces removed. Text in `[brackets]` is left out when one of its placeholders is empty or its `conditionalMetadata` condition doesn't hold: `"Model_{part}_{faction}[_{grade}]"`. A part kind can have its own, which wins over the asset type's. Without one, each item is named after its collection. Unity uses the same template to recognise part files. A field a template uses gets a row in the export panel.
 - `pathTemplateOverrides` gives alternative folders under conditions, tried in order. For example, `[{ "when": { "faction": "MINERS" }, "pathTemplate": "Assets/Art/Mining/{name}/Models" }]`. `conditionalMetadata` makes a field required only under a condition.
 - `sceneTemplate` lists the collections, markers and placeholder objects a new scene starts with, and a part kind can group its objects or turn collection instances into markers. [PROJECT_CONFIG.md](PROJECT_CONFIG.md#scene-templates) describes these.
-- `assembly` is read only by the engine side. With `"enabled": true`, Unity builds a prefab per part file and an assembly prefab per asset (see [Assembled prefabs](#assembled-prefabs)).
+- `assembly` is read only by the engine side. With `"enabled": true`, Unity builds a prefab per part file and an assembly prefab per asset. Add `"combinedPrefab": false` for the part prefabs only (see [Assembled prefabs](#assembled-prefabs)).
 
 The same templates tell Unity which imported files came from SceneLink, so Blender and Unity can't disagree about the folder layout.
 
@@ -260,7 +260,7 @@ Changing the config or the settings asset reimports the models SceneLink process
 For an asset type with `"assembly": { "enabled": true }`, each asset's folder is the parent of its template folder, for example `Assets/Art/Vehicles/Rovers/Rover` for `.../Rover/Models`. Its name is the `{name}` value, or the folder's name.
 
 - Each part file gets a prefab of the same name in the generated prefab folder. Its **token** is the part of the file name that `{part}`, `{section}` and `{collection}` give in the `fileNameTemplate`: with `Model_{name}_{collection}`, `Model_Rover_Wheel.fbx` has the token `Wheel`. Without a template, the whole file name is the token.
-- `<Name>_Assembly.prefab` holds every part, except modules (tokens starting with `modulePrefix`) and parts that a marker places.
+- `<Name>_Assembly.prefab` holds every part, except modules (tokens starting with `modulePrefix`) and parts that a marker places. `"combinedPrefab": false` in the `assembly` block turns it off, for parts that are used separately, such as a plug and its socket. Markers then place nothing, and an assembly prefab made earlier stays until you delete it.
 - Each `Prefab_<Token>` empty inside a placed part gets that token's prefab at the empty's position and rotation, recursively. A token is looked up in the asset's own parts first, then in the group's shared folder, then in the shared modules root, then among the Generic parts.
 - **Tools → SceneLink → Regenerate All Assembly Prefabs** rebuilds everything.
 

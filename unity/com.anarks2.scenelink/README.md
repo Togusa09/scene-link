@@ -70,7 +70,7 @@ Two `AssetPostprocessor`s run on imported models.
 
 - The asset's folder is the parent of the template's folder, e.g. `Assets/_Game/Spacecraft/Ares/Shuttle` for `.../Shuttle/Models`. Its name is the template's `{name}`, or the folder's name.
 - Each part file gets a prefab of the same name in the **Generated Prefab Folder** beside the models folder. Its token is the part of the file name that `{part}`, `{section}` and `{collection}` give in the config's `fileNameTemplate`: `Deck_01_Bridge` for `Model_Shuttle_Deck_01_Bridge.fbx` with `Model_{name}_{part}_{section}`. Without a template it is the whole file name. The older fixed form `Model_<Name>_<Token>` is always recognised. Files that fit nothing are listed in a warning and left out of the assembly. A prefab of the same name in its **Authored** subfolder replaces the generated one wherever it is placed.
-- `<Name>_Assembly.prefab` holds every part that is neither a module (its token starts with `assembly.modulePrefix`) nor placed by a marker. `OnAssemblyBuilt` is called before it is saved.
+- `<Name>_Assembly.prefab` holds every part that is neither a module (its token starts with `assembly.modulePrefix`) nor placed by a marker. `OnAssemblyBuilt` is called before it is saved. With `assembly.combinedPrefab` set to `false`, this prefab isn't made, and markers place nothing.
 - Every `Prefab_<Token>[_<Index>]` marker (`conventions.prefabMarkerPrefix`) in a placed part gets that token's prefab at the marker's position and rotation, recursively. The rotation is corrected for `conventions.upAxis` (`Z` or `Y`). A token is looked up in the asset's own parts, then in the **Group Shared Folder** beside the asset's folder (e.g. `Spacecraft/Ares/Shared`), then in the **Shared Modules Root**, then among the models of Generic parts (the config's `genericPart.folder`). Last, a token without the `modulePrefix` is tried with it.
 
 **Tools → SceneLink → Regenerate All Assembly Prefabs** regenerates every asset that has exported part files.
@@ -130,11 +130,15 @@ The defaults do nothing.
 | `TextureAssigner` | Textures by suffix. |
 | `CustomPropertyReader` | Picks SceneLink custom properties out of FBX user properties. |
 | `AssemblyBuilder`, `PrefabTokens` | Part and assembly prefabs, and the marker-token rules. |
-| `SceneLinkConfigDependency` | The custom dependency on the config file's content. |
+| `SceneLinkConfigDependency` | The custom dependency on the config file's content, and the retry of skipped imports. |
 
 ### Loading settings during an import
 
-On a fresh `Library/`, models can import before the settings asset does, so the asset can't be loaded yet. `TryLoadForImport` declares an artifact dependency on the settings asset and returns false in that case. The caller skips its work quietly, and Unity imports the model again in the same refresh, once the settings asset is ready. It also reimports it whenever the settings change. Any other problem, such as no settings asset chosen or an asset whose script is missing, throws `SceneLinkSettingsException`. There are no silent defaults.
+On a fresh `Library/`, models can import before the settings asset does, so the asset can't be loaded yet. `TryLoadForImport` declares an artifact dependency on the settings asset and returns false in that case. The caller skips its work quietly, and Unity imports the model again in the same refresh, once the settings asset is ready. It also reimports it whenever the settings change.
+
+In some projects Unity can't load the settings asset while the editor starts, even though it was imported long ago, and nothing would trigger that second import. The cause isn't known: it was seen in a URP project in Unity 6000.7.1f1, where other assets did load, and `SceneLinkTestProject` doesn't show it. `TryLoadForImport` also marks the model with the custom dependency `SceneLink/SettingsRetry`, and `SceneLinkConfigDependency` has the marked models imported again once the editor is idle. A batch run with `-quit` can end before that happens.
+
+Any other problem, such as no settings asset chosen or an asset whose script is missing, throws `SceneLinkSettingsException`. There are no silent defaults.
 
 ```csharp
 class MyPostprocessor : AssetPostprocessor
