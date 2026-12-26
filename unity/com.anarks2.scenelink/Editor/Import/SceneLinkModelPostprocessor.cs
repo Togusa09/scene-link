@@ -27,6 +27,12 @@ namespace SceneLink.Editor
         readonly Dictionary<GameObject, (string[] Names, object[] Values)> userProperties =
             new Dictionary<GameObject, (string[], object[])>();
 
+        /// <summary>
+        /// Raise it when the same model would import differently: Unity then drops every earlier import result.
+        /// 1: before 0.4.1, a skipped import left a result that Unity could go back to when the config changed.
+        /// </summary>
+        public override uint GetVersion() => 1;
+
         public override int GetPostprocessOrder()
         {
             var settings = SceneLinkSettingsLocator.TryLoad(out _);
