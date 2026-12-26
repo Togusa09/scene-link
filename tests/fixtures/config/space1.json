@@ -123,6 +123,7 @@
       },
       "assembly": {
         "enabled": true,
+        "combinedPrefab": true,
         "modulePrefix": "Module_"
       },
       "sceneTemplate": {
