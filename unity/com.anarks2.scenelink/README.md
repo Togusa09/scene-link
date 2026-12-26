@@ -130,11 +130,15 @@ The defaults do nothing.
 | `TextureAssigner` | Textures by suffix. |
 | `CustomPropertyReader` | Picks SceneLink custom properties out of FBX user properties. |
 | `AssemblyBuilder`, `PrefabTokens` | Part and assembly prefabs, and the marker-token rules. |
-| `SceneLinkConfigDependency` | The custom dependency on the config file's content. |
+| `SceneLinkConfigDependency` | The custom dependency on the config file's content, and the retry of skipped imports. |
 
 ### Loading settings during an import
 
-On a fresh `Library/`, models can import before the settings asset does, so the asset can't be loaded yet. `TryLoadForImport` declares an artifact dependency on the settings asset and returns false in that case. The caller skips its work quietly, and Unity imports the model again in the same refresh, once the settings asset is ready. It also reimports it whenever the settings change. Any other problem, such as no settings asset chosen or an asset whose script is missing, throws `SceneLinkSettingsException`. There are no silent defaults.
+On a fresh `Library/`, models can import before the settings asset does, so the asset can't be loaded yet. `TryLoadForImport` declares an artifact dependency on the settings asset and returns false in that case. The caller skips its work quietly, and Unity imports the model again in the same refresh, once the settings asset is ready. It also reimports it whenever the settings change.
+
+In some projects Unity can't load the settings asset while the editor starts, even though it was imported long ago, and nothing would trigger that second import. The cause isn't known: it was seen in a URP project in Unity 6000.7.1f1, where other assets did load, and `SceneLinkTestProject` doesn't show it. `TryLoadForImport` also marks the model with the custom dependency `SceneLink/SettingsRetry`, and `SceneLinkConfigDependency` has the marked models imported again once the editor is idle. A batch run with `-quit` can end before that happens.
+
+Any other problem, such as no settings asset chosen or an asset whose script is missing, throws `SceneLinkSettingsException`. There are no silent defaults.
 
 ```csharp
 class MyPostprocessor : AssetPostprocessor

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - 2026-12-26
+
+- Fixed: in some projects, a model imported while the editor starts, for example after a pull or an export with Unity closed, lost its colliders, textures and custom properties without a message, because Unity couldn't load the settings asset at that point. Such models are now imported again once the editor has started.
+
 ## 0.4.0 - 2026-12-25
 
 - The assembly finds part files, and the tokens markers name them by, with the config's `fileNameTemplate`s. The fixed form `Model_<Name>_<Token>` still works. Part files that fit no template are listed in a warning.
